@@ -1,2 +1,4 @@
 - [x] Build quantity overview, Pareto chart, and searchable SKU ranking from the uploaded workbook.
 - [x] Verify SKU aggregation and dashboard interactions.
+- [ ] Add rack heatmap and rack quantity reviews with product and shelving details.
+- [ ] Verify rack totals and review interactions.
