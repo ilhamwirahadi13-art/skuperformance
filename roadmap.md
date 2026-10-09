@@ -1,0 +1,2 @@
+- [ ] Build quantity overview, Pareto chart, and searchable SKU ranking from the uploaded workbook.
+- [ ] Verify SKU aggregation and dashboard interactions.
