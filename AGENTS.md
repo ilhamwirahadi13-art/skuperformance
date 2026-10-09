@@ -12,3 +12,5 @@
 - Keep uploaded warehouse data as a browser-safe, static source dataset; this dashboard analyzes a supplied file without requiring accounts or server persistence.
 - Consolidate quantities by SKU before ranking and calculate all contributions against the complete dataset; search and class filters only narrow the displayed ranking.
 - Keep Pareto visualization in a dedicated chart component and hydrate it before rendering to provide stable dimensions in SSR.
+- Group rack reviews by zone, side, and rack; calculate rack shares against the full dataset and product/shelf shares against the selected rack so location filters do not change denominators.
+- Keep rack aggregation browser-safe and the rack heatmap/review in a dedicated component so the global SKU ranking remains independent.
