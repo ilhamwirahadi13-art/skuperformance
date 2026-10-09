@@ -8,3 +8,7 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Keep uploaded warehouse data as a browser-safe, static source dataset; this dashboard analyzes a supplied file without requiring accounts or server persistence.
+- Consolidate quantities by SKU before ranking and calculate all contributions against the complete dataset; search and class filters only narrow the displayed ranking.
+- Keep Pareto visualization in a dedicated chart component and hydrate it before rendering to provide stable dimensions in SSR.
