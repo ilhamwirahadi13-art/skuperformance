@@ -14,7 +14,45 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      warehouse_rows: {
+        Row: {
+          brand: string
+          id: number
+          name: string
+          qty: number
+          rack: number
+          shelving: number
+          side: string
+          sku: string
+          updated_at: string
+          zone: string
+        }
+        Insert: {
+          brand?: string
+          id?: never
+          name: string
+          qty?: number
+          rack: number
+          shelving: number
+          side: string
+          sku: string
+          updated_at?: string
+          zone: string
+        }
+        Update: {
+          brand?: string
+          id?: never
+          name?: string
+          qty?: number
+          rack?: number
+          shelving?: number
+          side?: string
+          sku?: string
+          updated_at?: string
+          zone?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
