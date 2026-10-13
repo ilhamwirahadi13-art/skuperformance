@@ -38,3 +38,16 @@ export function summary(ranked: RankedSku[]) {
 export function shortName(name: string) {
   return name.replace(/^\[.*?\]\s*/g, '').replace(/^NEW!\s*/i, '').replace(/^Wardah\s*/i, '').split(' - ')[0];
 }
+
+/** Merge uploaded rows into existing rows: same SKU+location accumulates qty, nothing is removed. */
+export function mergeRows(existing: WarehouseRow[], incoming: WarehouseRow[]) {
+  const key = (r: WarehouseRow) => [r.sku, r.zone, r.side, r.rack, r.shelving].join('|');
+  const map = new Map(existing.map(r => [key(r), { ...r }]));
+  let accumulated = 0, added = 0;
+  for (const row of incoming) {
+    const found = map.get(key(row));
+    if (found) { found.qty += row.qty; accumulated++; }
+    else { map.set(key(row), { ...row }); added++; }
+  }
+  return { rows: [...map.values()], accumulated, added };
+}

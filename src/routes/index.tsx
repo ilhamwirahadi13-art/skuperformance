@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { BarChart3, Boxes, ChartNoAxesCombined, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Layers, LayoutDashboard, Search, Target, Trophy, ArrowUpRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ParetoChart } from '@/components/pareto-chart';
 import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
-import { rows as initialRows, rankSkus, summary, number, percent, shortName, type RankedSku } from '@/lib/warehouse';
+import { rows as initialRows, rankSkus, summary, number, percent, shortName, mergeRows, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
@@ -30,9 +31,31 @@ function downloadCsv(items: RankedSku[]) {
   link.href = url; link.download = 'peringkat-sku-wardah.csv'; link.click(); URL.revokeObjectURL(url);
 }
 
+const STORAGE_KEY = 'wardah-warehouse-dataset';
+const DEFAULT_NAME = 'Warehouse_Heatmap_Data_1.xlsx';
+
 function Index() {
   const [rows, setRows] = useState(initialRows);
-  const [fileName, setFileName] = useState('Warehouse_Heatmap_Data_1.xlsx');
+  const [fileName, setFileName] = useState(DEFAULT_NAME);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+      if (saved?.rows?.length) { setRows(saved.rows); setFileName(saved.name); }
+    } catch { /* ignore corrupt storage */ }
+  }, []);
+  function persist(data: WarehouseRow[], name: string) {
+    setRows(data); setFileName(name); setPage(1); setSelected(null);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: data, name })); } catch { toast.error('Data terlalu besar untuk disimpan di browser.'); }
+  }
+  function handleLoaded(data: WarehouseRow[], name: string) {
+    const merged = mergeRows(rows, data);
+    persist(merged.rows, fileName === DEFAULT_NAME ? `${DEFAULT_NAME} + ${name}` : `${fileName} + ${name}`);
+    toast.info(`${merged.added} lokasi baru ditambahkan, ${merged.accumulated} kuantitas diakumulasikan. SKU lama tetap tersimpan.`);
+  }
+  function handleReset() {
+    localStorage.removeItem(STORAGE_KEY);
+    setRows(initialRows); setFileName(DEFAULT_NAME); setPage(1); setSelected(null);
+  }
   const ranked = useMemo(() => rankSkus(rows), [rows]);
   const stats = useMemo(() => summary(ranked), [ranked]);
   const [search, setSearch] = useState('');
@@ -59,7 +82,7 @@ function Index() {
       <div className="workspace">
         <header className="topbar"><div className="breadcrumb"><span className="text-muted-foreground">Workspace</span><ChevronRight size={12} /><span>Dasbor kuantitas</span></div><div className="flex items-center gap-3"><span className="source-label hidden sm:inline-flex"><span className="status-dot" />Dataset Excel</span><span className="avatar">WA</span></div></header>
         <main className="main-content">
-          <div className="page-heading"><div><h1>Kontribusi produk</h1><p>Produk utama di balik total kuantitas Wardah.</p></div><div className="flex flex-wrap gap-2"><BulkImport onLoaded={(data, name) => { setRows(data); setFileName(name); setPage(1); setSelected(null); }} onReset={() => { setRows(initialRows); setFileName('Warehouse_Heatmap_Data_1.xlsx'); setPage(1); setSelected(null); }} /><Button variant="outline" size="sm" onClick={() => downloadCsv(filtered)}><Download />Ekspor CSV</Button></div></div>
+          <div className="page-heading"><div><h1>Kontribusi produk</h1><p>Produk utama di balik total kuantitas Wardah.</p></div><div className="flex flex-wrap gap-2"><BulkImport onLoaded={handleLoaded} onReset={handleReset} /><Button variant="outline" size="sm" onClick={() => downloadCsv(filtered)}><Download />Ekspor CSV</Button></div></div>
           <div className="filters"><div className="flex items-center gap-2"><span className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium">WARDAH</span><span className="text-xs text-muted-foreground">Zona EA · Semua lokasi</span></div><span className="source-label"><FileSpreadsheet size={13} />{fileName}</span></div>
           <div className="metrics">
             {[{ label: 'Total kuantitas', value: number(stats.total), foot: 'Unit pada seluruh lokasi', icon: Boxes }, { label: 'SKU unik', value: number(ranked.length), foot: `${number(stats.active)} aktif · ${number(stats.zero)} kuantitas nol`, icon: Layers }, { label: 'Kontribusi 10 SKU teratas', value: percent(stats.top10), foot: `${number(ranked.slice(0, 10).reduce((s, row) => s + row.qty, 0))} unit dari total kuantitas`, icon: Trophy }, { label: 'SKU pembentuk 80%', value: number(stats.paretoCount), foot: `${percent(stats.paretoCount / ranked.length * 100)} dari seluruh SKU`, icon: Target }].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><metric.icon size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
