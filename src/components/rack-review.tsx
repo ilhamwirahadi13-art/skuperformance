@@ -1,23 +1,22 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Boxes, ChevronLeft, ChevronRight, Layers, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { rows, number, percent, shortName } from '@/lib/warehouse';
+import { type WarehouseRow, number, percent, shortName } from '@/lib/warehouse';
 import { heatLevel, reviewRacks } from '@/lib/racks';
 
-const racks = reviewRacks(rows);
-const zones = [...new Set(rows.map(row => row.zone))];
-const levels = [...new Set(rows.map(row => row.shelving))].sort((a, b) => b - a);
-const maxRack = Math.max(...racks.map(rack => rack.qty));
-const maxShelf = Math.max(...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty)));
-
-export function RackReviewSection() {
+export function RackReviewSection({ rows }: { rows: WarehouseRow[] }) {
+  const { racks, zones, levels, maxRack, maxShelf } = useMemo(() => {
+    const racks = reviewRacks(rows);
+    return { racks, zones: [...new Set(rows.map(row => row.zone))], levels: [...new Set(rows.map(row => row.shelving))].sort((a, b) => b - a), maxRack: Math.max(0, ...racks.map(rack => rack.qty)), maxShelf: Math.max(0, ...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty))) };
+  }, [rows]);
   const [zone, setZone] = useState(zones[0] ?? 'EA');
   const [side, setSide] = useState('all');
   const [selectedKey, setSelectedKey] = useState(racks[0]?.key ?? '');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const shown = racks.filter(rack => rack.zone === zone && (side === 'all' || rack.side === side));
+  const activeZone = zones.includes(zone) ? zone : zones[0];
+  const shown = racks.filter(rack => rack.zone === activeZone && (side === 'all' || rack.side === side));
   const selected = shown.find(rack => rack.key === selectedKey) ?? shown[0];
   const rackNumbers = [...new Set(shown.map(rack => rack.rack))].sort((a, b) => a - b);
   const sides = ['R', 'L'].filter(value => shown.some(rack => rack.side === value));
@@ -28,7 +27,7 @@ export function RackReviewSection() {
   const topShelf = selected ? [...selected.shelves].sort((a, b) => b.qty - a.qty)[0] : undefined;
   return <section id="racks" className="rack-section">
     <div className="ranking-toolbar"><div><h2 className="section-title">Review per rak</h2><p className="section-caption">Kuantitas per sisi, rak, dan ambalan · Zona {zone}</p></div><div className="flex flex-wrap gap-2">
-      <Select value={zone} onValueChange={value => { setZone(value); setSearch(''); setPage(1); }}><SelectTrigger className="w-28 bg-card text-xs" aria-label="Zona rak"><SelectValue /></SelectTrigger><SelectContent>{zones.map(value => <SelectItem key={value} value={value}>Zona {value}</SelectItem>)}</SelectContent></Select>
+      <Select value={activeZone} onValueChange={value => { setZone(value); setSearch(''); setPage(1); }}><SelectTrigger className="w-28 bg-card text-xs" aria-label="Zona rak"><SelectValue /></SelectTrigger><SelectContent>{zones.map(value => <SelectItem key={value} value={value}>Zona {value}</SelectItem>)}</SelectContent></Select>
       <Select value={side} onValueChange={value => { setSide(value); setSearch(''); setPage(1); }}><SelectTrigger className="w-32 bg-card text-xs" aria-label="Sisi rak"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua sisi</SelectItem><SelectItem value="R">Sisi R</SelectItem><SelectItem value="L">Sisi L</SelectItem></SelectContent></Select>
     </div></div>
     <div className="rack-heatmap table-scroll"><table className="heatmap-table"><caption className="sr-only">Total kuantitas setiap rak</caption><thead><tr><th>Sisi / Rak</th>{rackNumbers.map(rack => <th key={rack}>{rack}</th>)}</tr></thead><tbody>{sides.map(value => <tr key={value}><th>Sisi {value}</th>{rackNumbers.map(rackNumber => {
