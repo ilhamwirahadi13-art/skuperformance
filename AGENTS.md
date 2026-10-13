@@ -9,7 +9,7 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
-- Keep uploaded warehouse data as a browser-safe, static source dataset; this dashboard analyzes a supplied file without requiring accounts or server persistence.
+- The shared warehouse dataset lives in the `warehouse_rows` table (Lovable Cloud); `src/lib/sync.ts` fetches, merges (key SKU+zone+side+rack+shelving, qty accumulated, nothing removed), and resets it. localStorage is only a fallback cache.
 - Consolidate quantities by SKU before ranking and calculate all contributions against the complete dataset; search and class filters only narrow the displayed ranking.
 - Keep Pareto visualization in a dedicated chart component and hydrate it before rendering to provide stable dimensions in SSR.
 - Group rack reviews by zone, side, and rack; calculate rack shares against the full dataset and product/shelf shares against the selected rack so location filters do not change denominators.
