@@ -39,22 +39,34 @@ function Index() {
   const [rows, setRows] = useState(initialRows);
   const [fileName, setFileName] = useState(DEFAULT_NAME);
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-      if (saved?.rows?.length) { setRows(saved.rows); setFileName(saved.name); }
-    } catch { /* ignore corrupt storage */ }
+    let cancelled = false;
+    (async () => {
+      try {
+        const shared = await fetchSharedRows();
+        if (!cancelled && shared.length) { setRows(shared); setFileName('Database bersama'); }
+      } catch {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+          if (!cancelled && saved?.rows?.length) { setRows(saved.rows); setFileName(saved.name); }
+        } catch { /* ignore corrupt storage */ }
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
   function persist(data: WarehouseRow[], name: string) {
     setRows(data); setFileName(name); setPage(1); setSelected(null);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: data, name })); } catch { toast.error('Data terlalu besar untuk disimpan di browser.'); }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: data, name })); } catch { /* cache penuh, data utama tetap di database */ }
   }
-  function handleLoaded(data: WarehouseRow[], name: string) {
-    const merged = mergeRows(rows, data);
-    persist(merged.rows, fileName === DEFAULT_NAME ? `${DEFAULT_NAME} + ${name}` : `${fileName} + ${name}`);
-    toast.info(`${merged.added} lokasi baru ditambahkan, ${merged.accumulated} kuantitas diakumulasikan. SKU lama tetap tersimpan.`);
+  async function handleLoaded(data: WarehouseRow[], name: string) {
+    try {
+      const merged = await mergeIntoShared(data);
+      persist(merged.rows, fileName === DEFAULT_NAME ? `${DEFAULT_NAME} + ${name}` : `${fileName} + ${name}`);
+      toast.info(`${merged.added} lokasi baru ditambahkan, ${merged.accumulated} kuantitas diakumulasikan. SKU lama tetap tersimpan dan terlihat semua pengunjung.`);
+    } catch { toast.error('Gagal menyimpan ke database bersama. Coba lagi.'); }
   }
-  function handleReset() {
+  async function handleReset() {
     localStorage.removeItem(STORAGE_KEY);
+    try { await resetShared(initialRows); } catch { toast.error('Gagal mengatur ulang database bersama.'); }
     setRows(initialRows); setFileName(DEFAULT_NAME); setPage(1); setSelected(null);
   }
   const ranked = useMemo(() => rankSkus(rows), [rows]);
