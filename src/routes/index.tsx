@@ -30,9 +30,31 @@ function downloadCsv(items: RankedSku[]) {
   link.href = url; link.download = 'peringkat-sku-wardah.csv'; link.click(); URL.revokeObjectURL(url);
 }
 
+const STORAGE_KEY = 'wardah-warehouse-dataset';
+const DEFAULT_NAME = 'Warehouse_Heatmap_Data_1.xlsx';
+
 function Index() {
   const [rows, setRows] = useState(initialRows);
-  const [fileName, setFileName] = useState('Warehouse_Heatmap_Data_1.xlsx');
+  const [fileName, setFileName] = useState(DEFAULT_NAME);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+      if (saved?.rows?.length) { setRows(saved.rows); setFileName(saved.name); }
+    } catch { /* ignore corrupt storage */ }
+  }, []);
+  function persist(data: WarehouseRow[], name: string) {
+    setRows(data); setFileName(name); setPage(1); setSelected(null);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: data, name })); } catch { toast.error('Data terlalu besar untuk disimpan di browser.'); }
+  }
+  function handleLoaded(data: WarehouseRow[], name: string) {
+    const merged = mergeRows(rows, data);
+    persist(merged.rows, fileName === DEFAULT_NAME ? `${DEFAULT_NAME} + ${name}` : `${fileName} + ${name}`);
+    toast.info(`${merged.added} lokasi baru ditambahkan, ${merged.accumulated} kuantitas diakumulasikan. SKU lama tetap tersimpan.`);
+  }
+  function handleReset() {
+    localStorage.removeItem(STORAGE_KEY);
+    setRows(initialRows); setFileName(DEFAULT_NAME); setPage(1); setSelected(null);
+  }
   const ranked = useMemo(() => rankSkus(rows), [rows]);
   const stats = useMemo(() => summary(ranked), [ranked]);
   const [search, setSearch] = useState('');
