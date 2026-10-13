@@ -24,7 +24,7 @@ export function BulkImport({ onLoaded, onReset }: { onLoaded: (rows: WarehouseRo
     try {
       const XLSX = await import('xlsx');
       const book = XLSX.read(await file.arrayBuffer());
-      const records = XLSX.utils.sheet_to_json<Record<string, unknown>>(book.Sheets[book.SheetNames[0]], { defval: '' });
+      const records = XLSX.utils.sheet_to_json<Record<string, unknown>>(book.Sheets[book.SheetNames[0] ?? ""]!, { defval: '' });
       const { rows, errors } = parseRecords(records);
       if (!rows.length) toast.error('Tidak ada baris valid. Gunakan template yang tersedia.', { description: errors.slice(0, 3).join(' · ') });
       else {

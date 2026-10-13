@@ -15,7 +15,7 @@ export function RackReviewSection({ rows }: { rows: WarehouseRow[] }) {
   const [selectedKey, setSelectedKey] = useState(racks[0]?.key ?? '');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const activeZone = zones.includes(zone) ? zone : zones[0];
+  const activeZone = zones.includes(zone) ? zone : (zones[0] ?? "");
   const shown = racks.filter(rack => rack.zone === activeZone && (side === 'all' || rack.side === side));
   const selected = shown.find(rack => rack.key === selectedKey) ?? shown[0];
   const rackNumbers = [...new Set(shown.map(rack => rack.rack))].sort((a, b) => a - b);
