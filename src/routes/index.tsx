@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { BarChart3, Boxes, ChartNoAxesCombined, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Layers, LayoutDashboard, Search, Target, Trophy, ArrowUpRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ParetoChart } from '@/components/pareto-chart';
 import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
-import { rows as initialRows, rankSkus, summary, number, percent, shortName, type RankedSku } from '@/lib/warehouse';
+import { rows as initialRows, rankSkus, summary, number, percent, shortName, mergeRows, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
