@@ -23,7 +23,8 @@ const COORDINATE = /^[A-Za-z]([A-Za-z]{1,2})([RL])-(\d+)\.(\d+)(?:\.\d+)?$/;
 export function parseCoordinate(value: string): { zone: string; side: string; rack: number; shelving: number } | null {
   const match = COORDINATE.exec(value.trim());
   if (!match) return null;
-  return { zone: match[1].toUpperCase(), side: match[2].toUpperCase(), rack: Number(match[3]), shelving: Number(match[4]) };
+  const [, zone, side, rack, shelving] = match;
+  return { zone: zone!.toUpperCase(), side: side!.toUpperCase(), rack: Number(rack), shelving: Number(shelving) };
 }
 
 export function parseRecords(records: Record<string, unknown>[]): { rows: WarehouseRow[]; errors: string[] } {
