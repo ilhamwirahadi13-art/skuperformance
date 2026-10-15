@@ -51,3 +51,18 @@ export function mergeRows(existing: WarehouseRow[], incoming: WarehouseRow[]) {
   }
   return { rows: [...map.values()], accumulated, added };
 }
+
+/** Distinct brand names, alphabetically, ignoring blanks. */
+export function uniqueBrands(rows: { brand: string }[]) {
+  return [...new Set(rows.map(row => (row.brand ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+/** Narrow the displayed ranking by brand, class and search. Contributions keep the full-dataset denominator. */
+export function filterRanked(ranked: RankedSku[], { search = '', group = 'all', brand = 'all' }: { search?: string; group?: string; brand?: string } = {}) {
+  const query = search.toLowerCase().trim();
+  return ranked.filter(row =>
+    (group === 'all' || row.group === group) &&
+    (brand === 'all' || row.brand === brand) &&
+    (!query || `${row.name} ${row.sku}`.toLowerCase().includes(query))
+  );
+}
