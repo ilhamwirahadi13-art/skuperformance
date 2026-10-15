@@ -8,7 +8,7 @@ import { ParetoChart } from '@/components/pareto-chart';
 import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
 import { rows as initialRows, rankSkus, summary, number, percent, shortName, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
-import { fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
+import { clearShared, fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [

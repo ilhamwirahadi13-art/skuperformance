@@ -36,5 +36,6 @@ export function BulkImport({ onLoaded, onReset, onClear }: { onLoaded: (rows: Wa
     <Button variant="outline" size="sm" onClick={downloadTemplate}><FileDown />Unduh template</Button>
     <Button size="sm" disabled={busy} onClick={() => input.current?.click()}><Upload />{busy ? 'Memproses…' : 'Upload massal'}</Button>
     <Button variant="ghost" size="sm" onClick={onReset} aria-label="Kembalikan data awal"><RotateCcw /></Button>
+    <Button variant="ghost" size="sm" className="text-destructive" aria-label="Hapus semua data" onClick={() => { if (window.confirm('Hapus SEMUA data gudang untuk semua pengunjung? Tindakan ini tidak bisa dibatalkan.')) onClear(); }}><Trash2 /></Button>
   </>;
 }
