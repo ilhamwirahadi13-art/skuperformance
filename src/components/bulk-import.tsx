@@ -11,8 +11,8 @@ export function BulkImport({ onLoaded, onReset, onClear }: { onLoaded: (rows: Wa
 
   async function downloadTemplate() {
     const XLSX = await import('xlsx');
-    const sheet = XLSX.utils.aoa_to_sheet([[...templateHeaders], ['SKU-001', 'Contoh Produk A', 'WARDAH', 'EA', 'L', 1, 1, 120], ['SKU-002', 'Contoh Produk B', 'WARDAH', 'EA', 'R', 2, 3, 45]]);
-    sheet['!cols'] = [14, 40, 12, 8, 8, 8, 10, 10].map(wch => ({ wch }));
+    const sheet = XLSX.utils.aoa_to_sheet([[...templateHeaders], ['SKU-001', 'Contoh Produk A', 'WARDAH', 'DCCR-1.3.1', '', '', '', '', 120], ['SKU-002', 'Contoh Produk B', 'WARDAH', 'DDL-2.1.1', '', '', '', '', 45], ['SKU-003', 'Contoh Produk C', 'WARDAH', '', 'EA', 'L', 3, 2, 30]]);
+    sheet['!cols'] = [14, 40, 12, 14, 8, 8, 8, 10, 10].map(wch => ({ wch }));
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, 'Data');
     XLSX.writeFile(book, 'template-data-gudang.xlsx');
