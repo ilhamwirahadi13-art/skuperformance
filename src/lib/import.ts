@@ -1,8 +1,11 @@
 import type { WarehouseRow } from '@/lib/warehouse';
 
-export const templateHeaders = ['sku', 'name', 'brand', 'coordinate', 'zone', 'side', 'rack', 'shelving', 'qty'] as const;
+// Template hanya sampai koordinat, lalu langsung ke qty (zona/sisi/rak/ambalan
+// dihilangkan dari template, tetapi tetap diterima saat upload file lama).
+export const templateHeaders = ['sku', 'name', 'brand', 'coordinate', 'qty'] as const;
+const parseFields = ['sku', 'name', 'brand', 'coordinate', 'zone', 'side', 'rack', 'shelving', 'qty'] as const;
 
-const aliases: Record<string, (typeof templateHeaders)[number]> = {
+const aliases: Record<string, (typeof parseFields)[number]> = {
   sku: 'sku', kode: 'sku', 'kode sku': 'sku', name: 'name', nama: 'name', 'nama produk': 'name', product: 'name',
   brand: 'brand', merek: 'brand', coordinate: 'coordinate', koordinat: 'coordinate', lokasi: 'coordinate', location: 'coordinate',
   zone: 'zone', zona: 'zone', side: 'side', sisi: 'side', rack: 'rack', rak: 'rack',
