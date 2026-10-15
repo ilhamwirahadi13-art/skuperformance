@@ -69,6 +69,14 @@ function Index() {
     try { await resetShared(initialRows); } catch { toast.error('Gagal mengatur ulang database bersama.'); }
     setRows(initialRows); setFileName(DEFAULT_NAME); setPage(1); setSelected(null);
   }
+  async function handleClear() {
+    localStorage.removeItem(STORAGE_KEY);
+    try {
+      await clearShared();
+      setRows([]); setFileName('Kosong'); setPage(1); setSelected(null);
+      toast.success('Semua data gudang dihapus untuk semua pengunjung.');
+    } catch { toast.error('Gagal menghapus data bersama. Coba lagi.'); }
+  }
   const ranked = useMemo(() => rankSkus(rows), [rows]);
   const stats = useMemo(() => summary(ranked), [ranked]);
   const [search, setSearch] = useState('');
