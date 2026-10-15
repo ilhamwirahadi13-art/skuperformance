@@ -43,7 +43,7 @@ function Index() {
     (async () => {
       try {
         const shared = await fetchSharedRows();
-        if (!cancelled && shared.length) { setRows(shared); setFileName('Database bersama'); }
+        if (!cancelled) { setRows(shared); setFileName(shared.length ? 'Database bersama' : 'Kosong'); }
       } catch {
         try {
           const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
