@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import { FileDown, RotateCcw, Upload } from 'lucide-react';
+import { FileDown, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { parseRecords, templateHeaders } from '@/lib/import';
 import type { WarehouseRow } from '@/lib/warehouse';
 
-export function BulkImport({ onLoaded, onReset }: { onLoaded: (rows: WarehouseRow[], name: string) => void; onReset: () => void }) {
+export function BulkImport({ onLoaded, onReset, onClear }: { onLoaded: (rows: WarehouseRow[], name: string) => void; onReset: () => void; onClear: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -40,5 +40,6 @@ export function BulkImport({ onLoaded, onReset }: { onLoaded: (rows: WarehouseRo
     <Button variant="outline" size="sm" onClick={downloadTemplate}><FileDown />Unduh template</Button>
     <Button size="sm" disabled={busy} onClick={() => input.current?.click()}><Upload />{busy ? 'Memproses…' : 'Upload massal'}</Button>
     <Button variant="ghost" size="sm" onClick={onReset} aria-label="Kembalikan data awal"><RotateCcw /></Button>
+    <Button variant="ghost" size="sm" className="text-destructive" aria-label="Hapus semua data" onClick={() => { if (window.confirm('Hapus SEMUA data gudang untuk semua pengunjung? Tindakan ini tidak bisa dibatalkan.')) onClear(); }}><Trash2 /></Button>
   </>;
 }
