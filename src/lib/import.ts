@@ -1,12 +1,30 @@
 import type { WarehouseRow } from '@/lib/warehouse';
 
-export const templateHeaders = ['sku', 'name', 'brand', 'zone', 'side', 'rack', 'shelving', 'qty'] as const;
+export const templateHeaders = ['sku', 'name', 'brand', 'coordinate', 'zone', 'side', 'rack', 'shelving', 'qty'] as const;
 
 const aliases: Record<string, (typeof templateHeaders)[number]> = {
   sku: 'sku', kode: 'sku', 'kode sku': 'sku', name: 'name', nama: 'name', 'nama produk': 'name', product: 'name',
-  brand: 'brand', merek: 'brand', zone: 'zone', zona: 'zone', side: 'side', sisi: 'side', rack: 'rack', rak: 'rack',
+  brand: 'brand', merek: 'brand', coordinate: 'coordinate', koordinat: 'coordinate', lokasi: 'coordinate', location: 'coordinate',
+  zone: 'zone', zona: 'zone', side: 'side', sisi: 'side', rack: 'rack', rak: 'rack',
   shelving: 'shelving', ambalan: 'shelving', shelf: 'shelving', qty: 'qty', quantity: 'qty', kuantitas: 'qty', jumlah: 'qty',
 };
+
+/**
+ * Format koordinat gudang, contoh: DCCR-1.3.1
+ * D      = Display (diabaikan)
+ * CC     = Zona (bisa 1 atau 2 huruf, mis. D atau CC)
+ * R      = Sisi (R = kanan, L = kiri)
+ * 1      = Urutan rak
+ * 3      = Ambalan ke-
+ * 1      = Diabaikan
+ */
+const COORDINATE = /^[A-Za-z]([A-Za-z]{1,2})([RL])-(\d+)\.(\d+)(?:\.\d+)?$/;
+
+export function parseCoordinate(value: string): { zone: string; side: string; rack: number; shelving: number } | null {
+  const match = COORDINATE.exec(value.trim());
+  if (!match) return null;
+  return { zone: match[1].toUpperCase(), side: match[2].toUpperCase(), rack: Number(match[3]), shelving: Number(match[4]) };
+}
 
 export function parseRecords(records: Record<string, unknown>[]): { rows: WarehouseRow[]; errors: string[] } {
   const rows: WarehouseRow[] = [];
@@ -17,8 +35,18 @@ export function parseRecords(records: Record<string, unknown>[]): { rows: Wareho
     const text = (key: string) => String(record[key] ?? '').trim();
     const num = (key: string) => Number(String(record[key] ?? '').replace(/\./g, '').replace(',', '.'));
     if (!text('sku') && !text('name')) return;
-    const row = { sku: text('sku'), name: text('name'), brand: text('brand') || '-', zone: text('zone').toUpperCase(), side: text('side').toUpperCase(), rack: num('rack'), shelving: num('shelving'), qty: num('qty') };
     const line = index + 2;
+    let zone = text('zone').toUpperCase();
+    let side = text('side').toUpperCase();
+    let rack = num('rack');
+    let shelving = num('shelving');
+    const coordinate = text('coordinate');
+    if (coordinate) {
+      const parsed = parseCoordinate(coordinate);
+      if (!parsed) { errors.push(`Baris ${line}: koordinat "${coordinate}" tidak valid (contoh: DCCR-1.3.1)`); return; }
+      zone = parsed.zone; side = parsed.side; rack = parsed.rack; shelving = parsed.shelving;
+    }
+    const row = { sku: text('sku'), name: text('name'), brand: text('brand') || '-', zone, side, rack, shelving, qty: num('qty') };
     if (!row.sku) errors.push(`Baris ${line}: SKU kosong`);
     else if (!row.zone || !row.side) errors.push(`Baris ${line}: zona/sisi kosong`);
     else if (![row.rack, row.shelving, row.qty].every(Number.isFinite) || row.qty < 0) errors.push(`Baris ${line}: rak, ambalan, atau qty bukan angka valid`);
