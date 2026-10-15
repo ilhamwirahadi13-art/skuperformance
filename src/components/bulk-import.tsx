@@ -1,11 +1,7 @@
 import { useRef, useState } from 'react';
-import { FileDown, RotateCcw, Upload } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { parseRecords, templateHeaders } from '@/lib/import';
-import type { WarehouseRow } from '@/lib/warehouse';
-
-export function BulkImport({ onLoaded, onReset }: { onLoaded: (rows: WarehouseRow[], name: string) => void; onReset: () => void }) {
+import { FileDown, RotateCcw, Trash2, Upload } from 'lucide-react';
+...
+export function BulkImport({ onLoaded, onReset, onClear }: { onLoaded: (rows: WarehouseRow[], name: string) => void; onReset: () => void; onClear: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 

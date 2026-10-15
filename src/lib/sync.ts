@@ -37,6 +37,12 @@ export async function mergeIntoShared(incoming: WarehouseRow[]) {
   return { rows, accumulated, added };
 }
 
+/** Delete every row from the shared dataset. */
+export async function clearShared() {
+  const { error } = await supabase.from('warehouse_rows').delete().gte('id', 0);
+  if (error) throw error;
+}
+
 /** Reset the shared dataset back to the bundled initial rows. */
 export async function resetShared(initial: WarehouseRow[]) {
   const { error: delError } = await supabase.from('warehouse_rows').delete().gte('id', 0);
