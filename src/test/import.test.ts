@@ -12,17 +12,23 @@ describe('parseRecords', () => {
 });
 describe('parseCoordinate', () => {
   it('parses 2-digit zone: DCCR-1.3.1', () => {
-    expect(parseCoordinate('DCCR-1.3.1')).toEqual({ zone: 'CC', side: 'R', rack: 1, shelving: 3 });
+    expect(parseCoordinate('DCCR-1.3.1')).toEqual({ location_type: 'D', zone: 'CC', side: 'R', rack: 1, shelving: 3 });
   });
   it('parses 1-digit zone: DDR-2.1.1', () => {
-    expect(parseCoordinate('DDR-2.1.1')).toEqual({ zone: 'D', side: 'R', rack: 2, shelving: 1 });
+    expect(parseCoordinate('DDR-2.1.1')).toEqual({ location_type: 'D', zone: 'D', side: 'R', rack: 2, shelving: 1 });
   });
   it('parses left side and ignores trailing segment', () => {
-    expect(parseCoordinate('DDL-10.4.2')).toEqual({ zone: 'D', side: 'L', rack: 10, shelving: 4 });
+    expect(parseCoordinate('DDL-10.4.2')).toEqual({ location_type: 'D', zone: 'D', side: 'L', rack: 10, shelving: 4 });
   });
   it('rejects invalid coordinate', () => {
+    expect(parseCoordinate('XDR-1.1.1')).toBeNull();
     expect(parseCoordinate('X-1.2')).toBeNull();
     expect(parseCoordinate('DCCX-1.3.1')).toBeNull();
+  });
+  it('preserves Storage for one- and two-letter zones', () => {
+    expect(parseCoordinate('SDR-1.1.1')).toEqual({ location_type: 'S', zone: 'D', side: 'R', rack: 1, shelving: 1 });
+    expect(parseCoordinate('sccl-2.3.9')).toEqual({ location_type: 'S', zone: 'CC', side: 'L', rack: 2, shelving: 3 });
+    expect(parseRecords([{ sku: 'A1', coordinate: 'SDR-1.1.1', qty: 10 }]).rows[0]?.location_type).toBe('S');
   });
 });
 describe('parseRecords with coordinate', () => {
