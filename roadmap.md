@@ -1,4 +1,7 @@
 - [x] Build quantity overview, Pareto chart, and searchable SKU ranking from the uploaded workbook.
 - [x] Verify SKU aggregation and dashboard interactions.
-- [ ] Add rack heatmap and rack quantity reviews with product and shelving details.
-- [ ] Verify rack totals and review interactions.
+- [x] Add rack heatmap and rack quantity reviews with product and shelving details.
+- [x] Verify rack totals and review interactions.
+- [ ] Move zone and brand filters to the top and apply across the dashboard.
+- [ ] Preserve Display/Storage from coordinates in imports, storage, merging and rack reviews.
+- [ ] Verify global filters and location separation.
