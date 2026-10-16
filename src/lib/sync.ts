@@ -2,39 +2,70 @@ import { supabase } from '@/integrations/supabase/client';
 import { locationKey, type WarehouseRow } from '@/lib/warehouse';
 
 const key = locationKey;
+type StoredRow = WarehouseRow & { id: number; location_type: 'D' | 'S' };
 
-/** Fetch the full shared dataset from the database (handles >1000 rows via paging). */
-export async function fetchSharedRows(): Promise<WarehouseRow[]> {
-  const out: WarehouseRow[] = [];
+/** Strip the database id so callers only ever see dataset fields. */
+function plain(row: StoredRow): WarehouseRow {
+  return {
+    sku: row.sku, name: row.name, brand: row.brand, location_type: row.location_type,
+    zone: row.zone, side: row.side, rack: row.rack, shelving: row.shelving, qty: row.qty,
+  };
+}
+
+/** Fetch the whole shared dataset with its database ids (handles >1000 rows via paging). */
+async function fetchStoredRows(): Promise<StoredRow[]> {
+  const out: StoredRow[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('warehouse_rows').select('sku,name,brand,location_type,zone,side,rack,shelving,qty').order('id').range(from, from + 999);
+    const { data, error } = await supabase
+      .from('warehouse_rows')
+      .select('id,sku,name,brand,location_type,zone,side,rack,shelving,qty')
+      .order('id')
+      .range(from, from + 999);
     if (error) throw error;
     if (!data?.length) break;
-    out.push(...data.map(r => ({ ...r, location_type: r.location_type === 'S' ? 'S' as const : 'D' as const, qty: Number(r.qty) })));
+    out.push(...data.map(r => ({
+      id: r.id, sku: r.sku, name: r.name, brand: r.brand, zone: r.zone, side: r.side,
+      rack: r.rack, shelving: r.shelving, qty: Number(r.qty),
+      location_type: r.location_type === 'S' ? 'S' as const : 'D' as const,
+    })));
     if (data.length < 1000) break;
   }
   return out;
 }
 
-/** Merge incoming rows into the shared dataset: same SKU+location accumulates qty, nothing is removed. */
+/** Fetch the full shared dataset from the database (handles >1000 rows via paging). */
+export async function fetchSharedRows(): Promise<WarehouseRow[]> {
+  return (await fetchStoredRows()).map(plain);
+}
+
+/**
+ * Merge incoming rows into the shared dataset: same SKU+location accumulates qty,
+ * nothing is removed. Only the locations this upload touches are rewritten, so an
+ * unrelated (or partially read) dataset can never be wiped by an upload.
+ */
 export async function mergeIntoShared(incoming: WarehouseRow[]) {
-  const existing = await fetchSharedRows();
+  const existing = await fetchStoredRows();
   const map = new Map(existing.map(r => [key(r), { ...r }]));
+  const touched = new Set<string>();
   let accumulated = 0, added = 0;
   for (const row of incoming) {
-    const found = map.get(key(row));
+    const k = key(row);
+    const found = map.get(k);
     if (found) { found.qty += row.qty; accumulated++; }
-    else { map.set(key(row), { ...row }); added++; }
+    else { map.set(k, { ...row, location_type: row.location_type ?? 'D', id: 0 }); added++; }
+    touched.add(k);
   }
-  const rows = [...map.values()];
-  // Replace the whole dataset atomically enough for this use case: delete + bulk insert.
-  const { error: delError } = await supabase.from('warehouse_rows').delete().gte('id', 0);
-  if (delError) throw delError;
-  for (let i = 0; i < rows.length; i += 500) {
-    const { error } = await supabase.from('warehouse_rows').insert(rows.slice(i, i + 500));
+  const rewritten = [...touched].map(k => map.get(k)).filter((r): r is StoredRow => !!r);
+  const staleIds = rewritten.filter(r => r.id > 0).map(r => r.id);
+  for (let i = 0; i < staleIds.length; i += 200) {
+    const { error } = await supabase.from('warehouse_rows').delete().in('id', staleIds.slice(i, i + 200));
     if (error) throw error;
   }
-  return { rows, accumulated, added };
+  for (let i = 0; i < rewritten.length; i += 500) {
+    const { error } = await supabase.from('warehouse_rows').insert(rewritten.slice(i, i + 500).map(plain));
+    if (error) throw error;
+  }
+  return { rows: [...map.values()].map(plain), accumulated, added };
 }
 
 /** Delete every row from the shared dataset. */
