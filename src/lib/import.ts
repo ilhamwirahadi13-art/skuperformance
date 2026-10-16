@@ -14,20 +14,21 @@ const aliases: Record<string, (typeof parseFields)[number]> = {
 
 /**
  * Format koordinat gudang, contoh: DCCR-1.3.1
- * D      = Display (diabaikan)
+ * D/S    = Display / Storage
  * CC     = Zona (bisa 1 atau 2 huruf, mis. D atau CC)
  * R      = Sisi (R = kanan, L = kiri)
  * 1      = Urutan rak
  * 3      = Ambalan ke-
  * 1      = Diabaikan
  */
-const COORDINATE = /^[A-Za-z]([A-Za-z]{1,2})([RL])-(\d+)\.(\d+)(?:\.\d+)?$/;
+const COORDINATE = /^([DS])([A-Za-z]{1,2})([RL])-(\d+)\.(\d+)(?:\.\d+)?$/i;
 
-export function parseCoordinate(value: string): { zone: string; side: string; rack: number; shelving: number } | null {
+export function parseCoordinate(value: string): { location_type: 'D' | 'S'; zone: string; side: string; rack: number; shelving: number } | null {
   const match = COORDINATE.exec(value.trim());
   if (!match) return null;
-  const [, zone, side, rack, shelving] = match;
-  return { zone: zone!.toUpperCase(), side: side!.toUpperCase(), rack: Number(rack), shelving: Number(shelving) };
+  const [, prefix, zone, side, rack, shelving] = match;
+  if (!prefix || !zone || !side || !rack || !shelving) return null;
+  return { location_type: prefix.toUpperCase() === 'S' ? 'S' : 'D', zone: zone.toUpperCase(), side: side.toUpperCase(), rack: Number(rack), shelving: Number(shelving) };
 }
 
 export function parseRecords(records: Record<string, unknown>[]): { rows: WarehouseRow[]; errors: string[] } {
@@ -45,12 +46,14 @@ export function parseRecords(records: Record<string, unknown>[]): { rows: Wareho
     let rack = num('rack');
     let shelving = num('shelving');
     const coordinate = text('coordinate');
+    let location_type: 'D' | 'S' = 'D';
     if (coordinate) {
       const parsed = parseCoordinate(coordinate);
       if (!parsed) { errors.push(`Baris ${line}: koordinat "${coordinate}" tidak valid (contoh: DCCR-1.3.1)`); return; }
       zone = parsed.zone; side = parsed.side; rack = parsed.rack; shelving = parsed.shelving;
+      location_type = parsed.location_type;
     }
-    const row = { sku: text('sku'), name: text('name'), brand: text('brand') || '-', zone, side, rack, shelving, qty: num('qty') };
+    const row = { sku: text('sku'), name: text('name'), brand: text('brand') || '-', location_type, zone, side, rack, shelving, qty: num('qty') };
     if (!row.sku) errors.push(`Baris ${line}: SKU kosong`);
     else if (!row.zone || !row.side) errors.push(`Baris ${line}: zona/sisi kosong`);
     else if (![row.rack, row.shelving, row.qty].every(Number.isFinite) || row.qty < 0) errors.push(`Baris ${line}: rak, ambalan, atau qty bukan angka valid`);

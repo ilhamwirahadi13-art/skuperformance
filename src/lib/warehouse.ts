@@ -1,21 +1,28 @@
 import source from '@/data/warehouse.json';
 
-export type WarehouseRow = { sku: string; name: string; brand: string; zone: string; side: string; rack: number; shelving: number; qty: number };
+export type WarehouseRow = { sku: string; name: string; brand: string; location_type?: 'D' | 'S'; zone: string; side: string; rack: number; shelving: number; qty: number };
 export type RankedSku = WarehouseRow & { rank: number; contribution: number; cumulative: number; group: 'A' | 'B' | 'C'; locations: string[] };
 export const rows: WarehouseRow[] = source;
 export const number = (value: number) => new Intl.NumberFormat('id-ID').format(value);
 export const percent = (value: number) => `${value.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 
-export function rankSkus(input: WarehouseRow[]): RankedSku[] {
+export const locationLabel = (row: WarehouseRow) => row.location_type === 'S' ? 'Storage' : 'Display';
+export const locationKey = (row: WarehouseRow) => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving].join('|');
+
+export function filterWarehouse(input: WarehouseRow[], { brand = 'all', zone = 'all', location = 'all' }: { brand?: string; zone?: string; location?: string } = {}) {
+  return input.filter(row => (brand === 'all' || row.brand === brand) && (zone === 'all' || row.zone === zone) && (location === 'all' || (row.location_type ?? 'D') === location));
+}
+
+export function rankSkus(input: WarehouseRow[], fullTotal?: number): RankedSku[] {
   const map = new Map<string, WarehouseRow & { locations: string[] }>();
   for (const row of input) {
-    const location = `${row.zone} · ${row.side} · Rak ${row.rack} · Ambalan ${row.shelving}`;
+    const location = `${locationLabel(row)} · ${row.zone} · ${row.side} · Rak ${row.rack} · Ambalan ${row.shelving}`;
     const previous = map.get(row.sku);
     if (previous) { previous.qty += row.qty; previous.locations.push(location); }
     else map.set(row.sku, { ...row, locations: [location] });
   }
   const sorted = [...map.values()].sort((a, b) => b.qty - a.qty || a.sku.localeCompare(b.sku));
-  const total = sorted.reduce((sum, row) => sum + row.qty, 0);
+  const total = fullTotal ?? sorted.reduce((sum, row) => sum + row.qty, 0);
   let cumulative = 0;
   return sorted.map((row, index) => {
     const group = cumulative < 80 ? 'A' : cumulative < 95 ? 'B' : 'C';
@@ -41,7 +48,7 @@ export function shortName(name: string) {
 
 /** Merge uploaded rows into existing rows: same SKU+location accumulates qty, nothing is removed. */
 export function mergeRows(existing: WarehouseRow[], incoming: WarehouseRow[]) {
-  const key = (r: WarehouseRow) => [r.sku, r.zone, r.side, r.rack, r.shelving].join('|');
+  const key = locationKey;
   const map = new Map(existing.map(r => [key(r), { ...r }]));
   let accumulated = 0, added = 0;
   for (const row of incoming) {

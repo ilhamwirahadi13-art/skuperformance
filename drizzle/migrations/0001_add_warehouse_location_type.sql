@@ -1,0 +1,2 @@
+ALTER TABLE public.warehouse_rows ADD COLUMN location_type text NOT NULL DEFAULT 'D' CHECK (location_type IN ('D', 'S'));
+COMMENT ON COLUMN public.warehouse_rows.location_type IS 'Coordinate prefix: D for Display, S for Storage. Legacy rows default to Display.';

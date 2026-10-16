@@ -1,16 +1,16 @@
 import { supabase } from '@/integrations/supabase/client';
-import type { WarehouseRow } from '@/lib/warehouse';
+import { locationKey, type WarehouseRow } from '@/lib/warehouse';
 
-const key = (r: WarehouseRow) => [r.sku, r.zone, r.side, r.rack, r.shelving].join('|');
+const key = locationKey;
 
 /** Fetch the full shared dataset from the database (handles >1000 rows via paging). */
 export async function fetchSharedRows(): Promise<WarehouseRow[]> {
   const out: WarehouseRow[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('warehouse_rows').select('sku,name,brand,zone,side,rack,shelving,qty').range(from, from + 999);
+    const { data, error } = await supabase.from('warehouse_rows').select('sku,name,brand,location_type,zone,side,rack,shelving,qty').order('id').range(from, from + 999);
     if (error) throw error;
     if (!data?.length) break;
-    out.push(...data.map(r => ({ ...r, qty: Number(r.qty) })));
+    out.push(...data.map(r => ({ ...r, location_type: r.location_type === 'S' ? 'S' as const : 'D' as const, qty: Number(r.qty) })));
     if (data.length < 1000) break;
   }
   return out;

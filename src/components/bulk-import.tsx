@@ -11,7 +11,7 @@ export function BulkImport({ onLoaded, onReset, onClear }: { onLoaded: (rows: Wa
 
   async function downloadTemplate() {
     const XLSX = await import('xlsx');
-    const sheet = XLSX.utils.aoa_to_sheet([[...templateHeaders], ['SKU-001', 'Contoh Produk A', 'WARDAH', 'DCCR-1.3.1', 120], ['SKU-002', 'Contoh Produk B', 'WARDAH', 'DDL-2.1.1', 45]]);
+    const sheet = XLSX.utils.aoa_to_sheet([[...templateHeaders], ['SKU-001', 'Contoh Produk A', 'WARDAH', 'DDR-1.1.1', 120], ['SKU-001', 'Contoh Produk A', 'WARDAH', 'SDR-1.1.1', 45], ['SKU-002', 'Contoh Produk B', 'WARDAH', 'DCCR-1.3.1', 30]]);
     sheet['!cols'] = [14, 40, 12, 14, 10].map(wch => ({ wch }));
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, 'Data');
@@ -24,7 +24,9 @@ export function BulkImport({ onLoaded, onReset, onClear }: { onLoaded: (rows: Wa
     try {
       const XLSX = await import('xlsx');
       const book = XLSX.read(await file.arrayBuffer());
-      const records = XLSX.utils.sheet_to_json<Record<string, unknown>>(book.Sheets[book.SheetNames[0] ?? ""]!, { defval: '' });
+      const sheet = book.Sheets[book.SheetNames[0] ?? ''];
+      if (!sheet) throw new Error('Lembar data tidak ditemukan');
+      const records = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
       const { rows, errors } = parseRecords(records);
       if (!rows.length) toast.error('Tidak ada baris valid. Gunakan template yang tersedia.', { description: errors.slice(0, 3).join(' · ') });
       else {
