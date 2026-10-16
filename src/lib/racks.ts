@@ -32,3 +32,22 @@ export function heatLevel(qty: number, maximum: number) {
   if (qty <= 0 || maximum <= 0) return 0;
   return Math.min(4, Math.max(1, Math.ceil(qty / maximum * 4)));
 }
+/** Storage rack placement rules: width per row and whether rows snake. */
+const STORAGE_LAYOUTS: Record<string, { width: number; snake: boolean; firstRightToLeft: boolean }> = {
+  S: { width: 7, snake: true, firstRightToLeft: false },
+  Y: { width: 8, snake: true, firstRightToLeft: false },
+  X: { width: 13, snake: false, firstRightToLeft: true },
+};
+
+/** Returns rows of rack numbers (null = empty slot) in physical order, or null when no rule applies. */
+export function storageRackGrid(locationType: string | undefined, zone: string, maxRack: number): (number | null)[][] | null {
+  const layout = locationType === 'S' ? STORAGE_LAYOUTS[zone.toUpperCase()] : undefined;
+  if (!layout || maxRack < 1) return null;
+  const grid: (number | null)[][] = [];
+  for (let r = 0; r * layout.width < maxRack; r++) {
+    const row = Array.from({ length: layout.width }, (_, i) => r * layout.width + i + 1);
+    const rtl = layout.snake ? (r % 2 === 1) !== layout.firstRightToLeft : layout.firstRightToLeft;
+    grid.push((rtl ? row.reverse() : row).map(n => (n <= maxRack ? n : null)));
+  }
+  return grid;
+}
