@@ -2,6 +2,6 @@
 - [x] Verify SKU aggregation and dashboard interactions.
 - [x] Add rack heatmap and rack quantity reviews with product and shelving details.
 - [x] Verify rack totals and review interactions.
-- [ ] Move zone and brand filters to the top and apply across the dashboard.
-- [ ] Preserve Display/Storage from coordinates in imports, storage, merging and rack reviews.
-- [ ] Verify global filters and location separation.
+- [x] Move zone and brand filters to the top and apply across the dashboard.
+- [x] Preserve Display/Storage from coordinates in imports, storage, merging and rack reviews.
+- [x] Verify global filters and location separation.
