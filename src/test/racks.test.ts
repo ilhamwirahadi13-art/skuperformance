@@ -9,12 +9,12 @@ describe('Rack quantity reviews', () => {
     expect(racks.reduce((sum, rack) => sum + rack.qty, 0)).toBe(2337978);
   });
   it('identifies the highest quantity rack and uses the complete dataset denominator', () => {
-    expect(racks[0]?.key).toBe('EA-R-5');
+    expect(racks[0]?.key).toBe('D-EA-R-5');
     expect(racks[0]?.qty).toBe(243228);
     expect(racks[0]?.contribution).toBeCloseTo(243228 / 2337978 * 100, 8);
   });
   it('keeps rack 4 separate by side and sums its shelves correctly', () => {
-    const rack = racks.find(item => item.key === 'EA-L-4');
+    const rack = racks.find(item => item.key === 'D-EA-L-4');
     expect(rack?.qty).toBe(235843);
     expect(rack?.shelves.find(item => item.level === 3)?.qty).toBe(160384);
     expect(rack?.shelves.reduce((sum, shelf) => sum + shelf.qty, 0)).toBe(235843);
