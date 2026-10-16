@@ -2,7 +2,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { locationKey, type WarehouseRow } from '@/lib/warehouse';
 
 const key = locationKey;
-type StoredRow = WarehouseRow & { id: number };
+type StoredRow = WarehouseRow & { id: number; location_type: 'D' | 'S' };
 
 /** Strip the database id so callers only ever see dataset fields. */
 function plain(row: StoredRow): WarehouseRow {
@@ -52,7 +52,7 @@ export async function mergeIntoShared(incoming: WarehouseRow[]) {
     const k = key(row);
     const found = map.get(k);
     if (found) { found.qty += row.qty; accumulated++; }
-    else { map.set(k, { ...row, id: 0 }); added++; }
+    else { map.set(k, { ...row, location_type: row.location_type ?? 'D', id: 0 }); added++; }
     touched.add(k);
   }
   const rewritten = [...touched].map(k => map.get(k)).filter((r): r is StoredRow => !!r);
