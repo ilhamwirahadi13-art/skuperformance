@@ -17,3 +17,4 @@
 
 - Preserve coordinate prefixes as `location_type` (legacy rows default to Display); never merge Display and Storage locations, because their physical inventory is separate.
 - Keep location, zone and brand selection in the index route and pass scoped rows to every analysis; preserve full-dataset contribution denominators to keep percentages comparable.
+- An upload rewrites only the locations it touches (`mergeIntoShared` deletes the touched ids, then inserts them); never clear the whole table during an upload, because a partial or failed read would then wipe unrelated rows.
