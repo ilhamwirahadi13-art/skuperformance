@@ -30,3 +30,15 @@ describe('Rack quantity reviews', () => {
     expect(rack?.contribution).toBe(50);
   });
 });
+import { storageRackGrid } from '@/lib/racks';
+describe('Storage rack placement', () => {
+  it('snakes S by 7 and Y by 8', () => {
+    expect(storageRackGrid('S', 'S', 14)).toEqual([[1,2,3,4,5,6,7],[14,13,12,11,10,9,8]]);
+    expect(storageRackGrid('S', 'Y', 16)?.[1]).toEqual([16,15,14,13,12,11,10,9]);
+  });
+  it('places X right to left in every row of 13', () => {
+    const g = storageRackGrid('S', 'X', 26);
+    expect(g?.[0]?.[0]).toBe(13); expect(g?.[1]?.[0]).toBe(26); expect(g?.[1]?.[12]).toBe(14);
+  });
+  it('ignores Display and other zones', () => { expect(storageRackGrid('D', 'S', 7)).toBeNull(); expect(storageRackGrid('S', 'EA', 7)).toBeNull(); });
+});

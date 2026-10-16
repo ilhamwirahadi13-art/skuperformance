@@ -3,7 +3,7 @@ import { Boxes, ChevronLeft, ChevronRight, Layers, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type WarehouseRow, number, percent, shortName } from '@/lib/warehouse';
-import { heatLevel, reviewRacks } from '@/lib/racks';
+import { heatLevel, reviewRacks, storageRackGrid } from '@/lib/racks';
 
 export function RackReviewSection({ rows, fullDataset = rows }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[] }) {
   const groups = useMemo(() => {
@@ -33,6 +33,7 @@ function RackLocationReview({ rows, fullDataset }: { rows: WarehouseRow[]; fullD
   const selected = shown.find(rack => rack.key === selectedKey) ?? shown[0];
   const rackNumbers = [...new Set(shown.map(rack => rack.rack))].sort((a, b) => a - b);
   const sides = ['R', 'L'].filter(value => shown.some(rack => rack.side === value));
+  const grid = storageRackGrid(rows[0]?.location_type, zone, Math.max(0, ...rackNumbers));
   const products = selected?.products.filter(product => `${product.name} ${product.sku}`.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
   const pageCount = Math.max(1, Math.ceil(products.length / 10));
   const currentPage = Math.min(page, pageCount);
@@ -43,10 +44,13 @@ function RackLocationReview({ rows, fullDataset }: { rows: WarehouseRow[]; fullD
 
       <Select value={side} onValueChange={value => { setSide(value); setSearch(''); setPage(1); }}><SelectTrigger className="w-32 bg-card text-xs" aria-label="Sisi rak"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua sisi</SelectItem><SelectItem value="R">Sisi R</SelectItem><SelectItem value="L">Sisi L</SelectItem></SelectContent></Select>
     </div></div>
-    <div className="rack-heatmap table-scroll"><table className="heatmap-table"><caption className="sr-only">Total kuantitas setiap rak</caption><thead><tr><th>Sisi / Rak</th>{rackNumbers.map(rack => <th key={rack}>{rack}</th>)}</tr></thead><tbody>{sides.map(value => <tr key={value}><th>Sisi {value}</th>{rackNumbers.map(rackNumber => {
+    {grid ? <div className="rack-heatmap table-scroll space-y-4">{sides.map(value => <div key={value}><h3 className="mb-2 text-sm font-semibold">Sisi {value} · Tata letak rak</h3><table className="heatmap-table"><caption className="sr-only">Tata letak rak sisi {value}</caption><tbody>{grid.map((line, i) => <tr key={i}><th>Baris {i + 1}</th>{line.map((rackNumber, j) => {
+      const rack = rackNumber ? shown.find(item => item.side === value && item.rack === rackNumber) : undefined;
+      return <td key={j}>{rackNumber ? <div className="flex flex-col items-center gap-0.5"><span className="text-[10px] text-muted-foreground">Rak {rackNumber}</span>{rack ? <Button variant="ghost" className={`heat-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review ${location} zona ${zone} sisi ${value} rak ${rackNumber}`} aria-pressed={selected?.key === rack.key} onClick={() => pickRack(rack.key)}>{number(rack.qty)}</Button> : <span className="text-muted-foreground">—</span>}</div> : null}</td>;
+    })}</tr>)}</tbody></table></div>)}</div> : <div className="rack-heatmap table-scroll"><table className="heatmap-table"><caption className="sr-only">Total kuantitas setiap rak</caption><thead><tr><th>Sisi / Rak</th>{rackNumbers.map(rack => <th key={rack}>{rack}</th>)}</tr></thead><tbody>{sides.map(value => <tr key={value}><th>Sisi {value}</th>{rackNumbers.map(rackNumber => {
       const rack = shown.find(item => item.side === value && item.rack === rackNumber);
       return <td key={rackNumber}>{rack ? <Button variant="ghost" className={`heat-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review ${location} zona ${zone} sisi ${value} rak ${rackNumber}`} aria-pressed={selected?.key === rack.key} onClick={() => pickRack(rack.key)}>{number(rack.qty)}</Button> : <span className="text-muted-foreground">—</span>}</td>;
-    })}</tr>)}</tbody></table></div>
+    })}</tr>)}</tbody></table></div>}
     <div className="heat-legend"><span>Kuantitas rendah</span>{[0, 1, 2, 3, 4].map(level => <i key={level} className={`heat-${level}`} />)}<span>Tinggi</span><span className="ml-auto">{shown.length} lokasi rak</span></div>
     {selected && <div className="rack-detail">
       <div className="rack-detail-heading"><div><div className="flex items-center gap-2 text-primary"><Boxes size={18} /><h3 className="section-title">{location} · Zona {selected.zone} · Sisi {selected.side} · Rak {selected.rack}</h3></div><p className="section-caption">{percent(selected.contribution)} dari total kuantitas seluruh gudang</p></div><Select value={selected.key} onValueChange={pickRack}><SelectTrigger className="w-44 bg-card text-xs" aria-label="Pilih rak untuk review"><SelectValue /></SelectTrigger><SelectContent>{[...shown].sort((a, b) => a.side.localeCompare(b.side) || a.rack - b.rack).map(rack => <SelectItem key={rack.key} value={rack.key}>Sisi {rack.side} · Rak {rack.rack}</SelectItem>)}</SelectContent></Select></div>
