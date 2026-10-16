@@ -69,6 +69,6 @@ function RackLocationReview({ rows, fullDataset }: { rows: WarehouseRow[]; fullD
       const rack = shown.find(item => item.side === value && item.rack === rackNumber);
       const qty = rack?.shelves.find(shelf => shelf.level === level)?.qty ?? 0;
       return <td key={rackNumber}><Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelf)}`} disabled={!rack} aria-label={`Review sisi ${value} rak ${rackNumber} ambalan ${level}: ${number(qty)} unit`} onClick={() => { if (rack) pickRack(rack.key); document.getElementById('racks')?.scrollIntoView({ behavior: 'smooth' }); }}>{number(qty)}</Button></td>;
-    })}</tr>)}</tbody></table></div></div>)}</div>
+    })}</tr>)}</tbody></table></div>}</div>)}</div>
   </section>;
 }
