@@ -5,11 +5,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { type WarehouseRow, number, percent, shortName } from '@/lib/warehouse';
 import { heatLevel, reviewRacks } from '@/lib/racks';
 
-export function RackReviewSection({ rows }: { rows: WarehouseRow[] }) {
+export function RackReviewSection({ rows, brand = 'all' }: { rows: WarehouseRow[]; brand?: string }) {
   const { racks, zones, levels, maxRack, maxShelf } = useMemo(() => {
-    const racks = reviewRacks(rows);
-    return { racks, zones: [...new Set(rows.map(row => row.zone))], levels: [...new Set(rows.map(row => row.shelving))].sort((a, b) => b - a), maxRack: Math.max(0, ...racks.map(rack => rack.qty)), maxShelf: Math.max(0, ...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty))) };
-  }, [rows]);
+    const scoped = brand === 'all' ? rows : rows.filter(row => row.brand === brand);
+    const racks = reviewRacks(scoped);
+    return { racks, zones: [...new Set(scoped.map(row => row.zone))], levels: [...new Set(scoped.map(row => row.shelving))].sort((a, b) => b - a), maxRack: Math.max(0, ...racks.map(rack => rack.qty)), maxShelf: Math.max(0, ...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty))) };
+  }, [rows, brand]);
   const [zone, setZone] = useState(zones[0] ?? 'EA');
   const [side, setSide] = useState('all');
   const [selectedKey, setSelectedKey] = useState(racks[0]?.key ?? '');
