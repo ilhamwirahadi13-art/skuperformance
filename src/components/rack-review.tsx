@@ -5,19 +5,31 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { type WarehouseRow, number, percent, shortName } from '@/lib/warehouse';
 import { heatLevel, reviewRacks } from '@/lib/racks';
 
-export function RackReviewSection({ rows, brand = 'all' }: { rows: WarehouseRow[]; brand?: string }) {
-  const { racks, zones, levels, maxRack, maxShelf } = useMemo(() => {
-    const scoped = brand === 'all' ? rows : rows.filter(row => row.brand === brand);
-    const racks = reviewRacks(scoped);
-    return { racks, zones: [...new Set(scoped.map(row => row.zone))], levels: [...new Set(scoped.map(row => row.shelving))].sort((a, b) => b - a), maxRack: Math.max(0, ...racks.map(rack => rack.qty)), maxShelf: Math.max(0, ...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty))) };
-  }, [rows, brand]);
-  const [zone, setZone] = useState(zones[0] ?? 'EA');
+export function RackReviewSection({ rows, fullDataset = rows }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[] }) {
+  const groups = useMemo(() => {
+    const map = new Map<string, WarehouseRow[]>();
+    for (const row of rows) {
+      const key = `${row.location_type ?? 'D'}-${row.zone}`;
+      const items = map.get(key);
+      if (items) items.push(row); else map.set(key, [row]);
+    }
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [rows]);
+  return <section id="racks" className="rack-section"><h2 className="section-title mb-5">Review per rak</h2>{groups.length ? groups.map(([key, items]) => <RackLocationReview key={key} rows={items} fullDataset={fullDataset} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
+}
+
+function RackLocationReview({ rows, fullDataset }: { rows: WarehouseRow[]; fullDataset: WarehouseRow[] }) {
+  const { racks, levels, maxRack, maxShelf } = useMemo(() => {
+    const racks = reviewRacks(rows, fullDataset);
+    return { racks, levels: [...new Set(rows.map(row => row.shelving))].sort((a, b) => b - a), maxRack: Math.max(0, ...racks.map(rack => rack.qty)), maxShelf: Math.max(0, ...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty))) };
+  }, [rows, fullDataset]);
+  const zone = rows[0]?.zone ?? '';
+  const location = rows[0]?.location_type === 'S' ? 'Storage' : 'Display';
   const [side, setSide] = useState('all');
   const [selectedKey, setSelectedKey] = useState(racks[0]?.key ?? '');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const activeZone = zones.includes(zone) ? zone : (zones[0] ?? "");
-  const shown = racks.filter(rack => rack.zone === activeZone && (side === 'all' || rack.side === side));
+  const shown = racks.filter(rack => side === 'all' || rack.side === side);
   const selected = shown.find(rack => rack.key === selectedKey) ?? shown[0];
   const rackNumbers = [...new Set(shown.map(rack => rack.rack))].sort((a, b) => a - b);
   const sides = ['R', 'L'].filter(value => shown.some(rack => rack.side === value));
@@ -26,18 +38,18 @@ export function RackReviewSection({ rows, brand = 'all' }: { rows: WarehouseRow[
   const currentPage = Math.min(page, pageCount);
   const pickRack = (key: string) => { setSelectedKey(key); setSearch(''); setPage(1); };
   const topShelf = selected ? [...selected.shelves].sort((a, b) => b.qty - a.qty)[0] : undefined;
-  return <section id="racks" className="rack-section">
-    <div className="ranking-toolbar"><div><h2 className="section-title">Review per rak</h2><p className="section-caption">Kuantitas per sisi, rak, dan ambalan · Zona {zone}</p></div><div className="flex flex-wrap gap-2">
-      <Select value={activeZone} onValueChange={value => { setZone(value); setSearch(''); setPage(1); }}><SelectTrigger className="w-28 bg-card text-xs" aria-label="Zona rak"><SelectValue /></SelectTrigger><SelectContent>{zones.map(value => <SelectItem key={value} value={value}>Zona {value}</SelectItem>)}</SelectContent></Select>
+  return <section className="rack-section" aria-label={`${location} zona ${zone}`}>
+    <div className="ranking-toolbar"><div><h2 className="section-title">{location} · Zona {zone}</h2><p className="section-caption">Kuantitas per sisi, rak, dan ambalan · Zona {zone}</p></div><div className="flex flex-wrap gap-2">
+
       <Select value={side} onValueChange={value => { setSide(value); setSearch(''); setPage(1); }}><SelectTrigger className="w-32 bg-card text-xs" aria-label="Sisi rak"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua sisi</SelectItem><SelectItem value="R">Sisi R</SelectItem><SelectItem value="L">Sisi L</SelectItem></SelectContent></Select>
     </div></div>
     <div className="rack-heatmap table-scroll"><table className="heatmap-table"><caption className="sr-only">Total kuantitas setiap rak</caption><thead><tr><th>Sisi / Rak</th>{rackNumbers.map(rack => <th key={rack}>{rack}</th>)}</tr></thead><tbody>{sides.map(value => <tr key={value}><th>Sisi {value}</th>{rackNumbers.map(rackNumber => {
       const rack = shown.find(item => item.side === value && item.rack === rackNumber);
-      return <td key={rackNumber}>{rack ? <Button variant="ghost" className={`heat-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review zona ${zone} sisi ${value} rak ${rackNumber}`} aria-pressed={selected?.key === rack.key} onClick={() => pickRack(rack.key)}>{number(rack.qty)}</Button> : <span className="text-muted-foreground">—</span>}</td>;
+      return <td key={rackNumber}>{rack ? <Button variant="ghost" className={`heat-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review ${location} zona ${zone} sisi ${value} rak ${rackNumber}`} aria-pressed={selected?.key === rack.key} onClick={() => pickRack(rack.key)}>{number(rack.qty)}</Button> : <span className="text-muted-foreground">—</span>}</td>;
     })}</tr>)}</tbody></table></div>
     <div className="heat-legend"><span>Kuantitas rendah</span>{[0, 1, 2, 3, 4].map(level => <i key={level} className={`heat-${level}`} />)}<span>Tinggi</span><span className="ml-auto">{shown.length} lokasi rak</span></div>
     {selected && <div className="rack-detail">
-      <div className="rack-detail-heading"><div><div className="flex items-center gap-2 text-primary"><Boxes size={18} /><h3 className="section-title">Zona {selected.zone} · Sisi {selected.side} · Rak {selected.rack}</h3></div><p className="section-caption">{percent(selected.contribution)} dari total kuantitas seluruh gudang</p></div><Select value={selected.key} onValueChange={pickRack}><SelectTrigger className="w-44 bg-card text-xs" aria-label="Pilih rak untuk review"><SelectValue /></SelectTrigger><SelectContent>{[...shown].sort((a, b) => a.side.localeCompare(b.side) || a.rack - b.rack).map(rack => <SelectItem key={rack.key} value={rack.key}>Sisi {rack.side} · Rak {rack.rack}</SelectItem>)}</SelectContent></Select></div>
+      <div className="rack-detail-heading"><div><div className="flex items-center gap-2 text-primary"><Boxes size={18} /><h3 className="section-title">{location} · Zona {selected.zone} · Sisi {selected.side} · Rak {selected.rack}</h3></div><p className="section-caption">{percent(selected.contribution)} dari total kuantitas seluruh gudang</p></div><Select value={selected.key} onValueChange={pickRack}><SelectTrigger className="w-44 bg-card text-xs" aria-label="Pilih rak untuk review"><SelectValue /></SelectTrigger><SelectContent>{[...shown].sort((a, b) => a.side.localeCompare(b.side) || a.rack - b.rack).map(rack => <SelectItem key={rack.key} value={rack.key}>Sisi {rack.side} · Rak {rack.rack}</SelectItem>)}</SelectContent></Select></div>
       <div className="rack-stats"><div><span>Total kuantitas</span><strong>{number(selected.qty)} <small>unit</small></strong></div><div><span>SKU unik di rak</span><strong>{selected.products.length} <small>SKU</small></strong></div><div><span>SKU aktif / nol</span><strong>{selected.active} <small>/ {selected.zero}</small></strong></div><div><span>Ambalan terbesar</span><strong>{topShelf?.level ?? '—'} <small>· {percent(topShelf?.contribution ?? 0)}</small></strong></div></div>
       <div className="rack-review-copy"><p>{selected.products[0] && <><strong>{shortName(selected.products[0].name)}</strong> menjadi kontributor terbesar di rak ini: <strong>{number(selected.products[0].qty)} unit</strong> ({percent(selected.products[0].contribution)} dari kuantitas rak).</>}</p></div>
       <div className="rack-shelf-summary">{selected.shelves.map(shelf => <div key={shelf.level}><Layers size={15} className="text-primary" /><span>Ambalan {shelf.level}</span><strong>{number(shelf.qty)}</strong><small>{shelf.skuCount} SKU · {percent(shelf.contribution)} dari rak</small></div>)}</div>

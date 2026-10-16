@@ -9,8 +9,11 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
-- The shared warehouse dataset lives in the `warehouse_rows` table (Lovable Cloud); `src/lib/sync.ts` fetches, merges (key SKU+zone+side+rack+shelving, qty accumulated, nothing removed), and resets it. localStorage is only a fallback cache.
+- The shared warehouse dataset lives in the `warehouse_rows` table (Lovable Cloud); `src/lib/sync.ts` fetches, merges (key SKU+location_type+zone+side+rack+shelving, qty accumulated, nothing removed), and resets it. localStorage is only a fallback cache.
 - Consolidate quantities by SKU before ranking and calculate all contributions against the complete dataset; search and class filters only narrow the displayed ranking.
 - Keep Pareto visualization in a dedicated chart component and hydrate it before rendering to provide stable dimensions in SSR.
-- Group rack reviews by zone, side, and rack; calculate rack shares against the full dataset and product/shelf shares against the selected rack so location filters do not change denominators.
+- Group rack reviews by location type, zone, side, and rack; calculate rack shares against the full dataset and product/shelf shares against the selected rack so location filters do not change denominators.
 - Keep rack aggregation browser-safe and the rack heatmap/review in a dedicated component so the global SKU ranking remains independent.
+
+- Preserve coordinate prefixes as `location_type` (legacy rows default to Display); never merge Display and Storage locations, because their physical inventory is separate.
+- Keep location, zone and brand selection in the index route and pass scoped rows to every analysis; preserve full-dataset contribution denominators to keep percentages comparable.
