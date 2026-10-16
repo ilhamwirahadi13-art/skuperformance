@@ -89,9 +89,23 @@ function Index() {
   const [range, setRange] = useState('all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<RankedSku | null>(null);
-  const brands = useMemo(() => uniqueBrands(rows), [rows]);
-  const zones = useMemo(() => [...new Set(rows.map(row => row.zone))].sort(), [rows]);
+  const locationRows = useMemo(() => filterWarehouse(rows, { location }), [rows, location]);
+  const brands = useMemo(() => uniqueBrands(filterWarehouse(locationRows, { zone })), [locationRows, zone]);
+  const zones = useMemo(() => [...new Set(locationRows.map(row => row.zone))].sort(), [locationRows]);
   function changeScope(setter: (value: string) => void, value: string) { setter(value); setPage(1); setSelected(null); }
+  function changeLocation(value: string) {
+    const next = filterWarehouse(rows, { location: value });
+    const nextZones = new Set(next.map(row => row.zone));
+    if (zone !== 'all' && !nextZones.has(zone)) setZone('all');
+    const nextBrands = new Set(next.filter(row => zone === 'all' || row.zone === zone).map(row => row.brand));
+    if (brand !== 'all' && !nextBrands.has(brand)) setBrand('all');
+    changeScope(setLocation, value);
+  }
+  function changeZone(value: string) {
+    const nextBrands = new Set(filterWarehouse(locationRows, { zone: value }).map(row => row.brand));
+    if (brand !== 'all' && !nextBrands.has(brand)) setBrand('all');
+    changeScope(setZone, value);
+  }
   const filtered = useMemo(() => filterRanked(ranked, { search, group }), [search, group, ranked]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
   const visible = filtered.slice((page - 1) * 10, page * 10);
