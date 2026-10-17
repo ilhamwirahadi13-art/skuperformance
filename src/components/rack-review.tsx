@@ -4,15 +4,15 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type WarehouseRow, locationLabel, number, percent, shortName } from '@/lib/warehouse';
-import { type RackReview, heatLevel, reviewRacks, storageRackGrid } from '@/lib/racks';
+import { type RackReview, heatLevel, rackReviewGroups, reviewRacks, storageRackGrid } from '@/lib/racks';
 
 // Popup daftar SKU di sebuah rak — muncul langsung di kotak rak yang diklik.
-function RackSkuPopover({ rack, location, zone, children }: { rack: RackReview; location: string; zone: string; children: React.ReactNode }) {
+function RackSkuPopover({ rack, location, children }: { rack: RackReview; location: string; children: React.ReactNode }) {
   return <Popover>
     <PopoverTrigger asChild>{children}</PopoverTrigger>
     <PopoverContent className="w-72 p-0" align="center" side="top">
       <div className="border-b border-border px-3 py-2">
-        <p className="text-xs font-semibold">{location} · Zona {zone} · Sisi {rack.side} · Rak {rack.rack}</p>
+        <p className="text-xs font-semibold">{location} · Zona {rack.zone} · Sisi {rack.side} · Rak {rack.rack}</p>
         <p className="text-xs text-muted-foreground">{number(rack.qty)} unit · {rack.products.length} SKU</p>
       </div>
       <ul className="max-h-56 overflow-y-auto p-1">
@@ -30,19 +30,11 @@ function RackSkuPopover({ rack, location, zone, children }: { rack: RackReview; 
 }
 
 export function RackReviewSection({ rows, fullDataset = rows }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[] }) {
-  const groups = useMemo(() => {
-    const map = new Map<string, WarehouseRow[]>();
-    for (const row of rows) {
-      const key = `${row.location_type ?? 'D'}-${row.zone}`;
-      const items = map.get(key);
-      if (items) items.push(row); else map.set(key, [row]);
-    }
-    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [rows]);
-  return <section id="racks" className="rack-section"><h2 className="section-title mb-5">Review per rak</h2>{groups.length ? groups.map(([key, items]) => <RackLocationReview key={key} rows={items} fullDataset={fullDataset} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
+  const groups = useMemo(() => rackReviewGroups(rows), [rows]);
+  return <section id="racks" className="rack-section"><h2 className="section-title mb-5">Review per rak</h2>{groups.length ? groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={fullDataset} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
 }
 
-function RackLocationReview({ rows, fullDataset }: { rows: WarehouseRow[]; fullDataset: WarehouseRow[] }) {
+function RackLocationReview({ rows, zoneLabel, fullDataset }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[] }) {
   const { racks, levels, maxRack, maxShelf } = useMemo(() => {
     const racks = reviewRacks(rows, fullDataset);
     return { racks, levels: [...new Set(rows.map(row => row.shelving))].sort((a, b) => b - a), maxRack: Math.max(0, ...racks.map(rack => rack.qty)), maxShelf: Math.max(0, ...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty))) };
@@ -63,8 +55,8 @@ function RackLocationReview({ rows, fullDataset }: { rows: WarehouseRow[]; fullD
   const currentPage = Math.min(page, pageCount);
   const pickRack = (key: string) => { setSelectedKey(key); setSearch(''); setPage(1); };
   const topShelf = selected ? [...selected.shelves].sort((a, b) => b.qty - a.qty)[0] : undefined;
-  return <section className="rack-section" aria-label={`${location} zona ${zone}`}>
-    <div className="ranking-toolbar"><div><h2 className="section-title">{location} · Zona {zone}</h2><p className="section-caption">Kuantitas per sisi, rak, dan ambalan · Zona {zone}</p></div><div className="flex flex-wrap gap-2">
+  return <section className="rack-section" aria-label={`${location} zona ${zoneLabel}`}>
+    <div className="ranking-toolbar"><div><h2 className="section-title">{location} · Zona {zoneLabel}</h2><p className="section-caption">Kuantitas per sisi, rak, dan ambalan · Zona {zoneLabel}</p></div><div className="flex flex-wrap gap-2">
 
       <Select value={side} onValueChange={value => { setSide(value); setSearch(''); setPage(1); }}><SelectTrigger className="w-32 bg-card text-xs" aria-label="Sisi rak"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua sisi</SelectItem><SelectItem value="R">Sisi R</SelectItem><SelectItem value="L">Sisi L</SelectItem></SelectContent></Select>
     </div></div>
