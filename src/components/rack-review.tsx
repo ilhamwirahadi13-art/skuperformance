@@ -1,9 +1,33 @@
 import { useMemo, useState } from 'react';
 import { Boxes, ChevronLeft, ChevronRight, Layers, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type WarehouseRow, locationLabel, number, percent, shortName } from '@/lib/warehouse';
-import { heatLevel, reviewRacks, storageRackGrid } from '@/lib/racks';
+import { type RackReview, heatLevel, reviewRacks, storageRackGrid } from '@/lib/racks';
+
+// Popup daftar SKU di sebuah rak — muncul langsung di kotak rak yang diklik.
+function RackSkuPopover({ rack, location, zone, children }: { rack: RackReview; location: string; zone: string; children: React.ReactNode }) {
+  return <Popover>
+    <PopoverTrigger asChild>{children}</PopoverTrigger>
+    <PopoverContent className="w-72 p-0" align="center" side="top">
+      <div className="border-b border-border px-3 py-2">
+        <p className="text-xs font-semibold">{location} · Zona {zone} · Sisi {rack.side} · Rak {rack.rack}</p>
+        <p className="text-xs text-muted-foreground">{number(rack.qty)} unit · {rack.products.length} SKU</p>
+      </div>
+      <ul className="max-h-56 overflow-y-auto p-1">
+        {rack.products.map(product => <li key={product.sku} className="flex items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-secondary">
+          <span className="min-w-0">
+            <span className="block truncate" title={product.name}>{shortName(product.name)}</span>
+            <span className="sku-code">{product.sku}</span>
+          </span>
+          <span className="shrink-0 text-right font-semibold text-primary">{number(product.qty)}</span>
+        </li>)}
+        {!rack.products.length && <li className="px-2 py-3 text-center text-xs text-muted-foreground">Belum ada SKU di rak ini.</li>}
+      </ul>
+    </PopoverContent>
+  </Popover>;
+}
 
 export function RackReviewSection({ rows, fullDataset = rows }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[] }) {
   const groups = useMemo(() => {
