@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterWarehouse, mergeRows, rankSkus, type WarehouseRow } from '@/lib/warehouse';
+import { filterWarehouse, mergeRows, rankSkus, uniqueZoneAisles, type WarehouseRow } from '@/lib/warehouse';
 import { reviewRacks } from '@/lib/racks';
 
 const sample: WarehouseRow[] = [
