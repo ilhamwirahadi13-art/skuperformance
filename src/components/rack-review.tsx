@@ -24,7 +24,7 @@ function RackLocationReview({ rows, fullDataset }: { rows: WarehouseRow[]; fullD
     return { racks, levels: [...new Set(rows.map(row => row.shelving))].sort((a, b) => b - a), maxRack: Math.max(0, ...racks.map(rack => rack.qty)), maxShelf: Math.max(0, ...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty))) };
   }, [rows, fullDataset]);
   const zone = rows[0]?.zone ?? '';
-  const location = locationLabel({ location_type: rows[0]?.location_type });
+  const location = locationLabel({ location_type: rows[0]?.location_type ?? 'D' });
   const [side, setSide] = useState('all');
   const [selectedKey, setSelectedKey] = useState(racks[0]?.key ?? '');
   const [search, setSearch] = useState('');
