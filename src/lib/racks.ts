@@ -34,7 +34,7 @@ export function heatLevel(qty: number, maximum: number) {
 }
 /** Storage rack placement rules: width per row and whether rows snake. */
 const STORAGE_LAYOUTS: Record<string, { width: number; snake: boolean; firstRightToLeft: boolean }> = {
-  S: { width: 7, snake: true, firstRightToLeft: false },
+  S: { width: 7, snake: true, firstRightToLeft: true },
   Y: { width: 8, snake: true, firstRightToLeft: false },
   X: { width: 13, snake: false, firstRightToLeft: true },
 };
