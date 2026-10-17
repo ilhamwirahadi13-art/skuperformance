@@ -1,12 +1,13 @@
 import source from '@/data/warehouse.json';
 
-export type WarehouseRow = { sku: string; name: string; brand: string; location_type?: 'D' | 'S'; zone: string; side: string; rack: number; shelving: number; qty: number };
+export type LocationType = 'D' | 'S' | 'Y';
+export type WarehouseRow = { sku: string; name: string; brand: string; location_type?: LocationType; zone: string; side: string; rack: number; shelving: number; qty: number };
 export type RankedSku = WarehouseRow & { rank: number; contribution: number; cumulative: number; group: 'A' | 'B' | 'C'; locations: string[] };
 export const rows: WarehouseRow[] = source;
 export const number = (value: number) => new Intl.NumberFormat('id-ID').format(value);
 export const percent = (value: number) => `${value.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 
-export const locationLabel = (row: WarehouseRow) => row.location_type === 'S' ? 'Storage' : 'Display';
+export const locationLabel = (row: Pick<WarehouseRow, 'location_type'>) => row.location_type === 'Y' ? 'Promotion Storage' : row.location_type === 'S' ? 'Storage' : 'Display';
 export const locationKey = (row: WarehouseRow) => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving].join('|');
 
 export function filterWarehouse(input: WarehouseRow[], { brand = 'all', zone = 'all', location = 'all' }: { brand?: string; zone?: string; location?: string } = {}) {

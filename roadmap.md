@@ -5,3 +5,5 @@
 - [x] Move zone and brand filters to the top and apply across the dashboard.
 - [x] Preserve Display/Storage from coordinates in imports, storage, merging and rack reviews.
 - [x] Verify global filters and location separation.
+- [ ] Recognize Y-prefixed Promotion Storage coordinates across upload, shared storage and filters.
+- [ ] Show brands present in each rack and verify both changes.

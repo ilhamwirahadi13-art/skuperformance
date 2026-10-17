@@ -1,4 +1,4 @@
-import { rankSkus, type WarehouseRow } from '@/lib/warehouse';
+import { rankSkus, uniqueBrands, type WarehouseRow } from '@/lib/warehouse';
 
 export function reviewRacks(input: WarehouseRow[], fullDataset: WarehouseRow[] = input) {
   const total = fullDataset.reduce((sum, row) => sum + row.qty, 0);
@@ -23,7 +23,8 @@ export function reviewRacks(input: WarehouseRow[], fullDataset: WarehouseRow[] =
       const shelfQty = shelfRows.reduce((sum, row) => sum + row.qty, 0);
       return { level, qty: shelfQty, skuCount: new Set(shelfRows.map(row => row.sku)).size, contribution: rackTotal ? shelfQty / rackTotal * 100 : 0 };
     });
-    return { key, location_type: first.location_type ?? 'D', zone: first.zone, side: first.side, rack: first.rack, qty, contribution: total ? qty / total * 100 : 0, products, shelves, rows: items, active: products.filter(row => row.qty > 0).length, zero: products.filter(row => row.qty === 0).length };
+    const brands = uniqueBrands(fullDataset.filter(row => rackKey(row) === key)).filter(brand => brand !== '-');
+    return { key, location_type: first.location_type ?? 'D', zone: first.zone, side: first.side, rack: first.rack, qty, contribution: total ? qty / total * 100 : 0, products, shelves, brands, rows: items, active: products.filter(row => row.qty > 0).length, zero: products.filter(row => row.qty === 0).length };
   }).sort((a, b) => b.qty - a.qty || a.key.localeCompare(b.key));
 }
 
