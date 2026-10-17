@@ -11,6 +11,12 @@ describe('parseRecords', () => {
   });
 });
 describe('parseCoordinate', () => {
+  it('recognizes Y as Promotion Storage for one- and two-letter zones', () => {
+    expect(parseCoordinate('YDR-1.1.1')).toEqual({ location_type: 'Y', zone: 'D', side: 'R', rack: 1, shelving: 1 });
+    expect(parseCoordinate('yccl-2.3.9')).toEqual({ location_type: 'Y', zone: 'CC', side: 'L', rack: 2, shelving: 3 });
+    expect(parseRecords([{ sku: 'P1', coordinate: 'YDR-1.1.1', qty: 15 }]).rows[0]?.location_type).toBe('Y');
+    expect(parseCoordinate('SYR-1.1.1')?.location_type).toBe('S');
+  });
   it('parses 2-digit zone: DCCR-1.3.1', () => {
     expect(parseCoordinate('DCCR-1.3.1')).toEqual({ location_type: 'D', zone: 'CC', side: 'R', rack: 1, shelving: 3 });
   });

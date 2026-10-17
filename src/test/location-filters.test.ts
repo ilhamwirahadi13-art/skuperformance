@@ -10,6 +10,23 @@ const sample: WarehouseRow[] = [
 ];
 
 describe('Global warehouse filters and separate locations', () => {
+  it('keeps Promotion Storage distinct when SKU and physical coordinates match', () => {
+    const first = sample[0];
+    if (!first) throw new Error('Missing fixture');
+    const promotion: WarehouseRow = { ...first, location_type: 'Y', qty: 15 };
+    const merged = mergeRows(sample, [promotion]).rows;
+    expect(merged).toHaveLength(5);
+    expect(filterWarehouse(merged, { location: 'Y' })).toEqual([promotion]);
+    expect(filterWarehouse(merged, { location: 'S' })).toHaveLength(2);
+    const rack = reviewRacks(merged).find(item => item.key === 'Y-D-R-1');
+    expect(rack?.qty).toBe(15);
+    expect(rack?.contribution).toBeCloseTo(15 / 115 * 100);
+  });
+  it('lists every brand physically present in a rack even under a brand filter', () => {
+    const racks = reviewRacks(filterWarehouse(sample, { location: 'D', brand: 'Wardah' }), sample);
+    expect(racks[0]?.brands).toEqual(['Emina', 'Wardah']);
+    expect(reviewRacks(sample).find(rack => rack.key === 'S-D-R-1')?.brands).toEqual(['Wardah']);
+  });
   it('combines location, brand and zone, treating legacy rows as Display', () => {
     expect(filterWarehouse(sample, { location: 'D', brand: 'Wardah', zone: 'D' })).toEqual([sample[0]]);
     expect(filterWarehouse(sample, { location: 'S' })).toHaveLength(2);
