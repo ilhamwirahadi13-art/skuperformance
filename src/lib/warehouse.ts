@@ -10,8 +10,15 @@ export const percent = (value: number) => `${value.toLocaleString('id-ID', { min
 export const locationLabel = (row: Pick<WarehouseRow, 'location_type'>) => row.location_type === 'Y' ? 'Promotion Storage' : row.location_type === 'S' ? 'Storage' : 'Display';
 export const locationKey = (row: WarehouseRow) => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving].join('|');
 
+/** Zones sharing the leading letter are one physical aisle (AA–AG → A), matching rack review grouping. */
+export const zoneAisle = (zone?: string) => (zone ?? '').charAt(0).toUpperCase();
+
+export function uniqueZoneAisles(input: WarehouseRow[]) {
+  return [...new Set(input.map(row => zoneAisle(row.zone)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
 export function filterWarehouse(input: WarehouseRow[], { brand = 'all', zone = 'all', location = 'all' }: { brand?: string; zone?: string; location?: string } = {}) {
-  return input.filter(row => (brand === 'all' || row.brand === brand) && (zone === 'all' || row.zone === zone) && (location === 'all' || (row.location_type ?? 'D') === location));
+  return input.filter(row => (brand === 'all' || row.brand === brand) && (zone === 'all' || zoneAisle(row.zone) === zoneAisle(zone)) && (location === 'all' || (row.location_type ?? 'D') === location));
 }
 
 export function rankSkus(input: WarehouseRow[], fullTotal?: number): RankedSku[] {

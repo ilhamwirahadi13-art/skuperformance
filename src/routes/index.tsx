@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ParetoChart } from '@/components/pareto-chart';
 import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
-import { rows as initialRows, rankSkus, summary, number, percent, shortName, uniqueBrands, locationLabel, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
+import { rows as initialRows, rankSkus, summary, number, percent, shortName, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
 import { clearShared, fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
 
 export const Route = createFileRoute("/")({
@@ -91,7 +91,7 @@ function Index() {
   const [selected, setSelected] = useState<RankedSku | null>(null);
   const locationRows = useMemo(() => filterWarehouse(rows, { location }), [rows, location]);
   const brands = useMemo(() => uniqueBrands(filterWarehouse(locationRows, { zone })), [locationRows, zone]);
-  const zones = useMemo(() => [...new Set(locationRows.map(row => row.zone))].sort(), [locationRows]);
+  const zones = useMemo(() => uniqueZoneAisles(locationRows), [locationRows]);
   const hasPromotionStorage = rows.some(row => row.location_type === 'Y');
   function changeScope(setter: (value: string) => void, value: string) { setter(value); setPage(1); setSelected(null); }
   function changeLocation(value: string) {
