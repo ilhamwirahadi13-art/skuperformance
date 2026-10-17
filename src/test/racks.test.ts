@@ -32,8 +32,11 @@ describe('Rack quantity reviews', () => {
 });
 import { storageRackGrid } from '@/lib/racks';
 describe('Storage rack placement', () => {
-  it('snakes S by 7 and Y by 8', () => {
-    expect(storageRackGrid('S', 'S', 14)).toEqual([[1,2,3,4,5,6,7],[14,13,12,11,10,9,8]]);
+  it('starts Storage S on the right and snakes every 7 racks', () => {
+    expect(storageRackGrid('S', 'S', 21)).toEqual([[7,6,5,4,3,2,1],[8,9,10,11,12,13,14],[21,20,19,18,17,16,15]]);
+    expect(storageRackGrid('S', 'S', 3)).toEqual([[null,null,null,null,3,2,1]]);
+  });
+  it('snakes Y by 8 starting on the left', () => {
     expect(storageRackGrid('S', 'Y', 16)?.[1]).toEqual([16,15,14,13,12,11,10,9]);
   });
   it('places X right to left in every row of 13', () => {
