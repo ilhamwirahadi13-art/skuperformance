@@ -66,6 +66,6 @@ export function rackReviewGroups(input: WarehouseRow[]) {
     .map(([key, groupRows]) => {
       const zones = [...new Set(groupRows.map(row => row.zone))].sort((a, b) => a.localeCompare(b));
       const prefix = key.slice(key.indexOf('-') + 1);
-      return { key, rows: groupRows, zones, label: zones.length > 1 ? `${prefix} (${zones.join('–')})` : zones[0] ?? '' };
+      return { key, rows: groupRows, zones, label: zones.length > 1 ? `${prefix} (${zones[0]}–${zones[zones.length - 1]})` : zones[0] ?? '' };
     });
 }
