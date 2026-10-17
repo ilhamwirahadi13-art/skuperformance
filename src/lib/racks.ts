@@ -52,3 +52,20 @@ export function storageRackGrid(locationType: string | undefined, zone: string, 
   }
   return grid;
 }
+
+/** Rack-review grouping: zones sharing the same leading letter form one aisle (their racks run 1–10 across sub-zones). */
+export function rackReviewGroups(input: WarehouseRow[]) {
+  const map = new Map<string, WarehouseRow[]>();
+  for (const row of input) {
+    const key = `${row.location_type ?? 'D'}-${(row.zone ?? '').charAt(0).toUpperCase()}`;
+    const items = map.get(key);
+    if (items) items.push(row); else map.set(key, [row]);
+  }
+  return [...map.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, groupRows]) => {
+      const zones = [...new Set(groupRows.map(row => row.zone))].sort((a, b) => a.localeCompare(b));
+      const prefix = key.slice(key.indexOf('-') + 1);
+      return { key, rows: groupRows, zones, label: zones.length > 1 ? `${prefix} (${zones.join('–')})` : zones[0] ?? '' };
+    });
+}
