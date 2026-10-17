@@ -1,9 +1,33 @@
 import { useMemo, useState } from 'react';
 import { Boxes, ChevronLeft, ChevronRight, Layers, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type WarehouseRow, locationLabel, number, percent, shortName } from '@/lib/warehouse';
-import { heatLevel, reviewRacks, storageRackGrid } from '@/lib/racks';
+import { type RackReview, heatLevel, reviewRacks, storageRackGrid } from '@/lib/racks';
+
+// Popup daftar SKU di sebuah rak — muncul langsung di kotak rak yang diklik.
+function RackSkuPopover({ rack, location, zone, children }: { rack: RackReview; location: string; zone: string; children: React.ReactNode }) {
+  return <Popover>
+    <PopoverTrigger asChild>{children}</PopoverTrigger>
+    <PopoverContent className="w-72 p-0" align="center" side="top">
+      <div className="border-b border-border px-3 py-2">
+        <p className="text-xs font-semibold">{location} · Zona {zone} · Sisi {rack.side} · Rak {rack.rack}</p>
+        <p className="text-xs text-muted-foreground">{number(rack.qty)} unit · {rack.products.length} SKU</p>
+      </div>
+      <ul className="max-h-56 overflow-y-auto p-1">
+        {rack.products.map(product => <li key={product.sku} className="flex items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-secondary">
+          <span className="min-w-0">
+            <span className="block truncate" title={product.name}>{shortName(product.name)}</span>
+            <span className="sku-code">{product.sku}</span>
+          </span>
+          <span className="shrink-0 text-right font-semibold text-primary">{number(product.qty)}</span>
+        </li>)}
+        {!rack.products.length && <li className="px-2 py-3 text-center text-xs text-muted-foreground">Belum ada SKU di rak ini.</li>}
+      </ul>
+    </PopoverContent>
+  </Popover>;
+}
 
 export function RackReviewSection({ rows, fullDataset = rows }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[] }) {
   const groups = useMemo(() => {
@@ -46,10 +70,10 @@ function RackLocationReview({ rows, fullDataset }: { rows: WarehouseRow[]; fullD
     </div></div>
     {grid ? <div className="rack-heatmap table-scroll space-y-4">{sides.map(value => <div key={value}><h3 className="mb-2 text-sm font-semibold">Sisi {value} · Tata letak rak</h3><table className="heatmap-table"><caption className="sr-only">Tata letak rak sisi {value}</caption><tbody>{grid.map((line, i) => <tr key={i}><th>Baris {i + 1}</th>{line.map((rackNumber, j) => {
       const rack = rackNumber ? shown.find(item => item.side === value && item.rack === rackNumber) : undefined;
-      return <td key={j}>{rackNumber ? <div className="flex flex-col items-center gap-0.5"><span className="text-[10px] text-muted-foreground">Rak {rackNumber}</span>{rack ? <Button variant="ghost" className={`heat-cell rack-map-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review ${location} zona ${zone} sisi ${value} rak ${rackNumber}`} aria-pressed={selected?.key === rack.key} onClick={() => pickRack(rack.key)}><span>{number(rack.qty)}</span><span className="rack-map-brands">{rack.brands.length ? rack.brands.join(' · ') : 'Belum ada merek'}</span></Button> : <span className="text-muted-foreground">—</span>}</div> : null}</td>;
+      return <td key={j}>{rackNumber ? <div className="flex flex-col items-center gap-0.5"><span className="text-[10px] text-muted-foreground">Rak {rackNumber}</span>{rack ? <RackSkuPopover rack={rack} location={location} zone={zone}><Button variant="ghost" className={`heat-cell rack-map-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review ${location} zona ${zone} sisi ${value} rak ${rackNumber}`} aria-pressed={selected?.key === rack.key} onClick={() => pickRack(rack.key)}><span>{number(rack.qty)}</span><span className="rack-map-brands">{rack.brands.length ? rack.brands.join(' · ') : 'Belum ada merek'}</span></Button></RackSkuPopover> : <span className="text-muted-foreground">—</span>}</div> : null}</td>;
     })}</tr>)}</tbody></table></div>)}</div> : <div className="rack-heatmap table-scroll"><table className="heatmap-table"><caption className="sr-only">Total kuantitas setiap rak</caption><thead><tr><th>Sisi / Rak</th>{rackNumbers.map(rack => <th key={rack}>{rack}</th>)}</tr></thead><tbody>{sides.map(value => <tr key={value}><th>Sisi {value}</th>{rackNumbers.map(rackNumber => {
       const rack = shown.find(item => item.side === value && item.rack === rackNumber);
-      return <td key={rackNumber}>{rack ? <Button variant="ghost" className={`heat-cell rack-map-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review ${location} zona ${zone} sisi ${value} rak ${rackNumber}`} aria-pressed={selected?.key === rack.key} onClick={() => pickRack(rack.key)}><span>{number(rack.qty)}</span><span className="rack-map-brands">{rack.brands.length ? rack.brands.join(' · ') : 'Belum ada merek'}</span></Button> : <span className="text-muted-foreground">—</span>}</td>;
+      return <td key={rackNumber}>{rack ? <RackSkuPopover rack={rack} location={location} zone={zone}><Button variant="ghost" className={`heat-cell rack-map-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review ${location} zona ${zone} sisi ${value} rak ${rackNumber}`} aria-pressed={selected?.key === rack.key} onClick={() => pickRack(rack.key)}><span>{number(rack.qty)}</span><span className="rack-map-brands">{rack.brands.length ? rack.brands.join(' · ') : 'Belum ada merek'}</span></Button></RackSkuPopover> : <span className="text-muted-foreground">—</span>}</td>;
     })}</tr>)}</tbody></table></div>}
     <div className="heat-legend"><span>Kuantitas rendah</span>{[0, 1, 2, 3, 4].map(level => <i key={level} className={`heat-${level}`} />)}<span>Tinggi</span><span className="ml-auto">{shown.length} lokasi rak</span></div>
     {selected && <div className="rack-detail">
@@ -65,11 +89,11 @@ function RackLocationReview({ rows, fullDataset }: { rows: WarehouseRow[]; fullD
     <div className="rack-level-grids">{sides.map(value => <div key={value}><h3 className="mb-3 text-sm font-semibold">Sisi {value} · Rincian ambalan</h3>{grid ? <div className="space-y-4">{grid.map((line, i) => <div key={i} className="table-scroll"><table className="heatmap-table"><caption className="sr-only">Rincian ambalan sisi {value} baris {i + 1}</caption><thead><tr><th>Ambalan / Rak · Baris {i + 1}</th>{line.map((rackNumber, j) => <th key={j}>{rackNumber ?? ''}</th>)}</tr></thead><tbody>{levels.map(level => <tr key={level}><th>Ambalan {level}</th>{line.map((rackNumber, j) => {
       const rack = rackNumber ? shown.find(item => item.side === value && item.rack === rackNumber) : undefined;
       const qty = rack?.shelves.find(shelf => shelf.level === level)?.qty ?? 0;
-      return <td key={j}>{rackNumber ? <Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelf)}`} disabled={!rack} aria-label={`Review sisi ${value} rak ${rackNumber} ambalan ${level}: ${number(qty)} unit`} onClick={() => { if (rack) pickRack(rack.key); document.getElementById('racks')?.scrollIntoView({ behavior: 'smooth' }); }}>{number(qty)}</Button> : null}</td>;
+      return <td key={j}>{rackNumber ? (rack ? <RackSkuPopover rack={rack} location={location} zone={zone}><Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelf)}`} aria-label={`Review sisi ${value} rak ${rackNumber} ambalan ${level}: ${number(qty)} unit`} onClick={() => pickRack(rack.key)}>{number(qty)}</Button></RackSkuPopover> : <Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelf)}`} disabled aria-label={`Rak ${rackNumber} kosong`}>{number(qty)}</Button>) : null}</td>;
     })}</tr>)}</tbody></table></div>)}</div> : <div className="table-scroll"><table className="heatmap-table"><thead><tr><th>Ambalan / Rak</th>{rackNumbers.map(rack => <th key={rack}>{rack}</th>)}</tr></thead><tbody>{levels.map(level => <tr key={level}><th>Ambalan {level}</th>{rackNumbers.map(rackNumber => {
       const rack = shown.find(item => item.side === value && item.rack === rackNumber);
       const qty = rack?.shelves.find(shelf => shelf.level === level)?.qty ?? 0;
-      return <td key={rackNumber}><Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelf)}`} disabled={!rack} aria-label={`Review sisi ${value} rak ${rackNumber} ambalan ${level}: ${number(qty)} unit`} onClick={() => { if (rack) pickRack(rack.key); document.getElementById('racks')?.scrollIntoView({ behavior: 'smooth' }); }}>{number(qty)}</Button></td>;
+      return <td key={rackNumber}>{rack ? <RackSkuPopover rack={rack} location={location} zone={zone}><Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelf)}`} aria-label={`Review sisi ${value} rak ${rackNumber} ambalan ${level}: ${number(qty)} unit`} onClick={() => pickRack(rack.key)}>{number(qty)}</Button></RackSkuPopover> : <Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelf)}`} disabled aria-label={`Rak ${rackNumber} kosong`}>{number(qty)}</Button>}</td>;
     })}</tr>)}</tbody></table></div>}</div>)}</div>
   </section>;
 }
