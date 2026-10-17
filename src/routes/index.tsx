@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ParetoChart } from '@/components/pareto-chart';
 import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
-import { rows as initialRows, rankSkus, summary, number, percent, shortName, uniqueBrands, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
+import { rows as initialRows, rankSkus, summary, number, percent, shortName, uniqueBrands, locationLabel, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
 import { clearShared, fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
 
 export const Route = createFileRoute("/")({
@@ -92,6 +92,7 @@ function Index() {
   const locationRows = useMemo(() => filterWarehouse(rows, { location }), [rows, location]);
   const brands = useMemo(() => uniqueBrands(filterWarehouse(locationRows, { zone })), [locationRows, zone]);
   const zones = useMemo(() => [...new Set(locationRows.map(row => row.zone))].sort(), [locationRows]);
+  const hasPromotionStorage = rows.some(row => row.location_type === 'Y');
   function changeScope(setter: (value: string) => void, value: string) { setter(value); setPage(1); setSelected(null); }
   function changeLocation(value: string) {
     const next = filterWarehouse(rows, { location: value });
@@ -127,14 +128,14 @@ function Index() {
         <main className="main-content">
           <div className="filters border-b border-border mb-6" aria-label="Filter gudang">
             <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-2"><p className="text-xs font-medium">Lokasi</p><Select value={location} onValueChange={changeLocation}><SelectTrigger className="w-44 bg-card text-xs" aria-label="Lokasi gudang"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Display &amp; Storage</SelectItem><SelectItem value="D">Display</SelectItem><SelectItem value="S">Storage</SelectItem></SelectContent></Select></div>
+              <div className="space-y-2"><p className="text-xs font-medium">Lokasi</p><Select value={location} onValueChange={changeLocation}><SelectTrigger className="w-48 bg-card text-xs" aria-label="Lokasi gudang"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua lokasi</SelectItem><SelectItem value="D">Display</SelectItem><SelectItem value="S">Storage</SelectItem>{hasPromotionStorage && <SelectItem value="Y">Promotion Storage</SelectItem>}</SelectContent></Select></div>
               <div className="space-y-2"><p className="text-xs font-medium">Zona</p><Select value={zone} onValueChange={changeZone}><SelectTrigger className="w-32 bg-card text-xs" aria-label="Zona gudang"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua zona</SelectItem>{zones.map(value => <SelectItem key={value} value={value}>Zona {value}</SelectItem>)}</SelectContent></Select></div>
               <div className="space-y-2"><p className="text-xs font-medium">Merek</p><Select value={brand} onValueChange={value => changeScope(setBrand, value)}><SelectTrigger className="w-44 bg-card text-xs" aria-label="Merek"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua merek</SelectItem>{brands.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
             </div>
             <span className="text-xs text-muted-foreground">{number(scopedRows.length)} baris · {number(ranked.length)} SKU</span>
           </div>
           <div className="page-heading"><div><h1>Kontribusi produk</h1><p>Produk utama di balik total kuantitas Wardah.</p></div><div className="flex flex-wrap gap-2"><BulkImport onLoaded={handleLoaded} onReset={handleReset} onClear={handleClear} /><Button variant="outline" size="sm" onClick={() => downloadCsv(filtered)}><Download />Ekspor CSV</Button></div></div>
-          <div className="filters"><div className="flex items-center gap-2"><span className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium">{brand === 'all' ? 'SEMUA MEREK' : brand}</span><span className="text-xs text-muted-foreground">{number(brands.length)} merek · {number(zones.length)} zona · {location === 'all' ? 'Display & Storage' : location === 'D' ? 'Display' : 'Storage'}</span></div><span className="source-label"><FileSpreadsheet size={13} />{fileName}</span></div>
+          <div className="filters"><div className="flex items-center gap-2"><span className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium">{brand === 'all' ? 'SEMUA MEREK' : brand}</span><span className="text-xs text-muted-foreground">{number(brands.length)} merek · {number(zones.length)} zona · {location === 'all' ? 'Semua lokasi' : locationLabel({ location_type: location === 'Y' ? 'Y' : location === 'S' ? 'S' : 'D' })}</span></div><span className="source-label"><FileSpreadsheet size={13} />{fileName}</span></div>
           <div className="metrics">
             {[{ label: 'Total kuantitas', value: number(stats.total), foot: 'Unit sesuai pilihan lokasi, zona & merek', icon: Boxes }, { label: 'SKU unik', value: number(ranked.length), foot: `${number(stats.active)} aktif · ${number(stats.zero)} kuantitas nol`, icon: Layers }, { label: 'Kontribusi 10 SKU teratas', value: percent(stats.top10), foot: `${number(ranked.slice(0, 10).reduce((s, row) => s + row.qty, 0))} unit dari total kuantitas`, icon: Trophy }, { label: 'SKU pembentuk 80% gudang', value: number(stats.paretoCount), foot: `${percent((ranked.length ? stats.paretoCount / ranked.length * 100 : 0))} dari seluruh SKU`, icon: Target }].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><metric.icon size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
           </div>

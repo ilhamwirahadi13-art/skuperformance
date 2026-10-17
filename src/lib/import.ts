@@ -1,4 +1,4 @@
-import type { WarehouseRow } from '@/lib/warehouse';
+import type { LocationType, WarehouseRow } from '@/lib/warehouse';
 
 // Template hanya sampai koordinat, lalu langsung ke qty (zona/sisi/rak/ambalan
 // dihilangkan dari template, tetapi tetap diterima saat upload file lama).
@@ -14,21 +14,22 @@ const aliases: Record<string, (typeof parseFields)[number]> = {
 
 /**
  * Format koordinat gudang, contoh: DCCR-1.3.1
- * D/S    = Display / Storage
+ * D/S/Y  = Display / Storage / Promotion Storage
  * CC     = Zona (bisa 1 atau 2 huruf, mis. D atau CC)
  * R      = Sisi (R = kanan, L = kiri)
  * 1      = Urutan rak
  * 3      = Ambalan ke-
  * 1      = Diabaikan
  */
-const COORDINATE = /^([DS])([A-Za-z]{1,2})([RL])-(\d+)\.(\d+)(?:\.\d+)?$/i;
+const COORDINATE = /^([DSY])([A-Za-z]{1,2})([RL])-(\d+)\.(\d+)(?:\.\d+)?$/i;
 
-export function parseCoordinate(value: string): { location_type: 'D' | 'S'; zone: string; side: string; rack: number; shelving: number } | null {
+export function parseCoordinate(value: string): { location_type: LocationType; zone: string; side: string; rack: number; shelving: number } | null {
   const match = COORDINATE.exec(value.trim());
   if (!match) return null;
   const [, prefix, zone, side, rack, shelving] = match;
   if (!prefix || !zone || !side || !rack || !shelving) return null;
-  return { location_type: prefix.toUpperCase() === 'S' ? 'S' : 'D', zone: zone.toUpperCase(), side: side.toUpperCase(), rack: Number(rack), shelving: Number(shelving) };
+  const location_type = prefix.toUpperCase() === 'Y' ? 'Y' : prefix.toUpperCase() === 'S' ? 'S' : 'D';
+  return { location_type, zone: zone.toUpperCase(), side: side.toUpperCase(), rack: Number(rack), shelving: Number(shelving) };
 }
 
 export function parseRecords(records: Record<string, unknown>[]): { rows: WarehouseRow[]; errors: string[] } {
@@ -46,7 +47,7 @@ export function parseRecords(records: Record<string, unknown>[]): { rows: Wareho
     let rack = num('rack');
     let shelving = num('shelving');
     const coordinate = text('coordinate');
-    let location_type: 'D' | 'S' = 'D';
+    let location_type: LocationType = 'D';
     if (coordinate) {
       const parsed = parseCoordinate(coordinate);
       if (!parsed) { errors.push(`Baris ${line}: koordinat "${coordinate}" tidak valid (contoh: DCCR-1.3.1)`); return; }

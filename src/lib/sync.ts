@@ -1,8 +1,8 @@
 import { supabase } from '@/integrations/supabase/client';
-import { locationKey, type WarehouseRow } from '@/lib/warehouse';
+import { locationKey, type LocationType, type WarehouseRow } from '@/lib/warehouse';
 
 const key = locationKey;
-type StoredRow = WarehouseRow & { id: number; location_type: 'D' | 'S' };
+type StoredRow = WarehouseRow & { id: number; location_type: LocationType };
 
 /** Strip the database id so callers only ever see dataset fields. */
 function plain(row: StoredRow): WarehouseRow {
@@ -26,7 +26,7 @@ async function fetchStoredRows(): Promise<StoredRow[]> {
     out.push(...data.map(r => ({
       id: r.id, sku: r.sku, name: r.name, brand: r.brand, zone: r.zone, side: r.side,
       rack: r.rack, shelving: r.shelving, qty: Number(r.qty),
-      location_type: r.location_type === 'S' ? 'S' as const : 'D' as const,
+      location_type: r.location_type === 'Y' ? 'Y' as const : r.location_type === 'S' ? 'S' as const : 'D' as const,
     })));
     if (data.length < 1000) break;
   }
