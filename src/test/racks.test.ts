@@ -32,13 +32,20 @@ describe('Rack quantity reviews', () => {
 });
 import { rackReviewGroups, storageRackGrid } from '@/lib/racks';
 describe('Zone grouping in rack review', () => {
-  it('merges zones sharing a leading letter into one aisle with racks 1–10', () => {
-    const groups = rackReviewGroups(rows);
+  const aisleRows: WarehouseRow[] = [
+    { sku: 'A', name: 'A', brand: 'Wardah', zone: 'AA', side: 'R', rack: 1, shelving: 1, qty: 5 },
+    { sku: 'B', name: 'B', brand: 'Emina', zone: 'AB', side: 'L', rack: 2, shelving: 1, qty: 6 },
+    { sku: 'C', name: 'C', brand: 'Wardah', zone: 'AC', side: 'R', rack: 3, shelving: 1, qty: 7 },
+    { sku: 'D2', name: 'D', brand: 'Emina', zone: 'EA', side: 'R', rack: 1, shelving: 1, qty: 8 },
+  ];
+  it('merges zones sharing a leading letter into one aisle so racks run together', () => {
+    const groups = rackReviewGroups(aisleRows);
     const aisleA = groups.find(group => group.key === 'D-A');
-    expect(aisleA?.zones).toEqual(['AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG']);
-    expect(aisleA?.label).toBe('A (AA–AG)');
-    expect(new Set((aisleA?.rows ?? []).map(row => row.rack))).toEqual(new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]));
-    expect(groups.map(group => group.key)).toEqual(['D-A', 'D-B', 'D-C', 'D-D', 'D-E', 'D-G', 'S-S', 'S-X', 'S-Y']);
+    expect(aisleA?.zones).toEqual(['AA', 'AB', 'AC']);
+    expect(aisleA?.label).toBe('A (AA–AC)');
+    expect(new Set((aisleA?.rows ?? []).map(row => row.rack))).toEqual(new Set([1, 2, 3]));
+    expect(groups.map(group => group.key)).toEqual(['D-A', 'D-E']);
+    expect(groups.find(group => group.key === 'D-E')?.label).toBe('EA');
   });
 });
 describe('Storage rack placement', () => {
