@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rows } from '@/lib/warehouse';
+import { rows, type WarehouseRow } from '@/lib/warehouse';
 import { reviewRacks } from '@/lib/racks';
 
 describe('Rack quantity reviews', () => {
