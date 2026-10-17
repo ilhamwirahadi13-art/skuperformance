@@ -7,3 +7,4 @@
 - [x] Verify global filters and location separation.
 - [x] Recognize Y-prefixed Promotion Storage coordinates across upload, shared storage and filters.
 - [x] Show brands present in each rack and verify both changes.
+- [ ] Show rack brands directly in the rack layout and verify rack selection.
