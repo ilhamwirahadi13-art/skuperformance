@@ -55,4 +55,14 @@ describe('Global warehouse filters and separate locations', () => {
     expect(rack?.products[0]?.contribution).toBeCloseTo(40 / 60 * 100);
     expect(rack?.shelves[0]?.contribution).toBeCloseTo(40 / 60 * 100);
   });
+  it('filters zones by leading letter so one aisle option covers its sub-zones', () => {
+    const aisle: WarehouseRow[] = [
+      { sku: 'P', name: 'P', brand: 'Wardah', zone: 'AA', side: 'R', rack: 1, shelving: 1, qty: 5 },
+      { sku: 'Q', name: 'Q', brand: 'Emina', zone: 'AB', side: 'L', rack: 2, shelving: 1, qty: 7 },
+      { sku: 'R', name: 'R', brand: 'Wardah', zone: 'BA', side: 'R', rack: 1, shelving: 1, qty: 9 },
+    ];
+    expect(uniqueZoneAisles(aisle)).toEqual(['A', 'B']);
+    expect(filterWarehouse(aisle, { zone: 'A' })).toHaveLength(2);
+    expect(filterWarehouse(aisle, { zone: 'B' })).toEqual([aisle[2]]);
+  });
 });
