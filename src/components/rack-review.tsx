@@ -43,6 +43,22 @@ function RackVisual({ rack, location }: { rack: RackReview; location: string }) 
   </div>;
 }
 
+// Tata letak Promotion Storage: zona N & P dalam satu lorong, tiap baris 7 rak dipecah 3 (kiri) + 4 (kanan), mengular.
+function PromotionAisleMap({ rows, racks, side, location, maxRack, selectedKey, onSelect }: {
+  rows: PromotionAisleRow[]; racks: RackReview[]; side: string; location: string; maxRack: number; selectedKey: string | undefined; onSelect: (key: string) => void;
+}) {
+  const cell = (zone: string, rackNumber: number | null, j: number) => {
+    if (!rackNumber) return <td key={j} />;
+    const rack = racks.find(item => item.side === side && item.zone.toUpperCase() === zone && item.rack === rackNumber);
+    return <td key={j}><div className="flex flex-col items-center gap-0.5"><span className="text-[10px] text-muted-foreground">{zone}L-{rackNumber}</span>{rack ? <RackSkuPopover rack={rack} location={location}><Button variant="ghost" className={`heat-cell rack-map-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review ${location} zona ${rack.zone} sisi ${side} rak ${rackNumber}`} aria-pressed={selectedKey === rack.key} onClick={() => onSelect(rack.key)}><span>{number(rack.qty)}</span><span className="rack-map-brands">{rack.brands.length ? rack.brands.join(' · ') : 'Belum ada merek'}</span></Button></RackSkuPopover> : <span className="text-muted-foreground">—</span>}</div></td>;
+  };
+  return <table className="heatmap-table"><caption className="sr-only">Tata letak rak Promotion Storage sisi {side}</caption><tbody>{rows.map((line, i) => {
+    const firstOfZone = i === 0 || rows[i - 1]?.zone !== line.zone;
+    const zoneSpan = rows.filter(item => item.zone === line.zone).length;
+    return <tr key={i}>{firstOfZone && <th rowSpan={zoneSpan} className="align-middle">Zona {line.zone}</th>}{line.left.map((num, j) => cell(line.zone, num, j))}<td className="rack-map-gap" />{line.right.map((num, j) => cell(line.zone, num, j + 3))}</tr>;
+  })}</tbody></table>;
+}
+
 export function RackReviewSection({ rows, fullDataset = rows }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[] }) {
   const groups = useMemo(() => rackReviewGroups(rows), [rows]);
   return <section id="racks" className="rack-section"><h2 className="section-title mb-5">Review per rak</h2>{groups.length ? groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={fullDataset} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
