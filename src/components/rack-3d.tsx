@@ -14,6 +14,7 @@ const RACK_W = 2.6;
 const RACK_D = 1.2;
 const GAP = 0.6;
 const AISLE = 3.4;
+const ROW_GAP = 2.2;
 
 function RackUnit({ rack, x, z, side, maxQty, selected, onSelect }: {
   rack: RackReview; x: number; z: number; side: 'L' | 'R'; maxQty: number; selected: boolean; onSelect: (key: string) => void;
@@ -67,18 +68,26 @@ export default function RackAisle3D({ racks, grid, selectedKey, onSelect }: {
     const result: { rack: RackReview; x: number; z: number; side: 'L' | 'R' }[] = [];
     for (const side of ['R', 'L'] as const) {
       const sideRacks = racks.filter(rack => rack.side === side);
-      // Urutan mengikuti tabel: grid storage (mengular) bila ada, selain itu nomor rak naik.
-      const ordered = grid
-        ? grid.flatMap(line => line.map(num => (num ? sideRacks.find(rack => rack.rack === num) : undefined))).filter((rack): rack is RackReview => Boolean(rack))
-        : [...sideRacks].sort((a, b) => a.rack - b.rack);
-      const width = ordered.length * (RACK_W + GAP) - GAP;
-      ordered.forEach((rack, i) => {
-        result.push({ rack, x: i * (RACK_W + GAP) - width / 2 + RACK_W / 2, z: side === 'R' ? -AISLE / 2 : AISLE / 2, side });
-      });
+      const sign = side === 'R' ? -1 : 1;
+      if (grid) {
+        // Mengikuti tabel: tiap baris grid menjadi baris rak terpisah, urutan kolom sesuai pola mengular.
+        const cols = Math.max(...grid.map(line => line.length));
+        const width = cols * (RACK_W + GAP) - GAP;
+        grid.forEach((line, r) => line.forEach((num, c) => {
+          const rack = num ? sideRacks.find(item => item.rack === num) : undefined;
+          if (rack) result.push({ rack, x: c * (RACK_W + GAP) - width / 2 + RACK_W / 2, z: sign * (AISLE / 2 + r * (RACK_D + ROW_GAP)), side });
+        }));
+      } else {
+        const ordered = [...sideRacks].sort((a, b) => a.rack - b.rack);
+        const width = ordered.length * (RACK_W + GAP) - GAP;
+        ordered.forEach((rack, i) => {
+          result.push({ rack, x: i * (RACK_W + GAP) - width / 2 + RACK_W / 2, z: sign * AISLE / 2, side });
+        });
+      }
     }
     return result;
   }, [racks, grid]);
-  const span = Math.max(8, ...placed.map(item => Math.abs(item.x) + RACK_W));
+  const span = Math.max(8, ...placed.map(item => Math.abs(item.x) + RACK_W), ...placed.map(item => Math.abs(item.z) + RACK_D));
   return <div className="rack-3d" aria-label="Tampilan 3D lorong rak">
     <Canvas shadows camera={{ position: [span * 0.85, span * 0.8, span * 0.85], fov: 40 }} dpr={[1, 2]}>
       <color attach="background" args={['#f1f5f9']} />
@@ -87,7 +96,7 @@ export default function RackAisle3D({ racks, grid, selectedKey, onSelect }: {
       <directionalLight position={[-10, 12, -8]} intensity={0.4} />
       {/* Lantai lorong */}
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.01, 0]} receiveShadow>
-        <planeGeometry args={[span * 2.4, AISLE * 4]} />
+        <planeGeometry args={[span * 2.4, span * 2.4]} />
         <meshStandardMaterial color="#e2e8f0" />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
