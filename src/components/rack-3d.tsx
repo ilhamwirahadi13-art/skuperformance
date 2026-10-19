@@ -89,7 +89,7 @@ export default function RackAisle3D({ racks, grid, selectedKey, onSelect }: {
   }, [racks, grid]);
   const span = Math.max(8, ...placed.map(item => Math.abs(item.x) + RACK_W), ...placed.map(item => Math.abs(item.z) + RACK_D));
   return <div className="rack-3d" aria-label="Tampilan 3D lorong rak">
-    <Canvas shadows camera={{ position: [span * 0.85, span * 0.8, span * 0.85], fov: 40 }} dpr={[1, 2]}>
+    <Canvas shadows camera={{ position: [span * 0.55, span * 0.5, span * 0.55], fov: 42 }} dpr={[1, 2]}>
       <color attach="background" args={['#f1f5f9']} />
       <ambientLight intensity={0.7} />
       <directionalLight position={[12, 18, 10]} intensity={1.2} castShadow />
@@ -104,7 +104,7 @@ export default function RackAisle3D({ racks, grid, selectedKey, onSelect }: {
         <meshStandardMaterial color="#cbd5e1" />
       </mesh>
       {placed.map(item => <RackUnit key={item.rack.key} rack={item.rack} x={item.x} z={item.z} side={item.side} maxQty={maxQty} selected={selectedKey === item.rack.key} onSelect={onSelect} />)}
-      <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={4} maxDistance={span * 2.4} target={[0, 1, 0]} />
+      <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2.1} minDistance={4} maxDistance={span * 1.8} target={[0, 1, 0]} />
     </Canvas>
     <p className="rack-3d-hint">Seret untuk memutar · gulir untuk zoom · klik rak untuk melihat isinya</p>
   </div>;
