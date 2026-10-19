@@ -71,9 +71,6 @@ function RackLocationReview({ rows, zoneLabel, fullDataset }: { rows: WarehouseR
   const topShelf = selected ? [...selected.shelves].sort((a, b) => b.qty - a.qty)[0] : undefined;
   return <section className="rack-section" aria-label={`${location} zona ${zoneLabel}`}>
     <div className="ranking-toolbar"><div><h2 className="section-title">{location} · Zona {zoneLabel}</h2><p className="section-caption">Kuantitas per sisi, rak, dan ambalan · Zona {zoneLabel}</p></div><div className="flex flex-wrap gap-2">
-      <Button variant={view3d ? 'default' : 'outline'} size="sm" className="text-xs" onClick={() => setView3d(true)} aria-pressed={view3d}>Tampilan 3D</Button>
-      <Button variant={view3d ? 'outline' : 'default'} size="sm" className="text-xs" onClick={() => setView3d(false)} aria-pressed={!view3d}>Tabel</Button>
-
       <Select value={side} onValueChange={value => { setSide(value); setSearch(''); setPage(1); }}><SelectTrigger className="w-32 bg-card text-xs" aria-label="Sisi rak"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua sisi</SelectItem><SelectItem value="R">Sisi R</SelectItem><SelectItem value="L">Sisi L</SelectItem></SelectContent></Select>
     </div></div>
     {view3d && mounted && <Suspense fallback={<p className="py-8 text-sm text-muted-foreground">Memuat tampilan 3D…</p>}><RackAisle3D racks={shown} grid={grid} selectedKey={selected?.key} onSelect={pickRack} /></Suspense>}
