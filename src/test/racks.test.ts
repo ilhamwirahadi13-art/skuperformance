@@ -72,7 +72,7 @@ describe('Promotion Storage aisle (zona N & P jadi satu)', () => {
   it('snakes each zone left to right in rows of 7 split 3 + 4', () => {
     const grid = promotionAisleGrid(promoRows);
     expect(grid?.[0]).toEqual({ zone: 'N', left: [1, 2, 3], right: [4, 5, 6, 7] });
-    expect(grid?.[1]).toEqual({ zone: 'N', left: [null, null, null], right: [10, 9, 8] });
+    expect(grid?.[1]).toEqual({ zone: 'N', left: [null, null, null], right: [null, 10, 9, 8] });
     expect(grid?.[2]).toEqual({ zone: 'P', left: [1, 2, 3], right: [4, 5, 6, 7] });
   });
   it('merges zones N & P into one rack-review group', () => {
