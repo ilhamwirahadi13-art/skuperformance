@@ -61,4 +61,10 @@ describe('Storage rack placement', () => {
     expect(g?.[0]?.[0]).toBe(13); expect(g?.[1]?.[0]).toBe(26); expect(g?.[1]?.[12]).toBe(14);
   });
   it('ignores Display and other zones', () => { expect(storageRackGrid('D', 'S', 7)).toBeNull(); expect(storageRackGrid('S', 'EA', 7)).toBeNull(); });
+  it('snakes Promotion Storage zones N & P left to right in rows of 7', () => {
+    expect(storageRackGrid('Y', 'N', 14)).toEqual([[1,2,3,4,5,6,7],[14,13,12,11,10,9,8]]);
+    expect(storageRackGrid('Y', 'P', 21)?.[2]).toEqual([15,16,17,18,19,20,21]);
+    expect(storageRackGrid('Y', 'N', 3)).toEqual([[1,2,3,null,null,null,null]]);
+  });
+  it('ignores other Promotion Storage zones', () => { expect(storageRackGrid('Y', 'S', 7)).toBeNull(); });
 });
