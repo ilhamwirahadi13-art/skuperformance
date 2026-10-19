@@ -77,7 +77,10 @@ export function promotionAisleGrid(input: WarehouseRow[]): PromotionAisleRow[] |
 export function rackReviewGroups(input: WarehouseRow[]) {
   const map = new Map<string, WarehouseRow[]>();
   for (const row of input) {
-    const key = `${row.location_type ?? 'D'}-${(row.zone ?? '').charAt(0).toUpperCase()}`;
+    const locationType = row.location_type ?? 'D';
+    const zoneLetter = (row.zone ?? '').charAt(0).toUpperCase();
+    // Promotion Storage zona N & P membentuk satu lorong yang sama.
+    const key = locationType === 'Y' && (zoneLetter === 'N' || zoneLetter === 'P') ? 'Y-NP' : `${locationType}-${zoneLetter}`;
     const items = map.get(key);
     if (items) items.push(row); else map.set(key, [row]);
   }
