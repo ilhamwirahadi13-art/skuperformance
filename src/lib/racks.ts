@@ -40,9 +40,16 @@ const STORAGE_LAYOUTS: Record<string, { width: number; snake: boolean; firstRigh
   X: { width: 13, snake: false, firstRightToLeft: true },
 };
 
+/** Promotion Storage placement: zones N & P snake left to right, 7 racks per row. */
+const PROMOTION_LAYOUTS: Record<string, { width: number; snake: boolean; firstRightToLeft: boolean }> = {
+  N: { width: 7, snake: true, firstRightToLeft: false },
+  P: { width: 7, snake: true, firstRightToLeft: false },
+};
+
 /** Returns rows of rack numbers (null = empty slot) in physical order, or null when no rule applies. */
 export function storageRackGrid(locationType: string | undefined, zone: string, maxRack: number): (number | null)[][] | null {
-  const layout = locationType === 'S' ? STORAGE_LAYOUTS[zone.toUpperCase()] : undefined;
+  const zoneKey = zone.toUpperCase();
+  const layout = locationType === 'S' ? STORAGE_LAYOUTS[zoneKey] : locationType === 'Y' ? PROMOTION_LAYOUTS[zoneKey] : undefined;
   if (!layout || maxRack < 1) return null;
   const grid: (number | null)[][] = [];
   for (let r = 0; r * layout.width < maxRack; r++) {
