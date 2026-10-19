@@ -40,16 +40,9 @@ const STORAGE_LAYOUTS: Record<string, { width: number; snake: boolean; firstRigh
   X: { width: 13, snake: false, firstRightToLeft: true },
 };
 
-/** Promotion Storage placement: zones N & P snake left to right, 7 racks per row. */
-const PROMOTION_LAYOUTS: Record<string, { width: number; snake: boolean; firstRightToLeft: boolean }> = {
-  N: { width: 7, snake: true, firstRightToLeft: false },
-  P: { width: 7, snake: true, firstRightToLeft: false },
-};
-
 /** Returns rows of rack numbers (null = empty slot) in physical order, or null when no rule applies. */
 export function storageRackGrid(locationType: string | undefined, zone: string, maxRack: number): (number | null)[][] | null {
-  const zoneKey = zone.toUpperCase();
-  const layout = locationType === 'S' ? STORAGE_LAYOUTS[zoneKey] : locationType === 'Y' ? PROMOTION_LAYOUTS[zoneKey] : undefined;
+  const layout = locationType === 'S' ? STORAGE_LAYOUTS[zone.toUpperCase()] : undefined;
   if (!layout || maxRack < 1) return null;
   const grid: (number | null)[][] = [];
   for (let r = 0; r * layout.width < maxRack; r++) {
@@ -60,11 +53,34 @@ export function storageRackGrid(locationType: string | undefined, zone: string, 
   return grid;
 }
 
+/** Promotion Storage (lokasi Y) zona N & P membentuk satu lorong: tiap zona mengular 7 rak per baris
+ *  mulai kiri ke kanan, dan tiap baris dipecah menjadi 3 rak di blok kiri + 4 rak di blok kanan. */
+export interface PromotionAisleRow { zone: string; left: (number | null)[]; right: (number | null)[] }
+
+export function promotionAisleGrid(input: WarehouseRow[]): PromotionAisleRow[] | null {
+  const promoRows = input.filter(row => (row.location_type ?? 'D') === 'Y');
+  const zones = [...new Set(promoRows.map(row => row.zone.toUpperCase()))].sort((a, b) => a.localeCompare(b));
+  if (!zones.length || !zones.every(zone => zone === 'N' || zone === 'P')) return null;
+  const result: PromotionAisleRow[] = [];
+  for (const zone of zones) {
+    const maxRack = Math.max(0, ...promoRows.filter(row => row.zone.toUpperCase() === zone).map(row => row.rack));
+    for (let r = 0; r * 7 < maxRack; r++) {
+      const line = Array.from({ length: 7 }, (_, i) => r * 7 + i + 1).map(n => (n <= maxRack ? n : null));
+      if (r % 2 === 1) line.reverse(); // baris genap berjalan kanan ke kiri (mengular)
+      result.push({ zone, left: line.slice(0, 3), right: line.slice(3) });
+    }
+  }
+  return result;
+}
+
 /** Rack-review grouping: zones sharing the same leading letter form one aisle (their racks run 1–10 across sub-zones). */
 export function rackReviewGroups(input: WarehouseRow[]) {
   const map = new Map<string, WarehouseRow[]>();
   for (const row of input) {
-    const key = `${row.location_type ?? 'D'}-${(row.zone ?? '').charAt(0).toUpperCase()}`;
+    const locationType = row.location_type ?? 'D';
+    const zoneLetter = (row.zone ?? '').charAt(0).toUpperCase();
+    // Promotion Storage zona N & P membentuk satu lorong yang sama.
+    const key = locationType === 'Y' && (zoneLetter === 'N' || zoneLetter === 'P') ? 'Y-NP' : `${locationType}-${zoneLetter}`;
     const items = map.get(key);
     if (items) items.push(row); else map.set(key, [row]);
   }
@@ -73,6 +89,7 @@ export function rackReviewGroups(input: WarehouseRow[]) {
     .map(([key, groupRows]) => {
       const zones = [...new Set(groupRows.map(row => row.zone))].sort((a, b) => a.localeCompare(b));
       const prefix = key.slice(key.indexOf('-') + 1);
-      return { key, rows: groupRows, zones, label: zones.length > 1 ? `${prefix} (${zones[0]}–${zones[zones.length - 1]})` : zones[0] ?? '' };
+      const label = key === 'Y-NP' ? 'N & P' : zones.length > 1 ? `${prefix} (${zones[0]}–${zones[zones.length - 1]})` : zones[0] ?? '';
+      return { key, rows: groupRows, zones, label };
     });
 }

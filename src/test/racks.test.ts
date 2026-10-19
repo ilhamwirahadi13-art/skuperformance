@@ -61,10 +61,25 @@ describe('Storage rack placement', () => {
     expect(g?.[0]?.[0]).toBe(13); expect(g?.[1]?.[0]).toBe(26); expect(g?.[1]?.[12]).toBe(14);
   });
   it('ignores Display and other zones', () => { expect(storageRackGrid('D', 'S', 7)).toBeNull(); expect(storageRackGrid('S', 'EA', 7)).toBeNull(); });
-  it('snakes Promotion Storage zones N & P left to right in rows of 7', () => {
-    expect(storageRackGrid('Y', 'N', 14)).toEqual([[1,2,3,4,5,6,7],[14,13,12,11,10,9,8]]);
-    expect(storageRackGrid('Y', 'P', 21)?.[2]).toEqual([15,16,17,18,19,20,21]);
-    expect(storageRackGrid('Y', 'N', 3)).toEqual([[1,2,3,null,null,null,null]]);
+  it('ignores Promotion Storage zones in the storage grid', () => { expect(storageRackGrid('Y', 'N', 7)).toBeNull(); });
+});
+import { promotionAisleGrid } from '@/lib/racks';
+describe('Promotion Storage aisle (zona N & P jadi satu)', () => {
+  const promoRows: WarehouseRow[] = [
+    { sku: 'A', name: 'A', brand: 'Wardah', location_type: 'Y', zone: 'N', side: 'L', rack: 10, shelving: 1, qty: 5 },
+    { sku: 'B', name: 'B', brand: 'Emina', location_type: 'Y', zone: 'P', side: 'L', rack: 7, shelving: 1, qty: 6 },
+  ];
+  it('snakes each zone left to right in rows of 7 split 3 + 4', () => {
+    const grid = promotionAisleGrid(promoRows);
+    expect(grid?.[0]).toEqual({ zone: 'N', left: [1, 2, 3], right: [4, 5, 6, 7] });
+    expect(grid?.[1]).toEqual({ zone: 'N', left: [null, null, null], right: [null, 10, 9, 8] });
+    expect(grid?.[2]).toEqual({ zone: 'P', left: [1, 2, 3], right: [4, 5, 6, 7] });
   });
-  it('ignores other Promotion Storage zones', () => { expect(storageRackGrid('Y', 'S', 7)).toBeNull(); });
+  it('merges zones N & P into one rack-review group', () => {
+    const groups = rackReviewGroups(promoRows);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.key).toBe('Y-NP');
+    expect(groups[0]?.label).toBe('N & P');
+  });
+  it('returns null for non-promotion rows', () => { expect(promotionAisleGrid(rows)).toBeNull(); });
 });

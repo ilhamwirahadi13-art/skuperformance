@@ -242,3 +242,4 @@ button, input { font: inherit; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* Tampilan 3D lorong rak */
+.rack-map-gap { width: 1.5rem; border: none; background: transparent; }
