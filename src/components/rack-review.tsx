@@ -58,6 +58,9 @@ function RackLocationReview({ rows, zoneLabel, fullDataset }: { rows: WarehouseR
   const zone = rows[0]?.zone ?? '';
   const location = locationLabel({ location_type: rows[0]?.location_type ?? 'D' });
   const [side, setSide] = useState('all');
+  const [view3d, setView3d] = useState(true);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
   const [selectedKey, setSelectedKey] = useState(racks[0]?.key ?? '');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
