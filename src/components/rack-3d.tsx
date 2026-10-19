@@ -76,7 +76,7 @@ export default function RackAisle3D({ racks, selectedKey, onSelect }: {
   }, [racks]);
   const span = Math.max(8, ...placed.map(item => Math.abs(item.x) + RACK_W));
   return <div className="rack-3d" aria-label="Tampilan 3D lorong rak">
-    <Canvas shadows camera={{ position: [0, span * 0.55, span * 0.9], fov: 45 }} dpr={[1, 2]}>
+    <Canvas shadows camera={{ position: [span * 0.85, span * 0.8, span * 0.85], fov: 40 }} dpr={[1, 2]}>
       <color attach="background" args={['#f1f5f9']} />
       <ambientLight intensity={0.7} />
       <directionalLight position={[12, 18, 10]} intensity={1.2} castShadow />
