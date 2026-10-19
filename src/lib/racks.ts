@@ -59,7 +59,9 @@ export interface PromotionAisleRow { zone: string; left: (number | null)[]; righ
 
 export function promotionAisleGrid(input: WarehouseRow[]): PromotionAisleRow[] | null {
   const promoRows = input.filter(row => (row.location_type ?? 'D') === 'Y');
-  const zones = [...new Set(promoRows.map(row => row.zone.toUpperCase()))].sort((a, b) => a.localeCompare(b));
+  const zones = [...new Set(promoRows.map(row => row.zone.toUpperCase()))]
+    // Zona P tampil di atas, zona N di bawah pada lorong yang sama.
+    .sort((a, b) => (a === 'P' ? -1 : b === 'P' ? 1 : 0) || a.localeCompare(b));
   if (!zones.length || !zones.every(zone => zone === 'N' || zone === 'P')) return null;
   const result: PromotionAisleRow[] = [];
   for (const zone of zones) {
