@@ -104,6 +104,9 @@
   --heat-3: oklch(0.74 0.14 55);
   --heat-4: oklch(0.55 0.17 30);
   --heat-foreground: oklch(0.3 0.06 45);
+  --rack-wood: oklch(0.58 0.055 70);
+  --rack-wood-edge: oklch(0.45 0.05 70);
+  --rack-beam: oklch(0.6 0.17 45);
   --font-sans: 'DM Sans', sans-serif;
 }
 
@@ -220,6 +223,18 @@ button, input { font: inherit; }
 .rack-shelf-summary span { font-size: 11px; }
 .rack-shelf-summary strong { grid-column: 1 / -1; font-size: 18px; }
 .rack-shelf-summary small { grid-column: 1 / -1; font-size: 10px; color: var(--muted-foreground); }
+
+/* Rak visual menyerupai rak gudang asli: tiang besi berlubang, papan ambalan, balok oranye. */
+.rack-visual { position: relative; margin: 20px auto 4px; max-width: 620px; padding: 6px 40px 0; }
+.rack-visual::before, .rack-visual::after { content: ""; position: absolute; top: 0; bottom: 6px; width: 16px; border-radius: 3px; background: var(--primary); background-image: radial-gradient(circle, color-mix(in oklab, var(--primary-foreground) 60%, transparent) 1.6px, transparent 1.7px); background-size: 9px 11px; background-position: center; box-shadow: inset -2px 0 0 color-mix(in oklab, var(--foreground) 25%, transparent); }
+.rack-visual::before { left: 10px; }
+.rack-visual::after { right: 10px; }
+.rack-shelf-row { display: block; width: 100%; border: 0; background: transparent; cursor: pointer; padding: 0 0 12px; text-align: left; }
+.rack-shelf-deck { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 30px; padding: 0 12px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--rack-wood), var(--rack-wood-edge)); color: var(--primary-foreground); font-size: 11px; font-weight: 600; box-shadow: 0 1px 0 color-mix(in oklab, var(--foreground) 30%, transparent); }
+.rack-shelf-beam { display: block; height: 9px; border-radius: 0 0 3px 3px; background: repeating-linear-gradient(180deg, var(--rack-beam) 0 2px, color-mix(in oklab, var(--rack-beam) 82%, var(--foreground)) 2px 3px); box-shadow: 0 2px 2px color-mix(in oklab, var(--foreground) 18%, transparent); }
+.rack-shelf-qty { border-radius: 3px; padding: 1px 8px; font-variant-numeric: tabular-nums; }
+.rack-shelf-row:hover .rack-shelf-deck { filter: brightness(1.08); }
+.rack-shelf-row:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .rack-level-grids { display: grid; gap: 24px; }
 @media (max-width: 800px) { .rack-detail-heading { align-items: flex-start; flex-wrap: wrap; } .rack-stats, .rack-shelf-summary { grid-template-columns: repeat(2,minmax(0,1fr)); } .rack-stats strong { font-size: 20px; } .rack-detail-heading h3 { font-size: 15px; } }
 @media (max-width: 1100px) { .app-shell { grid-template-columns: 185px minmax(0,1fr); } .main-content { padding: 28px 24px; } .topbar { padding: 0 24px; } .analysis-layout { grid-template-columns: minmax(0,1fr) 210px; gap: 18px; } .metric { padding: 16px; } .metric-value { font-size: 24px; } }
