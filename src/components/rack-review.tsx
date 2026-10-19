@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type WarehouseRow, locationLabel, number, percent, shortName } from '@/lib/warehouse';
-import { type RackReview, heatLevel, rackReviewGroups, reviewRacks, storageRackGrid } from '@/lib/racks';
+import { type PromotionAisleRow, type RackReview, heatLevel, promotionAisleGrid, rackReviewGroups, reviewRacks, storageRackGrid } from '@/lib/racks';
 
 // Popup daftar SKU di sebuah rak — muncul langsung di kotak rak yang diklik.
 function RackSkuPopover({ rack, location, children }: { rack: RackReview; location: string; children: React.ReactNode }) {
@@ -63,7 +63,8 @@ function RackLocationReview({ rows, zoneLabel, fullDataset }: { rows: WarehouseR
   const selected = shown.find(rack => rack.key === selectedKey) ?? shown[0];
   const rackNumbers = [...new Set(shown.map(rack => rack.rack))].sort((a, b) => a - b);
   const sides = ['R', 'L'].filter(value => shown.some(rack => rack.side === value));
-  const grid = storageRackGrid(rows[0]?.location_type, zone, Math.max(0, ...rackNumbers));
+  const promoGrid = useMemo(() => promotionAisleGrid(rows), [rows]);
+  const grid = promoGrid ? null : storageRackGrid(rows[0]?.location_type, zone, Math.max(0, ...rackNumbers));
   const products = selected?.products.filter(product => `${product.name} ${product.sku}`.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
   const pageCount = Math.max(1, Math.ceil(products.length / 10));
   const currentPage = Math.min(page, pageCount);
