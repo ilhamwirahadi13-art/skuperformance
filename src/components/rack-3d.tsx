@@ -5,6 +5,7 @@ import { heatLevel, type RackReview } from '@/lib/racks';
 
 // Warna kepadatan mengikuti skala heat 0–4 pada tema (teal).
 const HEAT_COLORS = ['#e2e8f0', '#99f6e4', '#5eead4', '#14b8a6', '#0f766e'];
+const heatColor = (level: number) => HEAT_COLORS[level] ?? '#e2e8f0';
 const POST_COLOR = '#134e4a';
 const BEAM_COLOR = '#f97316';
 const WOOD_COLOR = '#d9b38c';
@@ -20,11 +21,11 @@ function RackUnit({ rack, x, z, side, maxQty, selected, onSelect }: {
   const levels = rack.shelves.length ? rack.shelves : [{ level: 1, qty: 0, skuCount: 0, contribution: 0 }];
   const levelCount = Math.max(...levels.map(shelf => shelf.level), 1);
   const height = 0.45 + levelCount * 0.85;
-  const color = HEAT_COLORS[heatLevel(rack.qty, maxQty)];
+  const color = heatColor(heatLevel(rack.qty, maxQty));
   const face = side === 'R' ? 1 : -1; // rak menghadap ke lorong
   return <group position={[x, 0, z]}>
     {/* Tiang besi di 4 sudut */}
-    {[[-RACK_W / 2, -RACK_D / 2], [RACK_W / 2, -RACK_D / 2], [-RACK_W / 2, RACK_D / 2], [RACK_W / 2, RACK_D / 2]].map(([px, pz], i) => (
+    {([[-RACK_W / 2, -RACK_D / 2], [RACK_W / 2, -RACK_D / 2], [-RACK_W / 2, RACK_D / 2], [RACK_W / 2, RACK_D / 2]] as [number, number][]).map(([px, pz], i) => (
       <mesh key={i} position={[px, height / 2, pz]}>
         <boxGeometry args={[0.12, height, 0.12]} />
         <meshStandardMaterial color={POST_COLOR} />
@@ -35,7 +36,7 @@ function RackUnit({ rack, x, z, side, maxQty, selected, onSelect }: {
       const shelf = rack.shelves.find(item => item.level === level);
       const qty = shelf?.qty ?? 0;
       const y = 0.3 + (level - 1) * 0.85;
-      const shelfColor = HEAT_COLORS[heatLevel(qty, Math.max(1, ...rack.shelves.map(item => item.qty)))];
+      const shelfColor = heatColor(heatLevel(qty, Math.max(1, ...rack.shelves.map(item => item.qty))));
       return <group key={level} position={[0, y, 0]}>
         <mesh position={[0, 0, RACK_D / 2 - 0.06]}><boxGeometry args={[RACK_W, 0.09, 0.1]} /><meshStandardMaterial color={BEAM_COLOR} /></mesh>
         <mesh position={[0, 0, -RACK_D / 2 + 0.06]}><boxGeometry args={[RACK_W, 0.09, 0.1]} /><meshStandardMaterial color={BEAM_COLOR} /></mesh>
@@ -59,7 +60,7 @@ function RackUnit({ rack, x, z, side, maxQty, selected, onSelect }: {
 }
 
 export default function RackAisle3D({ racks, selectedKey, onSelect }: {
-  racks: RackReview[]; selectedKey?: string; onSelect: (key: string) => void;
+  racks: RackReview[]; selectedKey: string | undefined; onSelect: (key: string) => void;
 }) {
   const maxQty = Math.max(1, ...racks.map(rack => rack.qty));
   const placed = useMemo(() => {
