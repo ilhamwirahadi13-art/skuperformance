@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Boxes, ChevronLeft, ChevronRight, Layers, Search } from 'lucide-react';
+import { Boxes, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -27,6 +27,19 @@ function RackSkuPopover({ rack, location, children }: { rack: RackReview; locati
       </ul>
     </PopoverContent>
   </Popover>;
+}
+
+// Gambar rak menyerupai rak gudang asli — tiap ambalan bisa diklik untuk melihat SKU-nya.
+function RackVisual({ rack, location }: { rack: RackReview; location: string }) {
+  const maxShelf = Math.max(0, ...rack.shelves.map(shelf => shelf.qty));
+  return <div className="rack-visual" role="list" aria-label={`Susunan ambalan rak ${rack.rack}`}>
+    {rack.shelves.map(shelf => <RackSkuPopover key={shelf.level} rack={rack} location={location}>
+      <button type="button" className="rack-shelf-row" aria-label={`Ambalan ${shelf.level}: ${number(shelf.qty)} unit, ${shelf.skuCount} SKU`}>
+        <span className="rack-shelf-deck"><span>Ambalan {shelf.level}</span><span className={`rack-shelf-qty heat-${heatLevel(shelf.qty, maxShelf)}`}>{number(shelf.qty)}</span></span>
+        <span className="rack-shelf-beam" />
+      </button>
+    </RackSkuPopover>)}
+  </div>;
 }
 
 export function RackReviewSection({ rows, fullDataset = rows }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[] }) {
@@ -73,7 +86,7 @@ function RackLocationReview({ rows, zoneLabel, fullDataset }: { rows: WarehouseR
       <div className="rack-stats"><div><span>Total kuantitas</span><strong>{number(selected.qty)} <small>unit</small></strong></div><div><span>SKU unik di rak</span><strong>{selected.products.length} <small>SKU</small></strong></div><div><span>SKU aktif / nol</span><strong>{selected.active} <small>/ {selected.zero}</small></strong></div><div><span>Ambalan terbesar</span><strong>{topShelf?.level ?? '—'} <small>· {percent(topShelf?.contribution ?? 0)}</small></strong></div></div>
       <div className="my-4 flex flex-wrap items-center gap-2 text-xs" aria-label="Merek di rak"><span className="font-semibold">Merek di rak:</span>{selected.brands.length ? selected.brands.map(brand => <span key={brand} className="rounded border border-border bg-secondary px-2 py-1 text-secondary-foreground">{brand}</span>) : <span className="text-muted-foreground">Belum ada merek</span>}</div>
       <div className="rack-review-copy"><p>{selected.products[0] && <><strong>{shortName(selected.products[0].name)}</strong> menjadi kontributor terbesar di rak ini: <strong>{number(selected.products[0].qty)} unit</strong> ({percent(selected.products[0].contribution)} dari kuantitas rak).</>}</p></div>
-      <div className="rack-shelf-summary">{selected.shelves.map(shelf => <div key={shelf.level}><Layers size={15} className="text-primary" /><span>Ambalan {shelf.level}</span><strong>{number(shelf.qty)}</strong><small>{shelf.skuCount} SKU · {percent(shelf.contribution)} dari rak</small></div>)}</div>
+      <RackVisual rack={selected} location={location} />
       <div className="ranking-toolbar mt-5"><h4 className="text-sm font-semibold">Produk di rak</h4><label className="search-box"><Search size={15} className="shrink-0 text-muted-foreground" /><input aria-label="Cari produk di rak" placeholder="Cari produk di rak…" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label></div>
       <div className="table-scroll"><table className="sku-table"><thead><tr><th>Produk / SKU</th><th>Ambalan</th><th className="number-cell">Kuantitas ↓</th><th className="number-cell">% dari rak</th></tr></thead><tbody>{products.slice((currentPage - 1) * 10, currentPage * 10).map(product => <tr key={product.sku}><td className="product-cell"><div className="product-name" title={product.name}>{shortName(product.name)}</div><div className="sku-code">{product.sku}</div></td><td className="whitespace-nowrap">{[...new Set(selected.rows.filter(row => row.sku === product.sku).map(row => row.shelving))].sort((a, b) => a - b).join(', ')}</td><td className="number-cell font-semibold">{number(product.qty)}</td><td className="number-cell text-primary">{percent(product.contribution)}</td></tr>)}{!products.length && <tr><td colSpan={4} className="py-8 text-center text-muted-foreground">Tidak ada produk yang sesuai.</td></tr>}</tbody></table></div>
       <div className="table-footer"><span>{products.length} SKU di rak</span><div className="flex items-center gap-3"><Button variant="outline" size="icon" aria-label="Produk rak sebelumnya" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft /></Button><span>{currentPage} / {pageCount}</span><Button variant="outline" size="icon" aria-label="Produk rak berikutnya" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}><ChevronRight /></Button></div></div>
