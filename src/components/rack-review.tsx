@@ -1,8 +1,6 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Boxes, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 
-// Kanvas 3D hanya dimuat di browser (lazy) agar SSR tidak menyentuh WebGL.
-const RackAisle3D = lazy(() => import('@/components/rack-3d'));
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
