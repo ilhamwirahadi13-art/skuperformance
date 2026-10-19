@@ -59,21 +59,25 @@ function RackUnit({ rack, x, z, side, maxQty, selected, onSelect }: {
   </group>;
 }
 
-export default function RackAisle3D({ racks, selectedKey, onSelect }: {
-  racks: RackReview[]; selectedKey: string | undefined; onSelect: (key: string) => void;
+export default function RackAisle3D({ racks, grid, selectedKey, onSelect }: {
+  racks: RackReview[]; grid: (number | null)[][] | null; selectedKey: string | undefined; onSelect: (key: string) => void;
 }) {
   const maxQty = Math.max(1, ...racks.map(rack => rack.qty));
   const placed = useMemo(() => {
     const result: { rack: RackReview; x: number; z: number; side: 'L' | 'R' }[] = [];
     for (const side of ['R', 'L'] as const) {
-      const list = racks.filter(rack => rack.side === side).sort((a, b) => a.rack - b.rack);
-      const width = list.length * (RACK_W + GAP) - GAP;
-      list.forEach((rack, i) => {
+      const sideRacks = racks.filter(rack => rack.side === side);
+      // Urutan mengikuti tabel: grid storage (mengular) bila ada, selain itu nomor rak naik.
+      const ordered = grid
+        ? grid.flatMap(line => line.map(num => (num ? sideRacks.find(rack => rack.rack === num) : undefined))).filter((rack): rack is RackReview => Boolean(rack))
+        : [...sideRacks].sort((a, b) => a.rack - b.rack);
+      const width = ordered.length * (RACK_W + GAP) - GAP;
+      ordered.forEach((rack, i) => {
         result.push({ rack, x: i * (RACK_W + GAP) - width / 2 + RACK_W / 2, z: side === 'R' ? -AISLE / 2 : AISLE / 2, side });
       });
     }
     return result;
-  }, [racks]);
+  }, [racks, grid]);
   const span = Math.max(8, ...placed.map(item => Math.abs(item.x) + RACK_W));
   return <div className="rack-3d" aria-label="Tampilan 3D lorong rak">
     <Canvas shadows camera={{ position: [span * 0.85, span * 0.8, span * 0.85], fov: 40 }} dpr={[1, 2]}>
