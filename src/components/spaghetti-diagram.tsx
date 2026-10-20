@@ -31,7 +31,8 @@ export function SpaghettiDiagram({ rows, fullDataset }: { rows: WarehouseRow[]; 
       const saved = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null');
       if (Array.isArray(saved?.records)) {
         const parsed = parseMovements(saved.records, fullDataset);
-        setMovements(parsed.movements); setErrors(parsed.errors); setSource(String(saved.name ?? 'Catatan tersimpan'));
+        // Never render a partial log: dropping invalid visits would invent adjacency.
+        setMovements(parsed.errors.length ? [] : parsed.movements); setErrors(parsed.errors); setSource(String(saved.name ?? 'Catatan tersimpan'));
       }
     } catch { /* Invalid browser cache is ignored. */ }
   }, [fullDataset]);
