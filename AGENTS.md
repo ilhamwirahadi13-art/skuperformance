@@ -20,3 +20,4 @@
 - Derive rack brand lists from full-dataset rack membership so a display filter does not hide which brands physically occupy a rack.
 - Keep location, zone and brand selection in the index route and pass scoped rows to every analysis; preserve full-dataset contribution denominators to keep percentages comparable.
 - An upload rewrites only the locations it touches (`mergeIntoShared` deletes the touched ids, then inserts them); never clear the whole table during an upload, because a partial or failed read would then wipe unrelated rows.
+- Actual movement logs stay separate from inventory and use a browser-local cache; the dedicated 2D spaghetti component reuses rack layouts and preserves original consecutive edges when filtering to avoid invented travel paths.
