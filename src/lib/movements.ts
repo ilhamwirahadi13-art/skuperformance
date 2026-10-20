@@ -40,7 +40,9 @@ export function parseMovements(records: Record<string, unknown>[], warehouse: Wa
     byTrip.set(movement.trip, list);
   });
   byTrip.forEach(list => {
-    const gaps = skipped.filter(row => row.trip === list[0].trip);
+    const first = list[0];
+    if (!first) return;
+    const gaps = skipped.filter(row => row.trip === first.trip);
     // A skipped visit breaks the chain: no edge may span the missing sequence.
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1], b = list[i];
