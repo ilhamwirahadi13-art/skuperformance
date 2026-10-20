@@ -31,8 +31,8 @@ export function SpaghettiDiagram({ rows, fullDataset }: { rows: WarehouseRow[]; 
       const saved = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null');
       if (Array.isArray(saved?.records)) {
         const parsed = parseMovements(saved.records, fullDataset);
-        // Never render a partial log: dropping invalid visits would invent adjacency.
-        setMovements(parsed.errors.length ? [] : parsed.movements); setErrors(parsed.errors); setSource(String(saved.name ?? 'Catatan tersimpan'));
+        // Problematic rows are skipped on restore too; valid visits still render.
+        setMovements(parsed.movements); setErrors(parsed.errors); setSource(String(saved.name ?? 'Catatan tersimpan'));
       }
     } catch { /* Invalid browser cache is ignored. */ }
   }, [fullDataset]);
@@ -69,12 +69,14 @@ export function SpaghettiDiagram({ rows, fullDataset }: { rows: WarehouseRow[]; 
       if (!sheet) throw new Error('File tidak memiliki lembar data.');
       const records = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '', raw: false });
       const parsed = parseMovements(records, fullDataset);
-      if (parsed.errors.length) { setErrors(parsed.errors); toast.error('Unggahan belum disimpan. Perbaiki baris yang bermasalah.'); return; }
-      if (!parsed.movements.length) throw new Error('Tidak ada catatan pergerakan dalam file.');
+      if (!parsed.movements.length) {
+        setErrors(parsed.errors);
+        throw new Error('Tidak ada baris pergerakan yang valid dalam file.');
+      }
       setMovements(parsed.movements); setSource(file.name); setTrip('all'); setProgress(0);
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ records, name: file.name })); }
       catch { toast.warning('Diagram tampil, tetapi catatan tidak dapat disimpan di browser.'); }
-      toast.success(`${parsed.movements.length} kunjungan dimuat. Data stok tidak berubah.`);
+      toast.success(`${parsed.movements.length} kunjungan dimuat${parsed.errors.length ? ` · ${parsed.errors.length} baris bermasalah dilewati` : ''}. Data stok tidak berubah.`);
     } catch (error) { toast.error(error instanceof Error ? error.message : 'File tidak dapat dibaca.'); }
     finally { setBusy(false); if (input.current) input.current.value = ''; }
   }
@@ -97,7 +99,7 @@ export function SpaghettiDiagram({ rows, fullDataset }: { rows: WarehouseRow[]; 
       <Button variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}><Upload />{busy ? 'Membaca…' : 'Unggah pergerakan'}</Button>
       <input ref={input} type="file" className="hidden" aria-label="File pergerakan aktual" accept=".xlsx,.xls,.csv" onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
     </div></div>
-    {errors.length > 0 && <div role="alert" className="mb-4 border border-destructive bg-card p-3 text-xs text-destructive"><p className="font-semibold">Catatan bermasalah ({errors.length})</p><ul className="max-h-40 overflow-auto mt-2 space-y-1">{errors.map((error, i) => <li key={i}>{error}</li>)}</ul></div>}
+    {errors.length > 0 && <div role="status" className="mb-4 border border-warning bg-card p-3 text-xs text-warning-foreground"><p className="font-semibold">Baris dilewati ({errors.length})</p><ul className="max-h-40 overflow-auto mt-2 space-y-1">{errors.map((error, i) => <li key={i}>{error}</li>)}</ul></div>}
     {!movements.length ? <div className="spaghetti-empty"><Route size={30} className="text-primary" /><h3 className="text-sm font-semibold">Belum ada catatan pergerakan</h3><p className="text-xs text-muted-foreground">Data stok tersedia; urutan kunjungan belum tersedia.</p></div> : <>
       <div className="ranking-toolbar"><div className="flex flex-wrap items-center gap-3"><Select value={trip} onValueChange={value => { setTrip(value); setPlaying(false); setProgress(movements.filter(row => row.trip === value).length); }}><SelectTrigger className="w-52 bg-card text-xs" aria-label="Perjalanan"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua perjalanan</SelectItem>{trips.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><span className="text-xs text-muted-foreground">{tripVisits.length} kunjungan · {new Set(tripVisits.map(movementRackKey)).size} rak · {segments.length} perpindahan terlihat</span></div><div className="flex gap-2">
         <Button variant="outline" size="icon" title="Unduh diagram" aria-label="Unduh diagram" onClick={exportDiagram}><Download /></Button>
