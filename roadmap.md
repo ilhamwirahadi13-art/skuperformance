@@ -8,5 +8,5 @@
 - [x] Recognize Y-prefixed Promotion Storage coordinates across upload, shared storage and filters.
 - [x] Show brands present in each rack and verify both changes.
 - [x] Show rack brands directly in the rack layout and verify rack selection.
-- [ ] Add actual-movement spaghetti diagram with separate upload, template and warehouse filters.
-- [ ] Test movement ordering, coordinate validation and diagram interactions.
+- [x] Add actual-movement spaghetti diagram with separate upload, template and warehouse filters.
+- [x] Test movement ordering, coordinate validation and diagram interactions.
