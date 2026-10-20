@@ -12,9 +12,9 @@ export function parseMovements(records: Record<string, unknown>[], warehouse: Wa
   records.forEach((raw, index) => {
     const record = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key.trim().toLowerCase(), String(value ?? '').trim()]));
     if (Object.values(record).every(value => !value)) return;
-    const trip = record.perjalanan || record.trip || '';
-    const order = Number(record.urutan || record.order);
-    const coordinate = (record.koordinat || record.coordinate || '').toUpperCase();
+    const trip = record['perjalanan'] || record['trip'] || '';
+    const order = Number(record['urutan'] || record['order']);
+    const coordinate = (record['koordinat'] || record['coordinate'] || '').toUpperCase();
     const parsed = parseCoordinate(coordinate);
     const prefix = `Baris ${index + 2}: `;
     if (!trip) { errors.push(prefix + 'perjalanan kosong.'); return; }
@@ -24,7 +24,7 @@ export function parseMovements(records: Record<string, unknown>[], warehouse: Wa
     const key = JSON.stringify([trip, order]);
     if (orders.has(key)) { errors.push(prefix + `urutan ${order} pada perjalanan ${trip} berulang.`); return; }
     orders.add(key);
-    movements.push({ ...parsed, trip, order, coordinate, time: record.waktu || record.time || '', operator: record.petugas || record.operator || '', sku: record.sku || '' });
+    movements.push({ ...parsed, trip, order, coordinate, time: record['waktu'] || record['time'] || '', operator: record['petugas'] || record['operator'] || '', sku: record['sku'] || '' });
   });
   return { movements: movements.sort((a, b) => a.trip.localeCompare(b.trip) || a.order - b.order), errors };
 }
