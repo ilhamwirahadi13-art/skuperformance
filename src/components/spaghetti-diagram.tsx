@@ -73,7 +73,7 @@ export function SpaghettiDiagram({ rows, fullDataset }: { rows: WarehouseRow[]; 
         setErrors(parsed.errors);
         throw new Error('Tidak ada baris pergerakan yang valid dalam file.');
       }
-      setMovements(parsed.movements); setSource(file.name); setTrip('all'); setProgress(0);
+      setMovements(parsed.movements); setErrors(parsed.errors); setSource(file.name); setTrip('all'); setProgress(0);
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ records, name: file.name })); }
       catch { toast.warning('Diagram tampil, tetapi catatan tidak dapat disimpan di browser.'); }
       toast.success(`${parsed.movements.length} kunjungan dimuat${parsed.errors.length ? ` · ${parsed.errors.length} baris bermasalah dilewati` : ''}. Data stok tidak berubah.`);
