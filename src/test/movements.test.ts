@@ -28,6 +28,35 @@ describe('Actual movement logs', () => {
     const parsed = parseMovements([1, 2].map(order => ({ perjalanan: 'A', urutan: order, koordinat: 'DDR-1.1.1' })), warehouse);
     expect(movementSegments(parsed.movements, new Set(warehouse.map(movementRackKey)))).toHaveLength(1);
   });
+  it('skips problematic rows and still loads the valid ones', () => {
+    const records = [
+      { perjalanan: 'A', urutan: 1, koordinat: 'DDR-1.1.1' },
+      { perjalanan: 'A', urutan: 2, koordinat: 'SDR-1.1.1' },
+      { perjalanan: 'A', urutan: 3, koordinat: 'DDR-3.1.1' },
+    ];
+    const parsed = parseMovements(records, warehouse);
+    expect(parsed.errors).toHaveLength(1);
+    expect(parsed.movements.map(row => row.order)).toEqual([1, 3]);
+  });
+  it('does not invent an edge across a skipped visit', () => {
+    const records = [
+      { perjalanan: 'A', urutan: 1, koordinat: 'DDR-1.1.1' },
+      { perjalanan: 'A', urutan: 2, koordinat: 'SDR-1.1.1' },
+      { perjalanan: 'A', urutan: 3, koordinat: 'DDR-3.1.1' },
+    ];
+    const parsed = parseMovements(records, warehouse);
+    expect(movementSegments(parsed.movements, new Set(warehouse.map(movementRackKey)))).toEqual([]);
+  });
+  it('keeps the edge when a skipped row sits outside the consecutive pair', () => {
+    const records = [
+      { perjalanan: 'A', urutan: 1, koordinat: 'DDR-1.1.1' },
+      { perjalanan: 'A', urutan: 2, koordinat: 'DDR-2.1.1' },
+      { perjalanan: 'B', urutan: 9, koordinat: 'SDR-1.1.1' },
+    ];
+    const parsed = parseMovements(records, warehouse);
+    expect(parsed.movements).toHaveLength(2);
+    expect(movementSegments(parsed.movements, new Set(warehouse.map(movementRackKey)))).toHaveLength(1);
+  });
   it('follows the Storage S snake layout with rack 1 at the right', () => {
     const rows = Array.from({ length: 14 }, (_, i) => ({ ...base, location_type: 'S' as const, zone: 'S', rack: i + 1 }));
     const nodes = movementLayout(rows).nodes;

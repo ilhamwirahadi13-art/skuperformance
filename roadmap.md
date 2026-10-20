@@ -10,3 +10,4 @@
 - [x] Show rack brands directly in the rack layout and verify rack selection.
 - [x] Add actual-movement spaghetti diagram with separate upload, template and warehouse filters.
 - [x] Test movement ordering, coordinate validation and diagram interactions.
+- [x] Skip problematic movement rows on upload instead of rejecting the file.
