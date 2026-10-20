@@ -44,6 +44,7 @@ export function parseMovements(records: Record<string, unknown>[], warehouse: Wa
     // A skipped visit breaks the chain: no edge may span the missing sequence.
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1], b = list[i];
+      if (!a || !b) continue;
       if (gaps.some(row => Number.isFinite(row.order) && row.order > a.order && row.order <= b.order)) b.gapBefore = true;
     }
     for (const row of gaps.filter(item => !Number.isFinite(item.order))) {
