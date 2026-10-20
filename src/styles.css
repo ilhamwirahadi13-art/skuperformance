@@ -243,3 +243,18 @@ button, input { font: inherit; }
 
 /* Tampilan 3D lorong rak */
 .rack-map-gap { width: 1.5rem; border: none; background: transparent; }
+.spaghetti-empty { min-height: 200px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; border-block: 1px dashed var(--border); }
+.spaghetti-canvas { max-height: 560px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.spaghetti-canvas > svg { display: block; }
+.spaghetti-playback { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; max-width: 600px; }
+.movement-rack { fill: var(--secondary); stroke: var(--border); }
+.movement-rack-label { fill: var(--foreground); font-size: 10px; }
+.movement-zone-label { fill: var(--foreground); font-size: 13px; font-weight: 600; }
+.movement-color-0 { fill: var(--primary); stroke: var(--primary); }
+.movement-color-1 { fill: var(--chart-2); stroke: var(--chart-2); }
+.movement-color-2 { fill: var(--destructive); stroke: var(--destructive); }
+.movement-color-3 { fill: var(--chart-5); stroke: var(--chart-5); }
+.movement-color-4 { fill: var(--warning); stroke: var(--warning); }
+.movement-line { fill: none; stroke-width: 2; opacity: .8; }
+.movement-step-label { fill: var(--primary-foreground); font-size: 9px; font-weight: 600; }
+.movement-current { fill: none; stroke: var(--foreground); stroke-width: 2; stroke-dasharray: 4 3; }
