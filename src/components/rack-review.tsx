@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Boxes, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { RackVisual } from '@/components/rack-visual';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type WarehouseRow, locationLabel, number, percent, shortName } from '@/lib/warehouse';
@@ -28,19 +29,6 @@ function RackSkuPopover({ rack, location, children }: { rack: RackReview; locati
       </ul>
     </PopoverContent>
   </Popover>;
-}
-
-// Gambar rak menyerupai rak gudang asli — tiap ambalan bisa diklik untuk melihat SKU-nya.
-function RackVisual({ rack, location }: { rack: RackReview; location: string }) {
-  const maxShelf = Math.max(0, ...rack.shelves.map(shelf => shelf.qty));
-  return <div className="rack-visual" role="list" aria-label={`Susunan ambalan rak ${rack.rack}`}>
-    {rack.shelves.map(shelf => <RackSkuPopover key={shelf.level} rack={rack} location={location}>
-      <button type="button" className="rack-shelf-row" aria-label={`Ambalan ${shelf.level}: ${number(shelf.qty)} unit, ${shelf.skuCount} SKU`}>
-        <span className="rack-shelf-deck"><span>Ambalan {shelf.level}</span><span className={`rack-shelf-qty heat-${heatLevel(shelf.qty, maxShelf)}`}>{number(shelf.qty)}</span></span>
-        <span className="rack-shelf-beam" />
-      </button>
-    </RackSkuPopover>)}
-  </div>;
 }
 
 // Tata letak Promotion Storage: zona N & P dalam satu lorong, tiap baris 7 rak dipecah 3 (kiri) + 4 (kanan), mengular.

@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { rows, type WarehouseRow } from '@/lib/warehouse';
-import { reviewRacks } from '@/lib/racks';
+import { rackShelfItems, reviewRacks } from '@/lib/racks';
 
 describe('Rack quantity reviews', () => {
+  it('orders levels top to bottom and item positions left to right without inventing legacy positions', () => {
+    const base = { sku: 'A', name: 'A', brand: 'Wardah', zone: 'A', side: 'L', rack: 8, shelving: 2, qty: 10 };
+    const shelves = rackShelfItems([{ ...base, item_position: 4 }, { ...base, item_position: 2 }, { ...base }, { ...base, shelving: 5, item_position: 1 }]);
+    expect(shelves.map(shelf => shelf.level)).toEqual([5, 2]);
+    expect(shelves[1]?.items.map(item => item.position)).toEqual([2, 4, null]);
+    expect(shelves[1]?.qty).toBe(30);
+    expect(shelves[1]?.items[1]?.products[0]?.qty).toBe(10);
+  });
   const racks = reviewRacks(rows);
   it('preserves all quantities across the 20 rack locations', () => {
     expect(racks).toHaveLength(20);
