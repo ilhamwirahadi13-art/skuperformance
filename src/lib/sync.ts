@@ -8,7 +8,7 @@ type StoredRow = WarehouseRow & { id: number; location_type: LocationType };
 function plain(row: StoredRow): WarehouseRow {
   return {
     sku: row.sku, name: row.name, brand: row.brand, location_type: row.location_type,
-    zone: row.zone, side: row.side, rack: row.rack, shelving: row.shelving, qty: row.qty,
+    zone: row.zone, side: row.side, rack: row.rack, shelving: row.shelving, item_position: row.item_position ?? null, qty: row.qty,
   };
 }
 
@@ -18,14 +18,14 @@ async function fetchStoredRows(): Promise<StoredRow[]> {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from('warehouse_rows')
-      .select('id,sku,name,brand,location_type,zone,side,rack,shelving,qty')
+      .select('id,sku,name,brand,location_type,zone,side,rack,shelving,item_position,qty')
       .order('id')
       .range(from, from + 999);
     if (error) throw error;
     if (!data?.length) break;
     out.push(...data.map(r => ({
       id: r.id, sku: r.sku, name: r.name, brand: r.brand, zone: r.zone, side: r.side,
-      rack: r.rack, shelving: r.shelving, qty: Number(r.qty),
+      rack: r.rack, shelving: r.shelving, item_position: r.item_position, qty: Number(r.qty),
       location_type: r.location_type === 'Y' ? 'Y' as const : r.location_type === 'S' ? 'S' as const : 'D' as const,
     })));
     if (data.length < 1000) break;
