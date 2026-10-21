@@ -10,7 +10,7 @@ export function RackVisual({ rack, location }: { rack: RackReview; location: str
       <div className="rack-tier-label">Tingkat {shelf.level}<span>{number(shelf.qty)} unit</span></div>
       <div className="rack-item-row">
         {shelf.items.map(item => <Popover key={item.position ?? 'unknown'}>
-          <PopoverTrigger asChild><Button variant="ghost" className="rack-item-bin" aria-label={`Tingkat ${shelf.level}, ${item.position === null ? 'posisi belum tercatat' : `item ${item.position}`}: ${number(item.qty)} unit`}>
+          <PopoverTrigger asChild><Button variant="ghost" className="rack-item-bin" style={{ gridColumn: item.column, gridRow: 1 }} aria-label={`Tingkat ${shelf.level}, ${item.position === null ? 'posisi belum tercatat' : `item ${item.position}`}: ${number(item.qty)} unit`}>
             <span className="rack-bin-handle" aria-hidden="true" />
             <span className="rack-bin-number">{item.position === null ? '—' : String(item.position).padStart(2, '0')}</span>
             <span className="rack-bin-brand">{item.brands.join(' · ') || '—'}</span>
