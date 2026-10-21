@@ -1,0 +1,2 @@
+ALTER TABLE public.warehouse_rows ADD COLUMN item_position integer;
+COMMENT ON COLUMN public.warehouse_rows.item_position IS 'Final coordinate segment: item order within a shelf. NULL denotes legacy data without a retained position.';

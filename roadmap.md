@@ -9,3 +9,5 @@
 - [x] Show brands present in each rack and verify both changes.
 - [x] Show rack brands directly in the rack layout and verify rack selection.
 - [x] Remove the actual-movement spaghetti diagram (component, movement lib, tests, styles) on request.
+- [x] Preserve final coordinate digit as item position across imports and shared inventory.
+- [x] Show shelf levels and ordered item bins in the rack visual; verify upload and persistence.

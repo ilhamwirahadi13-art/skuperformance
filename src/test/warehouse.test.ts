@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { rankSkus, rows, summary } from '@/lib/warehouse';
+import { mergeRows, rankSkus, rows, summary } from '@/lib/warehouse';
 
 describe('Uploaded warehouse quantities', () => {
+  it('keeps identical SKUs at different item positions separate and accumulates only the same position', () => {
+    const base = { sku: 'A', name: 'A', brand: 'Wardah', zone: 'A', side: 'L', rack: 8, shelving: 2, qty: 10 };
+    const merged = mergeRows([{ ...base, item_position: 4 }], [{ ...base, item_position: 5 }, { ...base, item_position: 4, qty: 3 }]);
+    expect(merged.rows).toHaveLength(2);
+    expect(merged.rows.find(row => row.item_position === 4)?.qty).toBe(13);
+    expect(merged.rows.find(row => row.item_position === 5)?.qty).toBe(10);
+    expect(rankSkus(merged.rows)[0]?.qty).toBe(23);
+  });
   const ranked = rankSkus(rows);
   it('preserves total quantity when consolidating repeated SKUs', () => {
     expect(summary(ranked).total).toBe(2337978);

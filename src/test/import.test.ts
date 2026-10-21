@@ -11,20 +11,30 @@ describe('parseRecords', () => {
   });
 });
 describe('parseCoordinate', () => {
+  it('reads DAL-8.2.4 as Display A left rack 8 level 2 item 4', () => {
+    expect(parseCoordinate('DAL-8.2.4')).toEqual({ location_type: 'D', zone: 'A', side: 'L', rack: 8, shelving: 2, item_position: 4 });
+    expect(parseRecords([{ sku: 'A', coordinate: 'DAL-8.2.4', qty: 10 }]).rows[0]?.item_position).toBe(4);
+  });
+  it('keeps missing final segments unknown rather than guessing a position', () => {
+    expect(parseCoordinate('DAL-8.2')?.item_position).toBeNull();
+  });
+  it('rejects zero item positions', () => {
+    expect(parseCoordinate('DAL-8.2.0')).toBeNull();
+  });
   it('recognizes Y as Promotion Storage for one- and two-letter zones', () => {
-    expect(parseCoordinate('YDR-1.1.1')).toEqual({ location_type: 'Y', zone: 'D', side: 'R', rack: 1, shelving: 1 });
-    expect(parseCoordinate('yccl-2.3.9')).toEqual({ location_type: 'Y', zone: 'CC', side: 'L', rack: 2, shelving: 3 });
+    expect(parseCoordinate('YDR-1.1.1')).toEqual({ location_type: 'Y', zone: 'D', side: 'R', rack: 1, shelving: 1, item_position: 1 });
+    expect(parseCoordinate('yccl-2.3.9')).toEqual({ location_type: 'Y', zone: 'CC', side: 'L', rack: 2, shelving: 3, item_position: 9 });
     expect(parseRecords([{ sku: 'P1', coordinate: 'YDR-1.1.1', qty: 15 }]).rows[0]?.location_type).toBe('Y');
     expect(parseCoordinate('SYR-1.1.1')?.location_type).toBe('S');
   });
   it('parses 2-digit zone: DCCR-1.3.1', () => {
-    expect(parseCoordinate('DCCR-1.3.1')).toEqual({ location_type: 'D', zone: 'CC', side: 'R', rack: 1, shelving: 3 });
+    expect(parseCoordinate('DCCR-1.3.1')).toEqual({ location_type: 'D', zone: 'CC', side: 'R', rack: 1, shelving: 3, item_position: 1 });
   });
   it('parses 1-digit zone: DDR-2.1.1', () => {
-    expect(parseCoordinate('DDR-2.1.1')).toEqual({ location_type: 'D', zone: 'D', side: 'R', rack: 2, shelving: 1 });
+    expect(parseCoordinate('DDR-2.1.1')).toEqual({ location_type: 'D', zone: 'D', side: 'R', rack: 2, shelving: 1, item_position: 1 });
   });
-  it('parses left side and ignores trailing segment', () => {
-    expect(parseCoordinate('DDL-10.4.2')).toEqual({ location_type: 'D', zone: 'D', side: 'L', rack: 10, shelving: 4 });
+  it('parses left side and preserves trailing item position', () => {
+    expect(parseCoordinate('DDL-10.4.2')).toEqual({ location_type: 'D', zone: 'D', side: 'L', rack: 10, shelving: 4, item_position: 2 });
   });
   it('rejects invalid coordinate', () => {
     expect(parseCoordinate('XDR-1.1.1')).toBeNull();
@@ -32,8 +42,8 @@ describe('parseCoordinate', () => {
     expect(parseCoordinate('DCCX-1.3.1')).toBeNull();
   });
   it('preserves Storage for one- and two-letter zones', () => {
-    expect(parseCoordinate('SDR-1.1.1')).toEqual({ location_type: 'S', zone: 'D', side: 'R', rack: 1, shelving: 1 });
-    expect(parseCoordinate('sccl-2.3.9')).toEqual({ location_type: 'S', zone: 'CC', side: 'L', rack: 2, shelving: 3 });
+    expect(parseCoordinate('SDR-1.1.1')).toEqual({ location_type: 'S', zone: 'D', side: 'R', rack: 1, shelving: 1, item_position: 1 });
+    expect(parseCoordinate('sccl-2.3.9')).toEqual({ location_type: 'S', zone: 'CC', side: 'L', rack: 2, shelving: 3, item_position: 9 });
     expect(parseRecords([{ sku: 'A1', coordinate: 'SDR-1.1.1', qty: 10 }]).rows[0]?.location_type).toBe('S');
   });
 });
