@@ -11,6 +11,7 @@
 
 - The shared warehouse dataset lives in the `warehouse_rows` table (Lovable Cloud); `src/lib/sync.ts` fetches, merges (key SKU+location_type+zone+side+rack+shelving+item_position, qty accumulated, nothing removed), and resets it. localStorage is only a fallback cache.
 - Preserve nullable item positions through import, shared persistence, and browser-safe shelf aggregation; legacy unknown positions remain distinct so visuals never invent historical placement.
+- Shelf aggregation exposes physical grid columns for rack visuals; sparse positions preserve empty gaps and unknown positions follow the rack's highest recorded position so levels stay aligned without fabricated inventory.
 - Consolidate quantities by SKU before ranking and calculate all contributions against the complete dataset; search and class filters only narrow the displayed ranking.
 - Keep Pareto visualization in a dedicated chart component and hydrate it before rendering to provide stable dimensions in SSR.
 - Group rack reviews by location type and the zone's leading letter (zones sharing the same first letter are one physical aisle, so their racks 1–10 appear together), then side and rack; calculate rack shares against the full dataset and product/shelf shares against the selected rack so location filters do not change denominators.

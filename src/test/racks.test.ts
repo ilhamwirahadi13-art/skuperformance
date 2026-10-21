@@ -3,6 +3,13 @@ import { rows, type WarehouseRow } from '@/lib/warehouse';
 import { rackShelfItems, reviewRacks } from '@/lib/racks';
 
 describe('Rack quantity reviews', () => {
+  it('uses the final coordinate number as the physical column, preserving gaps and aligning levels', () => {
+    const base = { sku: 'A', name: 'A', brand: 'Wardah', zone: 'A', side: 'L', rack: 8, shelving: 2, qty: 10 };
+    const shelves = rackShelfItems([{ ...base, item_position: 4 }, { ...base, item_position: 2 }, { ...base, shelving: 3, item_position: 4 }, { ...base }]);
+    expect(shelves[1]?.items.map(item => item.column)).toEqual([2, 4, 5]);
+    expect(shelves[0]?.items[0]?.column).toBe(4);
+    expect(shelves[1]?.items.at(-1)?.position).toBeNull();
+  });
   it('orders levels top to bottom and item positions left to right without inventing legacy positions', () => {
     const base = { sku: 'A', name: 'A', brand: 'Wardah', zone: 'A', side: 'L', rack: 8, shelving: 2, qty: 10 };
     const shelves = rackShelfItems([{ ...base, item_position: 4 }, { ...base, item_position: 2 }, { ...base }, { ...base, shelving: 5, item_position: 1 }]);
