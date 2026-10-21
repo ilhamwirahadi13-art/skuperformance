@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           brand: string
           id: number
+          item_position: number | null
           location_type: string
           name: string
           qty: number
@@ -31,6 +32,7 @@ export type Database = {
         Insert: {
           brand?: string
           id?: never
+          item_position?: number | null
           location_type?: string
           name: string
           qty?: number
@@ -44,6 +46,7 @@ export type Database = {
         Update: {
           brand?: string
           id?: never
+          item_position?: number | null
           location_type?: string
           name?: string
           qty?: number

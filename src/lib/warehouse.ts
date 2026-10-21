@@ -1,14 +1,14 @@
 import source from '@/data/warehouse.json';
 
 export type LocationType = 'D' | 'S' | 'Y';
-export type WarehouseRow = { sku: string; name: string; brand: string; location_type?: LocationType; zone: string; side: string; rack: number; shelving: number; qty: number };
+export type WarehouseRow = { sku: string; name: string; brand: string; location_type?: LocationType; zone: string; side: string; rack: number; shelving: number; item_position?: number | null; qty: number };
 export type RankedSku = WarehouseRow & { rank: number; contribution: number; cumulative: number; group: 'A' | 'B' | 'C'; locations: string[] };
 export const rows: WarehouseRow[] = source;
 export const number = (value: number) => new Intl.NumberFormat('id-ID').format(value);
 export const percent = (value: number) => `${value.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 
 export const locationLabel = (row: Pick<WarehouseRow, 'location_type'>) => row.location_type === 'Y' ? 'Promotion Storage' : row.location_type === 'S' ? 'Storage' : 'Display';
-export const locationKey = (row: WarehouseRow) => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving].join('|');
+export const locationKey = (row: WarehouseRow) => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving, row.item_position ?? 'unknown'].join('|');
 
 /** Zones sharing the leading letter are one physical aisle (AA–AG → A), matching rack review grouping. */
 export const zoneAisle = (zone?: string) => (zone ?? '').charAt(0).toUpperCase();
@@ -24,7 +24,7 @@ export function filterWarehouse(input: WarehouseRow[], { brand = 'all', zone = '
 export function rankSkus(input: WarehouseRow[], fullTotal?: number): RankedSku[] {
   const map = new Map<string, WarehouseRow & { locations: string[] }>();
   for (const row of input) {
-    const location = `${locationLabel(row)} · ${row.zone} · ${row.side} · Rak ${row.rack} · Ambalan ${row.shelving}`;
+    const location = `${locationLabel(row)} · ${row.zone} · ${row.side} · Rak ${row.rack} · Ambalan ${row.shelving}${row.item_position != null ? ` · Item ${row.item_position}` : ''}`;
     const previous = map.get(row.sku);
     if (previous) { previous.qty += row.qty; previous.locations.push(location); }
     else map.set(row.sku, { ...row, locations: [location] });
