@@ -34,6 +34,21 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
       try {
         const shared = await fetchSharedRows(view);
         if (!cancelled) { setRows(shared); setFileName(shared.length ? 'Database bersama' : 'Kosong'); }
+        // Pemulihan satu arah: database bersama kosong tetapi perangkat ini masih menyimpan
+        // salinan data (mis. data hilang karena kecelakaan) — tulis salinan itu kembali ke database.
+        if (!cancelled && !shared.length) {
+          try {
+            const saved = JSON.parse(localStorage.getItem(config.cacheKey) ?? 'null');
+            if (saved?.rows?.length) {
+              if (!cancelled) { setRows(saved.rows); setFileName(saved.name); }
+              const restored = await mergeIntoShared(saved.rows, view);
+              if (!cancelled && restored.rows.length) {
+                persist(restored.rows, saved.name);
+                toast.info(`${config.label}: data dipulihkan otomatis dari perangkat ini (${restored.added + restored.accumulated} baris).`);
+              }
+            }
+          } catch { /* pemulihan tidak memungkin — tampilan tetap seperti biasa */ }
+        }
       } catch {
         try {
           const saved = JSON.parse(localStorage.getItem(config.cacheKey) ?? 'null');
