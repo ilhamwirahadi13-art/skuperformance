@@ -16,7 +16,7 @@
 - Keep Pareto visualization in a dedicated chart component and hydrate it before rendering to provide stable dimensions in SSR.
 - Group rack reviews by location type and the zone's leading letter (zones sharing the same first letter are one physical aisle, so their racks 1–10 appear together), then side and rack; calculate rack shares against the full dataset and product/shelf shares against the selected rack so location filters do not change denominators.
 - Keep rack aggregation browser-safe and the rack heatmap/review in a dedicated component so the global SKU ranking remains independent.
-- Summary and warehouse-layout routes share one dashboard controller for inventory, dependent filters and upload actions; layout mode reuses the rack heatmaps without the long SKU review so stock stays consistent across tabs.
+- Summary and layout share presentation only: inventoryConfig selects separate tables, fallback caches and reset baselines for every read/write; layout starts empty and never copies summary stock, preventing cross-tab uploads or deletes.
 
 - Preserve coordinate prefixes as `location_type` (legacy rows default to Display); never merge Display and Storage locations, because their physical inventory is separate.
 - Use the shared location type and label helper across coordinate parsing, persistence and views so each physical inventory stays separate when new location types are added.
