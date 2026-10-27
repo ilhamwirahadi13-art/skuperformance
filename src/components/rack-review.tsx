@@ -46,12 +46,12 @@ function PromotionAisleMap({ rows, racks, side, location, maxRack, selectedKey, 
   })}</tbody></table>;
 }
 
-export function RackReviewSection({ rows, fullDataset = rows }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[] }) {
+export function RackReviewSection({ rows, fullDataset = rows, layoutOnly = false }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[]; layoutOnly?: boolean }) {
   const groups = useMemo(() => rackReviewGroups(rows), [rows]);
-  return <section id="racks" className="rack-section"><h2 className="section-title mb-5">Review per rak</h2>{groups.length ? groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={fullDataset} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
+  return <section id="racks" className="rack-section"><h2 className="section-title mb-5">{layoutOnly ? 'Heatmap stok gudang' : 'Review per rak'}</h2>{groups.length ? groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={fullDataset} layoutOnly={layoutOnly} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
 }
 
-function RackLocationReview({ rows, zoneLabel, fullDataset }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[] }) {
+function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[]; layoutOnly: boolean }) {
   const { racks, levels, maxRack, maxShelf } = useMemo(() => {
     const racks = reviewRacks(rows, fullDataset);
     return { racks, levels: [...new Set(rows.map(row => row.shelving))].sort((a, b) => b - a), maxRack: Math.max(0, ...racks.map(rack => rack.qty)), maxShelf: Math.max(0, ...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty))) };
@@ -85,7 +85,7 @@ function RackLocationReview({ rows, zoneLabel, fullDataset }: { rows: WarehouseR
       return <td key={rackNumber}>{rack ? <RackSkuPopover rack={rack} location={location}><Button variant="ghost" className={`heat-cell rack-map-cell heat-${heatLevel(rack.qty, maxRack)}`} aria-label={`Review ${location} zona ${rack.zone} sisi ${value} rak ${rackNumber}`} aria-pressed={selected?.key === rack.key} onClick={() => pickRack(rack.key)}><span>{number(rack.qty)}</span><span className="rack-map-brands">{rack.brands.length ? rack.brands.join(' · ') : 'Belum ada merek'}</span></Button></RackSkuPopover> : <span className="text-muted-foreground">—</span>}</td>;
     })}</tr>)}</tbody></table></div>}
     <div className="heat-legend"><span>Kuantitas rendah</span>{[0, 1, 2, 3, 4].map(level => <i key={level} className={`heat-${level}`} />)}<span>Tinggi</span><span className="ml-auto">{shown.length} lokasi rak</span></div>
-    {selected && <div className="rack-detail">
+    {selected && !layoutOnly && <div className="rack-detail">
       <div className="rack-detail-heading"><div><div className="flex items-center gap-2 text-primary"><Boxes size={18} /><h3 className="section-title">{location} · Zona {selected.zone} · Sisi {selected.side} · Rak {selected.rack}</h3></div><p className="section-caption">{percent(selected.contribution)} dari total kuantitas seluruh gudang</p></div><Select value={selected.key} onValueChange={pickRack}><SelectTrigger className="w-44 bg-card text-xs" aria-label="Pilih rak untuk review"><SelectValue /></SelectTrigger><SelectContent>{[...shown].sort((a, b) => a.side.localeCompare(b.side) || a.rack - b.rack).map(rack => <SelectItem key={rack.key} value={rack.key}>Sisi {rack.side} · Rak {rack.rack}</SelectItem>)}</SelectContent></Select></div>
       <div className="rack-stats"><div><span>Total kuantitas</span><strong>{number(selected.qty)} <small>unit</small></strong></div><div><span>SKU unik di rak</span><strong>{selected.products.length} <small>SKU</small></strong></div><div><span>SKU aktif / nol</span><strong>{selected.active} <small>/ {selected.zero}</small></strong></div><div><span>Ambalan terbesar</span><strong>{topShelf?.level ?? '—'} <small>· {percent(topShelf?.contribution ?? 0)}</small></strong></div></div>
       <div className="my-4 flex flex-wrap items-center gap-2 text-xs" aria-label="Merek di rak"><span className="font-semibold">Merek di rak:</span>{selected.brands.length ? selected.brands.map(brand => <span key={brand} className="rounded border border-border bg-secondary px-2 py-1 text-secondary-foreground">{brand}</span>) : <span className="text-muted-foreground">Belum ada merek</span>}</div>
