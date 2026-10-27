@@ -27,7 +27,7 @@ async function fetchStoredRows(scope: InventoryScope): Promise<StoredRow[]> {
     out.push(...data.map(r => ({
       id: r.id, sku: r.sku, name: r.name, brand: r.brand, zone: r.zone, side: r.side,
       rack: r.rack, shelving: r.shelving, item_position: r.item_position, qty: Number(r.qty),
-      location_type: r.location_type === 'Y' ? 'Y' as const : r.location_type === 'S' ? 'S' as const : 'D' as const,
+      location_type: r.location_type === 'Y' ? 'Y' as const : r.location_type === 'S' ? 'S' as const : r.location_type === 'L' ? 'L' as const : 'D' as const,
     })));
     if (data.length < 1000) break;
   }
