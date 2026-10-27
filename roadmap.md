@@ -13,5 +13,5 @@
 - [x] Show shelf levels and ordered item bins in the rack visual; verify upload and persistence.
 - [x] Add Layout Gudang tab using shared inventory, rack heatmaps, template download and bulk upload.
 - [x] Verify navigation, layout stock, filters and upload controls.
-- [ ] Separate summary and layout inventory, uploads, cache, reset and delete actions.
-- [ ] Verify uploads and persistence cannot change the other tab.
+- [x] Separate summary and layout inventory, uploads, cache, reset and delete actions.
+- [x] Verify uploads and persistence cannot change the other tab.
