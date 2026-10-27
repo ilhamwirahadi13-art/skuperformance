@@ -15,3 +15,6 @@
 - [x] Verify navigation, layout stock, filters and upload controls.
 - [x] Separate summary and layout inventory, uploads, cache, reset and delete actions.
 - [x] Verify uploads and persistence cannot change the other tab.
+- [x] Recognize L-prefixed Promotion Display coordinates across uploads, shared storage, filters and rack reviews.
+- [x] Verify Promotion Display upload, location dropdown and heatmap in the preview; clean up test rows with targeted deletes.
+- [x] Add one-way auto-recovery: when a shared tab's database is empty but the device cache holds rows, the dashboard restores them.
