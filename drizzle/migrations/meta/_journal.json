@@ -36,6 +36,13 @@
       "when": 1793083733904,
       "tag": "0004_separate_layout_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793084655567,
+      "tag": "0005_allow_promotion_display",
+      "breakpoints": true
     }
   ]
 }

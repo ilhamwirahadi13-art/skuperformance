@@ -1,13 +1,13 @@
 import source from '@/data/warehouse.json';
 
-export type LocationType = 'D' | 'S' | 'Y';
+export type LocationType = 'D' | 'S' | 'Y' | 'L';
 export type WarehouseRow = { sku: string; name: string; brand: string; location_type?: LocationType; zone: string; side: string; rack: number; shelving: number; item_position?: number | null; qty: number };
 export type RankedSku = WarehouseRow & { rank: number; contribution: number; cumulative: number; group: 'A' | 'B' | 'C'; locations: string[] };
 export const rows: WarehouseRow[] = source;
 export const number = (value: number) => new Intl.NumberFormat('id-ID').format(value);
 export const percent = (value: number) => `${value.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 
-export const locationLabel = (row: Pick<WarehouseRow, 'location_type'>) => row.location_type === 'Y' ? 'Promotion Storage' : row.location_type === 'S' ? 'Storage' : 'Display';
+export const locationLabel = (row: Pick<WarehouseRow, 'location_type'>) => row.location_type === 'Y' ? 'Promotion Storage' : row.location_type === 'L' ? 'Promotion Display' : row.location_type === 'S' ? 'Storage' : 'Display';
 export const locationKey = (row: WarehouseRow) => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving, row.item_position ?? 'unknown'].join('|');
 
 /** Zones sharing the leading letter are one physical aisle (AA–AG → A), matching rack review grouping. */

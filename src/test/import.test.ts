@@ -36,6 +36,13 @@ describe('parseCoordinate', () => {
   it('parses left side and preserves trailing item position', () => {
     expect(parseCoordinate('DDL-10.4.2')).toEqual({ location_type: 'D', zone: 'D', side: 'L', rack: 10, shelving: 4, item_position: 2 });
   });
+  it('recognizes L as Promotion Display and keeps it separate from Display', () => {
+    expect(parseCoordinate('LDR-1.1.1')).toEqual({ location_type: 'L', zone: 'D', side: 'R', rack: 1, shelving: 1, item_position: 1 });
+    expect(parseCoordinate('lccl-2.3.9')).toEqual({ location_type: 'L', zone: 'CC', side: 'L', rack: 2, shelving: 3, item_position: 9 });
+    const row = parseRecords([{ sku: 'P1', coordinate: 'LDR-1.1.1', qty: 15 }]).rows[0];
+    expect(row?.location_type).toBe('L');
+    expect(row?.zone).toBe('D');
+  });
   it('rejects invalid coordinate', () => {
     expect(parseCoordinate('XDR-1.1.1')).toBeNull();
     expect(parseCoordinate('X-1.2')).toBeNull();

@@ -15,21 +15,21 @@ const aliases: Record<string, (typeof parseFields)[number]> = {
 
 /**
  * Format koordinat gudang, contoh: DCCR-1.3.1
- * D/S/Y  = Display / Storage / Promotion Storage
+ * D/S/Y/L = Display / Storage / Promotion Storage / Promotion Display
  * CC     = Zona (bisa 1 atau 2 huruf, mis. D atau CC)
  * R      = Sisi (R = kanan, L = kiri)
  * 1      = Urutan rak
  * 3      = Ambalan ke-
  * 1      = Urutan item pada ambalan
  */
-const COORDINATE = /^([DSY])([A-Za-z]{1,2})([RL])-(\d+)\.(\d+)(?:\.(\d+))?$/i;
+const COORDINATE = /^([DSYL])([A-Za-z]{1,2})([RL])-(\d+)\.(\d+)(?:\.(\d+))?$/i;
 
 export function parseCoordinate(value: string): { location_type: LocationType; zone: string; side: string; rack: number; shelving: number; item_position: number | null } | null {
   const match = COORDINATE.exec(value.trim());
   if (!match) return null;
   const [, prefix, zone, side, rack, shelving, position] = match;
   if (!prefix || !zone || !side || !rack || !shelving) return null;
-  const location_type = prefix.toUpperCase() === 'Y' ? 'Y' : prefix.toUpperCase() === 'S' ? 'S' : 'D';
+  const location_type = prefix.toUpperCase() === 'Y' ? 'Y' : prefix.toUpperCase() === 'S' ? 'S' : prefix.toUpperCase() === 'L' ? 'L' : 'D';
   const values = [Number(rack), Number(shelving), ...(position ? [Number(position)] : [])];
   if (!values.every(value => Number.isSafeInteger(value) && value > 0)) return null;
   return { location_type, zone: zone.toUpperCase(), side: side.toUpperCase(), rack: Number(rack), shelving: Number(shelving), item_position: position ? Number(position) : null };

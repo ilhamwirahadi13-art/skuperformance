@@ -18,7 +18,8 @@
 - Keep rack aggregation browser-safe and the rack heatmap/review in a dedicated component so the global SKU ranking remains independent.
 - Summary and layout share presentation only: inventoryConfig selects separate tables, fallback caches and reset baselines for every read/write; layout starts empty and never copies summary stock, preventing cross-tab uploads or deletes.
 
-- Preserve coordinate prefixes as `location_type` (legacy rows default to Display); never merge Display and Storage locations, because their physical inventory is separate.
+- Preserve coordinate prefixes as `location_type` (legacy rows default to Display); never merge Display and Storage locations, because their physical inventory is separate. Prefixes: D = Display, S = Storage, Y = Promotion Storage, L = Promotion Display; every new prefix widens the `location_type` CHECK on both tables and gets a location dropdown option shown only when its rows exist.
+- When previewing, never run destructive actions (clear/reset) against the user's shared datasets; test uploads with throwaway `QA-`-prefixed rows and remove them with a targeted delete afterwards. If a shared table is ever found empty while the user's localStorage cache holds rows, the dashboard auto-restores the cache into the database (one-way recovery).
 - Use the shared location type and label helper across coordinate parsing, persistence and views so each physical inventory stays separate when new location types are added.
 - Derive rack brand lists from full-dataset rack membership so a display filter does not hide which brands physically occupy a rack.
 - Keep location, zone and brand selection in the index route and pass scoped rows to every analysis; preserve full-dataset contribution denominators to keep percentages comparable.
