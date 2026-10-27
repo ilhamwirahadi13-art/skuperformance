@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ParetoChart } from '@/components/pareto-chart';
 import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
-import { rows as initialRows, rankSkus, summary, number, percent, shortName, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
+import { rankSkus, summary, number, percent, shortName, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
 import { reviewRacks } from '@/lib/racks';
 import { clearShared, fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
 import { inventoryConfig } from '@/lib/inventory-scope';
