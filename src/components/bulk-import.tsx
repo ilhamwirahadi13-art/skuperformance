@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { parseRecords, templateHeaders } from '@/lib/import';
 import type { WarehouseRow } from '@/lib/warehouse';
 
-export function BulkImport({ onLoaded, onReset, onClear }: { onLoaded: (rows: WarehouseRow[], name: string) => void; onReset: () => void; onClear: () => void }) {
+export function BulkImport({ onLoaded, onReset, onClear, datasetLabel = 'Ringkasan' }: { onLoaded: (rows: WarehouseRow[], name: string) => void | Promise<void>; onReset: () => void; onClear: () => void; datasetLabel?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -30,7 +30,7 @@ export function BulkImport({ onLoaded, onReset, onClear }: { onLoaded: (rows: Wa
       const { rows, errors } = parseRecords(records);
       if (!rows.length) toast.error('Tidak ada baris valid. Gunakan template yang tersedia.', { description: errors.slice(0, 3).join(' · ') });
       else {
-        onLoaded(rows, file.name);
+        await onLoaded(rows, file.name);
         toast.success(`${rows.length} baris dimuat dari ${file.name}`, errors.length ? { description: `${errors.length} baris dilewati: ${errors.slice(0, 3).join(' · ')}` } : undefined);
       }
     } catch { toast.error('File tidak dapat dibaca. Pastikan formatnya .xlsx, .xls, atau .csv.'); }
@@ -42,6 +42,6 @@ export function BulkImport({ onLoaded, onReset, onClear }: { onLoaded: (rows: Wa
     <Button variant="outline" size="sm" onClick={downloadTemplate}><FileDown />Unduh template</Button>
     <Button size="sm" disabled={busy} onClick={() => input.current?.click()}><Upload />{busy ? 'Memproses…' : 'Upload massal'}</Button>
     <Button variant="ghost" size="sm" onClick={onReset} aria-label="Kembalikan data awal"><RotateCcw /></Button>
-    <Button variant="ghost" size="sm" className="text-destructive" aria-label="Hapus semua data" onClick={() => { if (window.confirm('Hapus SEMUA data gudang untuk semua pengunjung? Tindakan ini tidak bisa dibatalkan.')) onClear(); }}><Trash2 /></Button>
+    <Button variant="ghost" size="sm" className="text-destructive" aria-label="Hapus semua data" onClick={() => { if (window.confirm(`Hapus SEMUA data ${datasetLabel} untuk semua pengunjung? Data tab lain tidak berubah. Tindakan ini tidak bisa dibatalkan.`)) onClear(); }}><Trash2 /></Button>
   </>;
 }
