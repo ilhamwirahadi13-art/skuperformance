@@ -57,7 +57,9 @@ function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }: { rows
     return { racks, levels: [...new Set(rows.map(row => row.shelving))].sort((a, b) => b - a), maxRack: Math.max(0, ...racks.map(rack => rack.qty)), maxShelf: Math.max(0, ...racks.flatMap(rack => rack.shelves.map(shelf => shelf.qty))) };
   }, [rows, fullDataset]);
   const zone = rows[0]?.zone ?? '';
-  const location = locationLabel({ location_type: rows[0]?.location_type ?? 'D' });
+  // Kelompok heatmap bisa berisi Display (D) dan Promotion Display (L) — satu heatmap berlabel Display.
+  const types = new Set(rows.map(row => row.location_type ?? 'D'));
+  const location = types.size === 1 ? locationLabel({ location_type: [...types][0] ?? 'D' }) : 'Display';
   const [side, setSide] = useState('all');
   const [selectedKey, setSelectedKey] = useState(racks[0]?.key ?? '');
   const [search, setSearch] = useState('');
@@ -67,7 +69,7 @@ function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }: { rows
   const rackNumbers = [...new Set(shown.map(rack => rack.rack))].sort((a, b) => a - b);
   const sides = ['R', 'L'].filter(value => shown.some(rack => rack.side === value));
   const promoGrid = useMemo(() => promotionAisleGrid(rows), [rows]);
-  const grid = promoGrid ? null : storageRackGrid(rows[0]?.location_type, zone, Math.max(0, ...rackNumbers));
+  const grid = promoGrid ? null : storageRackGrid(rows[0]?.location_type === 'L' ? 'D' : rows[0]?.location_type, zone, Math.max(0, ...rackNumbers));
   const products = selected?.products.filter(product => `${product.name} ${product.sku}`.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
   const pageCount = Math.max(1, Math.ceil(products.length / 10));
   const currentPage = Math.min(page, pageCount);

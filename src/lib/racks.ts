@@ -3,7 +3,8 @@ import { rankSkus, uniqueBrands, type WarehouseRow } from '@/lib/warehouse';
 export function reviewRacks(input: WarehouseRow[], fullDataset: WarehouseRow[] = input) {
   const total = fullDataset.reduce((sum, row) => sum + row.qty, 0);
   const fullRackTotals = new Map<string, number>();
-  const rackKey = (row: WarehouseRow) => `${row.location_type ?? 'D'}-${row.zone}-${row.side}-${row.rack}`;
+  // Promotion Display (L) berbagi heatmap yang sama dengan Display: koordinat fisiknya dihitung satu rak.
+  const rackKey = (row: WarehouseRow) => `${row.location_type === 'L' ? 'D' : row.location_type ?? 'D'}-${row.zone}-${row.side}-${row.rack}`;
   for (const row of fullDataset) fullRackTotals.set(rackKey(row), (fullRackTotals.get(rackKey(row)) ?? 0) + row.qty);
   const groups = new Map<string, WarehouseRow[]>();
   for (const row of input) {
@@ -92,7 +93,8 @@ export function promotionAisleGrid(input: WarehouseRow[]): PromotionAisleRow[] |
 export function rackReviewGroups(input: WarehouseRow[]) {
   const map = new Map<string, WarehouseRow[]>();
   for (const row of input) {
-    const locationType = row.location_type ?? 'D';
+    // Promotion Display (L) digabung ke dalam kelompok Display sehingga heatmap-nya satu.
+    const locationType = row.location_type === 'L' ? 'D' : row.location_type ?? 'D';
     const zoneLetter = (row.zone ?? '').charAt(0).toUpperCase();
     // Promotion Storage zona N & P membentuk satu lorong yang sama.
     const key = locationType === 'Y' && (zoneLetter === 'N' || zoneLetter === 'P') ? 'Y-NP' : `${locationType}-${zoneLetter}`;
