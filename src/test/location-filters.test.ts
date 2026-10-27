@@ -30,7 +30,7 @@ describe('Global warehouse filters and separate locations', () => {
     expect(merged).toHaveLength(5);
     expect(filterWarehouse(merged, { location: 'L' })).toEqual([promoDisplay]);
     const rack = reviewRacks(merged).find(item => item.key === 'D-D-R-1');
-    expect(rack?.qty).toBe(52); // 40 Display + 12 Promotion Display dalam satu sel heatmap
+    expect(rack?.qty).toBe(72); // 40 + 20 Display dan 12 Promotion Display dalam satu sel heatmap
     expect(reviewRacks(merged).find(item => item.key === 'L-D-R-1')).toBeUndefined();
   });
   it('lists every brand physically present in a rack even under a brand filter', () => {
