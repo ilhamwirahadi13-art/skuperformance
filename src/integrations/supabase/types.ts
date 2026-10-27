@@ -14,6 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      warehouse_layout_rows: {
+        Row: {
+          brand: string
+          id: number
+          item_position: number | null
+          location_type: string
+          name: string
+          qty: number
+          rack: number
+          shelving: number
+          side: string
+          sku: string
+          updated_at: string
+          zone: string
+        }
+        Insert: {
+          brand?: string
+          id?: never
+          item_position?: number | null
+          location_type?: string
+          name: string
+          qty?: number
+          rack: number
+          shelving: number
+          side: string
+          sku: string
+          updated_at?: string
+          zone: string
+        }
+        Update: {
+          brand?: string
+          id?: never
+          item_position?: number | null
+          location_type?: string
+          name?: string
+          qty?: number
+          rack?: number
+          shelving?: number
+          side?: string
+          sku?: string
+          updated_at?: string
+          zone?: string
+        }
+        Relationships: []
+      }
       warehouse_rows: {
         Row: {
           brand: string

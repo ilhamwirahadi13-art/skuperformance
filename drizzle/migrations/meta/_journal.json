@@ -29,6 +29,13 @@
       "when": 1792548617985,
       "tag": "0003_warehouse_item_positions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793083733904,
+      "tag": "0004_separate_layout_inventory",
+      "breakpoints": true
     }
   ]
 }
