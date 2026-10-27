@@ -22,15 +22,16 @@ describe('Global warehouse filters and separate locations', () => {
     expect(rack?.qty).toBe(15);
     expect(rack?.contribution).toBeCloseTo(15 / 115 * 100);
   });
-  it('keeps Promotion Display (L) distinct at identical coordinates', () => {
+  it('merges Promotion Display (L) into the Display heatmap at identical coordinates', () => {
     const first = sample[0];
     if (!first) throw new Error('Missing fixture');
     const promoDisplay: WarehouseRow = { ...first, location_type: 'L', qty: 12 };
     const merged = mergeRows(sample, [promoDisplay]).rows;
     expect(merged).toHaveLength(5);
     expect(filterWarehouse(merged, { location: 'L' })).toEqual([promoDisplay]);
-    const rack = reviewRacks(merged).find(item => item.key === 'L-D-R-1');
-    expect(rack?.qty).toBe(12);
+    const rack = reviewRacks(merged).find(item => item.key === 'D-D-R-1');
+    expect(rack?.qty).toBe(52); // 40 Display + 12 Promotion Display dalam satu sel heatmap
+    expect(reviewRacks(merged).find(item => item.key === 'L-D-R-1')).toBeUndefined();
   });
   it('lists every brand physically present in a rack even under a brand filter', () => {
     const racks = reviewRacks(filterWarehouse(sample, { location: 'D', brand: 'Wardah' }), sample);
