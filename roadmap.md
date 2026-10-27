@@ -11,5 +11,5 @@
 - [x] Remove the actual-movement spaghetti diagram (component, movement lib, tests, styles) on request.
 - [x] Preserve final coordinate digit as item position across imports and shared inventory.
 - [x] Show shelf levels and ordered item bins in the rack visual; verify upload and persistence.
-- [ ] Add Layout Gudang tab using shared inventory, rack heatmaps, template download and bulk upload.
-- [ ] Verify navigation, layout stock, filters and upload controls.
+- [x] Add Layout Gudang tab using shared inventory, rack heatmaps, template download and bulk upload.
+- [x] Verify navigation, layout stock, filters and upload controls.
