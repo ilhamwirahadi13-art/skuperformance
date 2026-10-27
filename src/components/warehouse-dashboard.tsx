@@ -10,6 +10,7 @@ import { BulkImport } from '@/components/bulk-import';
 import { rows as initialRows, rankSkus, summary, number, percent, shortName, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
 import { reviewRacks } from '@/lib/racks';
 import { clearShared, fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
+import { inventoryConfig } from '@/lib/inventory-scope';
 
 function downloadCsv(items: RankedSku[]) {
   const header = ['Peringkat', 'SKU', 'Nama produk', 'Kuantitas', 'Kontribusi (%)', 'Kumulatif (%)', 'Kelompok'];
@@ -20,50 +21,52 @@ function downloadCsv(items: RankedSku[]) {
   link.href = url; link.download = 'peringkat-sku-wardah.csv'; link.click(); URL.revokeObjectURL(url);
 }
 
-const STORAGE_KEY = 'wardah-warehouse-dataset';
-const DEFAULT_NAME = 'Warehouse_Heatmap_Data_1.xlsx';
-
 export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'layout' }) {
   const isLayout = view === 'layout';
-  const [rows, setRows] = useState(initialRows);
-  const [fileName, setFileName] = useState(DEFAULT_NAME);
+  const config = inventoryConfig(view);
+  const [rows, setRows] = useState(config.initialRows);
+  const [fileName, setFileName] = useState(config.initialName);
   useEffect(() => {
     let cancelled = false;
+    setRows(config.initialRows); setFileName(config.initialName);
+    setBrand('all'); setZone('all'); setLocation('all'); setPage(1); setSelected(null);
     (async () => {
       try {
-        const shared = await fetchSharedRows();
+        const shared = await fetchSharedRows(view);
         if (!cancelled) { setRows(shared); setFileName(shared.length ? 'Database bersama' : 'Kosong'); }
       } catch {
         try {
-          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+          const saved = JSON.parse(localStorage.getItem(config.cacheKey) ?? 'null');
           if (!cancelled && saved?.rows?.length) { setRows(saved.rows); setFileName(saved.name); }
         } catch { /* ignore corrupt storage */ }
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [view]);
   function persist(data: WarehouseRow[], name: string) {
     setRows(data); setFileName(name); setPage(1); setSelected(null);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: data, name })); } catch { /* cache penuh, data utama tetap di database */ }
+    try { localStorage.setItem(config.cacheKey, JSON.stringify({ rows: data, name })); } catch { /* cache penuh, data utama tetap di database */ }
   }
   async function handleLoaded(data: WarehouseRow[], name: string) {
     try {
-      const merged = await mergeIntoShared(data);
-      persist(merged.rows, fileName === DEFAULT_NAME ? `${DEFAULT_NAME} + ${name}` : `${fileName} + ${name}`);
-      toast.info(`${merged.added} lokasi baru ditambahkan, ${merged.accumulated} kuantitas diakumulasikan. SKU lama tetap tersimpan dan terlihat semua pengunjung.`);
+      const merged = await mergeIntoShared(data, view);
+      persist(merged.rows, fileName === 'Kosong' ? name : `${fileName} + ${name}`);
+      toast.info(`${config.label}: ${merged.added} lokasi baru, ${merged.accumulated} kuantitas diakumulasikan. Data tab lain tidak berubah.`);
     } catch { toast.error('Gagal menyimpan ke database bersama. Coba lagi.'); }
   }
   async function handleReset() {
-    localStorage.removeItem(STORAGE_KEY);
-    try { await resetShared(initialRows); } catch { toast.error('Gagal mengatur ulang database bersama.'); }
-    setRows(initialRows); setFileName(DEFAULT_NAME); setPage(1); setSelected(null);
+    try {
+      await resetShared(config.initialRows, view);
+      localStorage.removeItem(config.cacheKey);
+      setRows(config.initialRows); setFileName(config.initialName); setPage(1); setSelected(null);
+    } catch { toast.error('Gagal mengatur ulang data tab ini.'); }
   }
   async function handleClear() {
-    localStorage.removeItem(STORAGE_KEY);
     try {
-      await clearShared();
+      await clearShared(view);
+      localStorage.removeItem(config.cacheKey);
       setRows([]); setFileName('Kosong'); setPage(1); setSelected(null);
-      toast.success('Semua data gudang dihapus untuk semua pengunjung.');
+      toast.success(`Semua data ${config.label} dihapus. Data tab lain tidak berubah.`);
     } catch { toast.error('Gagal menghapus data bersama. Coba lagi.'); }
   }
   const [brand, setBrand] = useState('all');
@@ -131,7 +134,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
             </div>
             <span className="text-xs text-muted-foreground">{number(scopedRows.length)} baris · {number(ranked.length)} SKU</span>
           </div>
-          <div className="page-heading"><div><h1>{isLayout ? 'Layout Gudang' : 'Kontribusi produk'}</h1><p>{isLayout ? 'Stok per lokasi, sisi, rak, dan ambalan.' : 'Produk utama di balik total kuantitas Wardah.'}</p></div><div className="flex flex-wrap gap-2"><BulkImport onLoaded={handleLoaded} onReset={handleReset} onClear={handleClear} />{!isLayout && <Button variant="outline" size="sm" onClick={() => downloadCsv(filtered)}><Download />Ekspor CSV</Button>}</div></div>
+          <div className="page-heading"><div><h1>{isLayout ? 'Layout Gudang' : 'Kontribusi produk'}</h1><p>{isLayout ? 'Stok per lokasi, sisi, rak, dan ambalan.' : 'Produk utama di balik total kuantitas Wardah.'}</p></div><div className="flex flex-wrap gap-2"><BulkImport onLoaded={handleLoaded} onReset={handleReset} onClear={handleClear} datasetLabel={config.label} />{!isLayout && <Button variant="outline" size="sm" onClick={() => downloadCsv(filtered)}><Download />Ekspor CSV</Button>}</div></div>
           <div className="filters"><div className="flex items-center gap-2"><span className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium">{brand === 'all' ? 'SEMUA MEREK' : brand}</span><span className="text-xs text-muted-foreground">{number(brands.length)} merek · {number(zones.length)} zona · {location === 'all' ? 'Semua lokasi' : locationLabel({ location_type: location === 'Y' ? 'Y' : location === 'S' ? 'S' : 'D' })}</span></div><span className="source-label"><FileSpreadsheet size={13} />{fileName}</span></div>
           <div className="metrics">
             {(isLayout ? [{ label: 'Total stok', value: number(stats.total), foot: 'Unit sesuai pilihan lokasi, zona & merek', icon: Boxes }, { label: 'SKU unik', value: number(ranked.length), foot: `${number(stats.active)} aktif · ${number(stats.zero)} stok nol`, icon: Layers }, { label: 'Lokasi rak', value: number(layoutRacks.length), foot: `${number(layoutRacks.filter(rack => rack.qty > 0).length)} rak dengan stok`, icon: LayoutDashboard }, { label: 'Lokasi ambalan', value: number(layoutRacks.reduce((total, rack) => total + rack.shelves.length, 0)), foot: `${number(new Set(scopedRows.map(row => row.location_type ?? 'D')).size)} jenis lokasi`, icon: FileSpreadsheet }] : [{ label: 'Total kuantitas', value: number(stats.total), foot: 'Unit sesuai pilihan lokasi, zona & merek', icon: Boxes }, { label: 'SKU unik', value: number(ranked.length), foot: `${number(stats.active)} aktif · ${number(stats.zero)} kuantitas nol`, icon: Layers }, { label: 'Kontribusi 10 SKU teratas', value: percent(stats.top10), foot: `${number(ranked.slice(0, 10).reduce((s, row) => s + row.qty, 0))} unit dari total kuantitas`, icon: Trophy }, { label: 'SKU pembentuk 80% gudang', value: number(stats.paretoCount), foot: `${percent((ranked.length ? stats.paretoCount / ranked.length * 100 : 0))} dari seluruh SKU`, icon: Target }]).map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><metric.icon size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
