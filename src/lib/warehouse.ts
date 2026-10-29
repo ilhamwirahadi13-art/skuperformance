@@ -10,6 +10,23 @@ export const percent = (value: number) => `${value.toLocaleString('id-ID', { min
 export const locationLabel = (row: Pick<WarehouseRow, 'location_type'>) => row.location_type === 'Y' ? 'Promotion Storage' : row.location_type === 'L' ? 'Promotion Display' : row.location_type === 'S' ? 'Storage' : 'Display';
 export const locationKey = (row: WarehouseRow) => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving, row.item_position ?? 'unknown'].join('|');
 
+/** Full coordinate label, e.g. DDR-4.3.1 (item position appended when known). */
+export function coordinateLabel(row: WarehouseRow) {
+  const base = `${row.location_type ?? 'D'}${row.zone}${row.side}-${row.rack}.${row.shelving}`;
+  return row.item_position != null ? `${base}.${row.item_position}` : base;
+}
+
+/** Download rows as CSV with columns Barcode, Koordinat, Qty (semicolon-separated for Indonesian Excel). */
+export function downloadRowsCsv(input: WarehouseRow[], filename: string) {
+  const header = ['Barcode', 'Koordinat', 'Qty'];
+  const lines = input.map(row => [row.sku, coordinateLabel(row), row.qty]);
+  const csv = [header, ...lines].map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url; link.download = filename; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 /** Zones sharing the leading letter are one physical aisle (AA–AG → A), matching rack review grouping. */
 export const zoneAisle = (zone?: string) => (zone ?? '').charAt(0).toUpperCase();
 
