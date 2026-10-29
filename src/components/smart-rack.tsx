@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowRight, CheckCircle2, CircleDashed, ClipboardCheck, Download, Play, RotateCcw, Save, Settings2, Sparkles, X, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, CircleDashed, ClipboardCheck, Download, MapPin, Play, RotateCcw, Save, Settings2, Sparkles, X, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -258,6 +258,56 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
                 <span key={key} className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs">
                   {key.startsWith('S') ? 'Storage' : key.startsWith('Y') ? 'Promotion Storage' : 'Display'} · {unitLabel(key)} — {counts.length} ambalan ({counts.join('/')} urutan)
                   <button type="button" aria-label={`Hapus setting ${unitLabel(key)}`} className="text-muted-foreground hover:text-destructive" onClick={() => removeStructure(key)}><X size={12} /></button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 space-y-2 border-t border-border pt-3" aria-label="Penempatan manual SKU">
+          <p className="text-xs font-medium flex items-center gap-1.5"><MapPin size={14} className="text-primary" />Penempatan manual SKU (simulasi)</p>
+          {!group ? (
+            <p className="text-xs text-muted-foreground">Pilih satu lorong di atas, lalu tentukan sendiri SKU mana ditaruh di rak, ambalan dan urutan berapa. SKU yang semula di slot itu otomatis bertukar tempat.</p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground" htmlFor="pin-sku">SKU / Barcode</label>
+                <Input id="pin-sku" list="pin-sku-options" placeholder="Ketik SKU" className="h-9 w-48 bg-card text-xs" value={pinSku} onChange={event => setPinSku(event.target.value)} />
+                <datalist id="pin-sku-options">{[...groupSkus.values()].map(row => <option key={row.sku} value={row.sku}>{shortName(row.name)} · {row.brand}</option>)}</datalist>
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">Rak tujuan</p>
+                <Select value={pinUnit} onValueChange={value => { setPinUnit(value); setPinShelf(''); setPinPos(''); }}>
+                  <SelectTrigger className="w-56 bg-card text-xs" aria-label="Pilih rak tujuan"><SelectValue placeholder="Pilih rak" /></SelectTrigger>
+                  <SelectContent>{units.map(([key]) => <SelectItem key={key} value={key}>{unitLabel(key)}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">Ambalan</p>
+                <Select value={pinShelf} onValueChange={value => { setPinShelf(value); setPinPos(''); }} disabled={!pinUnit}>
+                  <SelectTrigger className="w-32 bg-card text-xs" aria-label="Pilih ambalan tujuan"><SelectValue placeholder="Ambalan" /></SelectTrigger>
+                  <SelectContent>{pinShelves.map(level => <SelectItem key={level} value={String(level)}>Ambalan {level}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">Urutan</p>
+                <Select value={pinPos} onValueChange={setPinPos} disabled={!pinShelf}>
+                  <SelectTrigger className="w-28 bg-card text-xs" aria-label="Pilih urutan tujuan"><SelectValue placeholder="Urutan" /></SelectTrigger>
+                  <SelectContent>{pinPositions.map(position => <SelectItem key={posValue(position)} value={posValue(position)}>{position === null ? 'Tanpa urutan' : `Urutan ${position}`}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <Button size="sm" variant="secondary" onClick={addPin} disabled={!pinRow || !pinUnit || !pinShelf || !pinPos || !summaryReady}><MapPin />Tempatkan</Button>
+              {pinSku.trim() && !pinRow && <p className="text-xs text-destructive">SKU tidak ada di lorong ini.</p>}
+              {pinRow && <p className="text-xs text-muted-foreground">{shortName(pinRow.name)} · {pinRow.brand}</p>}
+            </div>
+          )}
+          {Object.keys(pins).length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Ditempatkan manual:</span>
+              {Object.entries(pins).map(([sku, pin]) => (
+                <span key={sku} className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs">
+                  {sku} → {unitLabel(pin.unit)} · Ambalan {pin.shelving} · Urutan {pin.position ?? '-'}
+                  <button type="button" aria-label={`Hapus penempatan manual ${sku}`} className="text-muted-foreground hover:text-destructive" onClick={() => removePin(sku)}><X size={12} /></button>
                 </span>
               ))}
             </div>
