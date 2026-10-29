@@ -18,3 +18,4 @@
 - [x] Recognize L-prefixed Promotion Display coordinates across uploads, shared storage, filters and rack reviews.
 - [x] Verify Promotion Display upload, location dropdown and heatmap in the preview; clean up test rows with targeted deletes.
 - [x] Add one-way auto-recovery: when a shared tab's database is empty but the device cache holds rows, the dashboard restores them.
+- [ ] Add Rekomendasi Perpindahan SKU tab: group SKUs Tertinggi > Menengah > Terendah, recommend shelving 3 > 4 > 2, lowest SKU at level 1; compare Ringkasan vs Layout Gudang, move no-sellout items to back; item sequence from layout (1 position = 1 SKU); overflow racks get take-out for no-sellout+stock items.
