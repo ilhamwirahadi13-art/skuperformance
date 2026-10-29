@@ -145,6 +145,6 @@ function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }: { rows
       const rack = shown.find(item => item.side === value && item.rack === rackNumber);
       const qty = rack?.shelves.find(shelf => shelf.level === level)?.qty ?? 0;
       return <td key={rackNumber}>{rack ? <RackSkuPopover rack={rack} location={location}><Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelf)}`} aria-label={`Review sisi ${value} rak ${rackNumber} ambalan ${level}: ${number(qty)} unit`} onClick={() => pickRack(rack.key)}>{number(qty)}</Button></RackSkuPopover> : <Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelf)}`} disabled aria-label={`Rak ${rackNumber} kosong`}>{number(qty)}</Button>}</td>;
-    })}</tr>)}</tbody></table></div>}</div>)}</div>
+    })}</tr>)}</tbody></table></div>}</div>)}</div>}
   </section>;
 }
