@@ -35,7 +35,7 @@ export function rackShelfItems(input: WarehouseRow[]) {
   return [...new Set(input.map(row => row.shelving))].sort((a, b) => b - a).map(level => {
     const rows = input.filter(row => row.shelving === level);
     const positions = [...new Set(rows.map(row => row.item_position ?? null))].sort((a, b) => a === null ? 1 : b === null ? -1 : a - b);
-    return { level, qty: rows.reduce((sum, row) => sum + row.qty, 0), items: positions.map(position => {
+    return { level, rows, qty: rows.reduce((sum, row) => sum + row.qty, 0), items: positions.map(position => {
       const items = rows.filter(row => (row.item_position ?? null) === position);
       return { position, column: position ?? lastPosition + 1, rows: items, qty: items.reduce((sum, row) => sum + row.qty, 0), products: rankSkus(items), brands: uniqueBrands(items).filter(brand => brand !== '-') };
     }) };
