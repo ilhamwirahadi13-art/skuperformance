@@ -115,52 +115,34 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: Ai
   if (!fastRacks.length) fastRacks = rackOptions.slice(-1);
 
   const fastSort = byFastPriority(fastRacks);
-  const slowSort = bySlowPriority(fastRacks);
-  const farDistance = Math.max(...slots.map(slot => rackDistance(slot.rack, fastRacks)), 0);
+  const classRank = (skuClass: SkuClass) => (skuClass === 'fast' ? 0 : skuClass === 'medium' ? 1 : skuClass === 'slow' ? 2 : 3);
 
-  // Tahap validasi awal: kunci SKU yang sudah berada di slot sesuai kelasnya (meminimalkan perpindahan).
-  const locked = new Map<string, Slot>();
-  const usedSlots = new Set<string>();
+  // Setiap merek tetap di zona & slot yang sudah ditempatinya (1 brand, 1 zona). Di dalam area merek itu,
+  // slot diurutkan dari paling strategis (dekat rak Fast, ambalan 3>2>4>1) ke paling belakang; SKU diisi
+  // Fast → Medium → Slow → No Stock sehingga Slow & No Stock berada di urutan paling akhir.
+  const poolKey = (locationType: string, zone: string, brand: string) => `${locationType}|${zone}|${brand}`;
+  const pools = new Map<string, { slots: Slot[]; skus: SkuInfo[] }>();
   for (const info of infos) {
     const slot = current.get(info.sku)!;
-    const fitsFast = (info.skuClass === 'fast' || info.skuClass === 'medium') && fastRacks.includes(slot.rack) && slot.shelving !== 1;
-    const fitsSlow = (info.skuClass === 'slow' || info.skuClass === 'nostock') && rackDistance(slot.rack, fastRacks) === farDistance && slot.shelving === 1;
-    if (fitsFast || fitsSlow) { locked.set(info.sku, slot); usedSlots.add(slot.key); }
+    const keyOf = poolKey(slot.location_type, slot.zone, info.brand);
+    const pool = pools.get(keyOf) ?? { slots: [], skus: [] };
+    if (!pool.slots.includes(slot)) pool.slots.push(slot);
+    pool.skus.push(info);
+    pools.set(keyOf, pool);
   }
-
-  const free = slots.filter(slot => !usedSlots.has(slot.key));
 
   const assignments = new Map<string, { slot: Slot | null; reason: string }>();
-  for (const [sku, slot] of locked) {
-    const info = infos.find(item => item.sku === sku)!;
-    assignments.set(sku, { slot, reason: info.skuClass === 'fast' || info.skuClass === 'medium' ? 'Tetap — sudah di rak Fast Moving dengan ambalan prioritas' : 'Tetap — sudah di area terjauh ambalan 1' });
-  }
-
-  const queue = [...infos].filter(info => !locked.has(info.sku))
-    .sort((a, b) => (a.skuClass === 'fast' ? 0 : a.skuClass === 'medium' ? 1 : a.skuClass === 'slow' ? 2 : 3) - (b.skuClass === 'fast' ? 0 : b.skuClass === 'medium' ? 1 : b.skuClass === 'slow' ? 2 : 3) || b.soldQty - a.soldQty || a.sku.localeCompare(b.sku));
-
-  /** Ambil slot bebas terbaik menurut urutan prioritas kelasnya. */
-  const takeBest = (sort: (a: Slot, b: Slot) => number) => {
-    if (!free.length) return undefined;
-    let best = 0;
-    for (let i = 1; i < free.length; i++) if (sort(free[i]!, free[best]!) < 0) best = i;
-    return free.splice(best, 1)[0];
-  };
-
-  for (const info of queue) {
-    let slot: Slot | undefined;
-    let reason = '';
-    if (info.skuClass === 'fast') {
-      slot = takeBest(fastSort);
-      reason = 'Fast Moving — ditempatkan di rak prioritas dengan ambalan 3>2>4';
-    } else if (info.skuClass === 'medium') {
-      slot = takeBest(fastSort);
-      reason = 'Medium Moving — mengikuti area Fast Moving yang masih efisien';
-    } else {
-      slot = takeBest(slowSort);
-      reason = info.skuClass === 'nostock' ? 'No Stock — dijauhkan ke area terjauh, ambalan 1' : 'Slow Moving — area kurang strategis, ambalan 1 diprioritaskan';
-    }
-    assignments.set(info.sku, { slot: slot ?? null, reason: slot ? reason : 'Tidak ada slot tersisa' });
+  for (const pool of pools.values()) {
+    const orderedSlots = [...pool.slots].sort(fastSort);
+    const orderedSkus = [...pool.skus].sort((a, b) => classRank(a.skuClass) - classRank(b.skuClass) || b.soldQty - a.soldQty || a.sku.localeCompare(b.sku));
+    orderedSkus.forEach((info, index) => {
+      const slot = orderedSlots[index];
+      const reason = info.skuClass === 'fast' ? 'Fast Moving — slot terdepan merek ini (dekat rak Fast, ambalan 3>2>4)'
+        : info.skuClass === 'medium' ? 'Medium Moving — setelah Fast Moving dalam merek yang sama'
+        : info.skuClass === 'slow' ? 'Slow Moving — dipindah ke urutan belakang merek ini'
+        : 'No Stock — ditaruh di urutan paling akhir merek ini';
+      assignments.set(info.sku, { slot: slot ?? null, reason: slot ? reason : 'Tidak ada slot tersisa' });
+    });
   }
 
   const moves: Move[] = [];
