@@ -56,7 +56,7 @@ export function RackReviewSection({ rows, fullDataset = rows, layoutOnly = false
   return <section id="racks" className="rack-section"><h2 className="section-title mb-5">{layoutOnly ? 'Heatmap stok gudang' : 'Review per rak'}</h2>{groups.length ? groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={fullDataset} layoutOnly={layoutOnly} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
 }
 
-export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[]; layoutOnly: boolean }) {
+export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly, structureRows }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[]; layoutOnly: boolean; structureRows?: WarehouseRow[] }) {
   const { racks, maxRack } = useMemo(() => {
     const racks = reviewRacks(rows, fullDataset);
     return { racks, maxRack: Math.max(0, ...racks.map(rack => rack.qty)) };
@@ -87,6 +87,19 @@ export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }:
   const activeShelf = shelfItems.find(shelf => shelf.level === selectedLevel);
   const maxItemQty = Math.max(0, ...(activeShelf?.items.map(item => item.qty) ?? []));
   const maxItemColumn = Math.max(0, ...(activeShelf?.items.map(item => item.column) ?? []));
+  // Kerangka rak dari Layout Gudang: daftar ambalan dan jumlah urutan item per ambalan,
+  // agar heatmap rekomendasi menampilkan struktur yang sama persis — posisi kosong tetap tampil.
+  const structure = useMemo(() => {
+    if (!structureRows || !selected) return null;
+    const rackRows = structureRows.filter(row => `${row.location_type === 'L' ? 'D' : row.location_type ?? 'D'}-${row.zone}-${row.side}-${row.rack}` === selected.key);
+    if (!rackRows.length) return null;
+    const levels = [...new Set(rackRows.map(row => row.shelving))].sort((a, b) => b - a);
+    const columns = new Map<number, number>();
+    for (const level of levels) columns.set(level, Math.max(0, ...rackRows.filter(row => row.shelving === level).map(row => row.item_position ?? 0)));
+    return { levels, columns };
+  }, [structureRows, selected]);
+  const shelfLevels = structure ? structure.levels : shelfItems.map(shelf => shelf.level);
+  const activeColumnCount = structure && selectedLevel != null ? (structure.columns.get(selectedLevel) ?? 0) : maxItemColumn;
   const sideRows = rows.filter(row => side === 'all' || row.side === side);
   const fileBase = `heatmap-${location.toLowerCase().replaceAll(' ', '-')}-zona-${zoneLabel.toLowerCase().replaceAll(' ', '-')}`;
   return <section className="rack-section" aria-label={`${location} zona ${zoneLabel}`}>
