@@ -1,4 +1,4 @@
-import { coordinateLabel, rankSkus, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
+import { coordinateLabel, rankSkus, zoneAisle, type LocationType, type WarehouseRow } from '@/lib/warehouse';
 import { rackReviewGroups } from '@/lib/racks';
 
 // ============= Smart Rack Optimization (simulasi, tidak mengubah data aktual) =============
@@ -10,7 +10,7 @@ export const CLASS_LABEL: Record<SkuClass, string> = { fast: 'Fast Moving', medi
 export const SHELF_PRIORITY = [3, 2, 4, 1];
 
 export interface SkuInfo { sku: string; name: string; brand: string; soldQty: number; skuClass: SkuClass }
-export interface Slot { location_type: string; zone: string; side: string; rack: number; shelving: number; item_position: number | null; key: string }
+export interface Slot { location_type: LocationType; zone: string; side: string; rack: number; shelving: number; item_position: number | null; key: string }
 export interface Move { sku: string; name: string; brand: string; skuClass: SkuClass; soldQty: number; from: string; to: string; fromRack: number; toRack: number; toShelving: number; moved: boolean; reason: string }
 export interface AisleResult {
   key: string; label: string; brands: string[]; mode: 'manual' | 'auto';
@@ -79,7 +79,7 @@ export function pickAutoFastRacks(slots: Slot[], fastCount: number): number[] {
   return chosen.sort((a, b) => a - b);
 }
 
-export interface AisleInput { key: string; label: string; rows: WarehouseRow[]; classes: Map<string, SkuInfo>; manualFastRacks?: number[] }
+export interface AisleInput { key: string; label: string; rows: WarehouseRow[]; classes: Map<string, SkuInfo>; manualFastRacks?: number[] | undefined }
 
 /** Optimasi satu lorong. Hasil berupa simulasi: tidak menulis ke data aktual. */
 export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: AisleInput): AisleResult {
@@ -209,7 +209,7 @@ export function afterRows(result: AisleResult, sourceRows: WarehouseRow[]): Ware
   return result.moves.map(move => {
     const slot = result.slots.find(candidate => coordinateLabel({ ...candidate, sku: move.sku, name: move.name, brand: move.brand, qty: 0 } as WarehouseRow) === move.to)!;
     const source = bySku.get(move.sku);
-    return { sku: move.sku, name: move.name, brand: move.brand, location_type: (slot.location_type === 'L' ? 'L' : slot.location_type) as WarehouseRow['location_type'], zone: slot.zone, side: slot.side, rack: slot.rack, shelving: slot.shelving, item_position: slot.item_position, qty: source?.qty ?? move.soldQty };
+    return { sku: move.sku, name: move.name, brand: move.brand, location_type: slot.location_type, zone: slot.zone, side: slot.side, rack: slot.rack, shelving: slot.shelving, item_position: slot.item_position, qty: source?.qty ?? move.soldQty };
   });
 }
 
