@@ -116,10 +116,12 @@ export function buildRelocations(summaryRows: WarehouseRow[], layoutRows: Wareho
   }
 
   for (const [, racks] of zones) {
-    // Urutan rak dalam zona: sisi lalu nomor rak.
+    // Urutan rak dalam zona: nomor rak dulu lalu sisi, agar merek fast-moving mengisi rak yang
+    // bersebelahan (misal rak 6 dan 7). Rak 0 ditaruh paling belakang — sisi R & L jadi satu urutan.
     racks.sort((a, b) => {
       const fa = a.rows[0], fb = b.rows[0];
-      return (fa?.side ?? '').localeCompare(fb?.side ?? '') || (fa?.rack ?? 0) - (fb?.rack ?? 0);
+      const ra = fa?.rack ?? 0, rb = fb?.rack ?? 0;
+      return Number(ra === 0) - Number(rb === 0) || ra - rb || (fa?.side ?? '').localeCompare(fb?.side ?? '');
     });
 
     // SKU unik di zona beserta sell out-nya.
