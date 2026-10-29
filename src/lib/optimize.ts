@@ -60,10 +60,6 @@ const rackDistance = (rack: number, fastRacks: number[]) => (fastRacks.length ? 
 const byFastPriority = (fastRacks: number[]) => (a: Slot, b: Slot) =>
   rackDistance(a.rack, fastRacks) - rackDistance(b.rack, fastRacks) || shelfRank(a.shelving) - shelfRank(b.shelving) || (a.item_position ?? 999) - (b.item_position ?? 999) || a.key.localeCompare(b.key);
 
-/** Urutan slot untuk Slow/No Stock: terjauh dari area Fast dulu, ambalan 1 diprioritaskan. */
-const bySlowPriority = (fastRacks: number[]) => (a: Slot, b: Slot) =>
-  rackDistance(b.rack, fastRacks) - rackDistance(a.rack, fastRacks) || (a.shelving === 1 ? -1 : b.shelving === 1 ? 1 : shelfRank(a.shelving) - shelfRank(b.shelving)) || (a.item_position ?? 999) - (b.item_position ?? 999) || a.key.localeCompare(b.key);
-
 /** Pilih rak Fast Moving otomatis untuk lorong multi-brand: rak bernomor terbesar, cukup untuk menampung seluruh SKU Fast. */
 export function pickAutoFastRacks(slots: Slot[], fastCount: number): number[] {
   const capacity = new Map<number, number>();
