@@ -55,13 +55,32 @@ describe('optimizeAisle', () => {
     expect(f1.moved).toBe(true);
   });
 
-  it('Slow & No Stock dijauhkan ke rak terjauh dan ambalan 1', () => {
+  it('No Stock ditaruh di urutan paling akhir: rak terjauh, ambalan 1', () => {
     const result = optimizeAisle({ key: 'D-D', label: 'D', rows: layout, classes, manualFastRacks: [8] });
-    for (const sku of ['S1', 'N1']) {
+    for (const sku of ['N1', 'X4']) {
       const move = result.moves.find(item => item.sku === sku)!;
       expect(move.toRack).toBe(1);
       expect(move.toShelving).toBe(1);
     }
+  });
+
+  it('SKU tetap di merek & zona asalnya; Slow/No Stock di belakang Fast dalam merek itu', () => {
+    const mixed = [
+      row('W1', 1, 3, 1, 1, 'Wardah', 'DA'), row('W2', 2, 3, 1, 1, 'Wardah', 'DA'),
+      row('E1', 5, 3, 1, 1, 'Emina', 'DB'), row('E2', 6, 3, 1, 1, 'Emina', 'DB'),
+    ];
+    const mixedClasses = new Map<string, SkuInfo>([
+      ['W1', { sku: 'W1', name: 'W1', brand: 'Wardah', soldQty: 0, skuClass: 'nostock' }],
+      ['W2', { sku: 'W2', name: 'W2', brand: 'Wardah', soldQty: 90, skuClass: 'fast' }],
+      ['E1', { sku: 'E1', name: 'E1', brand: 'Emina', soldQty: 5, skuClass: 'slow' }],
+      ['E2', { sku: 'E2', name: 'E2', brand: 'Emina', soldQty: 0, skuClass: 'nostock' }],
+    ]);
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows: mixed, classes: mixedClasses });
+    const at = (sku: string) => result.moves.find(move => move.sku === sku)!;
+    expect([at('W1').toRack, at('W2').toRack].sort()).toEqual([1, 2]);
+    expect([at('E1').toRack, at('E2').toRack].sort()).toEqual([5, 6]);
+    expect(at('W2').to.startsWith('DDA')).toBe(true);
+    expect(at('E2').to.startsWith('DDB')).toBe(true);
   });
 
   it('tidak ada dua SKU menempati slot yang sama dan struktur slot tidak berubah', () => {
@@ -99,11 +118,10 @@ describe('optimizeAisle', () => {
     ]);
     const result = optimizeAisle({ key: 'D-D', label: 'D', rows: multi, classes: multiClasses });
     expect(result.mode).toBe('auto');
-    // Fast menempati rak-rak bernomor terbesar yang tersedia (10, 9, 6, 5) agar kelompoknya berdekatan.
-    const fastRacks = new Set(result.moves.filter(move => move.skuClass === 'fast').map(move => move.toRack));
-    expect([...fastRacks].sort((a, b) => a - b)).toEqual([5, 6, 9, 10]);
-    // No Stock dijauhkan dari area Fast.
-    for (const move of result.moves.filter(item => item.skuClass === 'nostock')) expect(move.toRack).toBeLessThanOrEqual(2);
+    expect(result.fastRacks).toEqual([5, 6, 9, 10]);
+    // Tiap merek tetap di raknya sendiri; No Stock di slot paling belakang merek tersebut.
+    expect(result.moves.find(move => move.sku === 'Z1')!.toRack).toBe(1);
+    for (const move of result.moves.filter(item => item.brand === 'Kahf')) expect([5, 6, 10]).toContain(move.toRack);
   });
 
   it('SKU No Stock tanpa slot ditandai Unassigned, tidak dihapus', () => {
