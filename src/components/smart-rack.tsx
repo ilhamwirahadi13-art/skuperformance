@@ -60,6 +60,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
   }
 
   const shown = useMemo(() => (results ?? []).filter(result => aisleKey === 'all' || result.key === aisleKey), [results, aisleKey]);
+  const soldDataset = useMemo(() => (results ?? []).flatMap(result => beforeRows(result)), [results]);
   const allMoves = useMemo(() => shown.flatMap(result => result.moves.map(move => ({ ...move, aisle: result.key }))), [shown]);
   const brandOptions = useMemo(() => [...new Set(shown.flatMap(result => result.brands))].sort((a, b) => a.localeCompare(b)), [shown]);
   const rackFilterOptions = useMemo(() => [...new Set(shown.flatMap(result => result.rackOptions))].sort((a, b) => a - b), [shown]);
@@ -157,11 +158,11 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
                 <div className="grid gap-4 lg:grid-cols-2">
                   <div className="min-w-0">
                     <p className="text-xs font-medium mb-1">Before — posisi Layout Gudang saat ini · nilai sell out Ringkasan</p>
-                    <RackLocationReview rows={beforeRows(result)} zoneLabel={result.label} fullDataset={layoutRows} layoutOnly />
+                    <RackLocationReview rows={beforeRows(result)} zoneLabel={result.label} fullDataset={soldDataset} layoutOnly />
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-medium mb-1">After — rekomendasi (simulasi) · sell out Ringkasan diterapkan ke slot Layout Gudang</p>
-                    <RackLocationReview rows={afterRows(result, layoutRows)} zoneLabel={result.label} fullDataset={layoutRows} layoutOnly structureRows={source.rows} />
+                    <RackLocationReview rows={afterRows(result, layoutRows)} zoneLabel={result.label} fullDataset={soldDataset} layoutOnly structureRows={source.rows} />
                   </div>
                 </div>
               </div>
