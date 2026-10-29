@@ -84,11 +84,11 @@ describe('Promotion Storage aisle (zona N & P jadi satu)', () => {
     { sku: 'A', name: 'A', brand: 'Wardah', location_type: 'Y', zone: 'N', side: 'L', rack: 10, shelving: 1, qty: 5 },
     { sku: 'B', name: 'B', brand: 'Emina', location_type: 'Y', zone: 'P', side: 'L', rack: 7, shelving: 1, qty: 6 },
   ];
-  it('renders zone P above zone N, each snaking left to right in rows of 7 split 3 + 4', () => {
+  it('renders zone P above zone N, racks 1–7 at the bottom with rows snaking upward', () => {
     const grid = promotionAisleGrid(promoRows);
     expect(grid?.[0]).toEqual({ zone: 'P', left: [1, 2, 3], right: [4, 5, 6, 7] });
-    expect(grid?.[1]).toEqual({ zone: 'N', left: [1, 2, 3], right: [4, 5, 6, 7] });
-    expect(grid?.[2]).toEqual({ zone: 'N', left: [null, null, null], right: [null, 10, 9, 8] });
+    expect(grid?.[1]).toEqual({ zone: 'N', left: [null, null, null], right: [null, 10, 9, 8] });
+    expect(grid?.[2]).toEqual({ zone: 'N', left: [1, 2, 3], right: [4, 5, 6, 7] });
   });
   it('merges zones N & P into one rack-review group', () => {
     const groups = rackReviewGroups(promoRows);
