@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowRight, CheckCircle2, CircleDashed, ClipboardCheck, Download, Play, Sparkles, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, CircleDashed, ClipboardCheck, Download, Play, RotateCcw, Save, Settings2, Sparkles, X, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RackLocationReview } from '@/components/rack-review';
 import { fetchSharedRows } from '@/lib/sync';
 import { downloadRowsCsv, number, shortName, type WarehouseRow } from '@/lib/warehouse';
-import { afterRows, beforeRows, classifySkus, relayoutScope, type ClassRackPlan, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass } from '@/lib/optimize';
+import { afterRows, beforeRows, classifySkus, rackStructure, relayoutScope, structureRows, structureUnitKey, type ClassRackPlan, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass, type StructureOverrides } from '@/lib/optimize';
 import { rackReviewGroups } from '@/lib/racks';
 
 type Status = 'draft' | 'review' | 'approved' | 'rejected';
@@ -61,12 +62,44 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
   };
   const TIERS: [keyof ClassRackPlan, string][] = [['fast', 'Fast Moving'], ['medium', 'Medium Moving'], ['slow', 'Slow & No Stock']];
 
-  function run() {
+  // Setting manual struktur rak (simulasi): ubah jumlah ambalan dan urutan item per ambalan untuk rak tertentu.
+  const [structure, setStructure] = useState<StructureOverrides>({});
+  const [unit, setUnit] = useState('');
+  const [draft, setDraft] = useState<number[]>([]);
+  const units = useMemo(() => {
+    const map = new Map<string, WarehouseRow>();
+    for (const row of group?.rows ?? []) if (!map.has(structureUnitKey(row))) map.set(structureUnitKey(row), row);
+    return [...map.entries()].sort(([, a], [, b]) => a.zone.localeCompare(b.zone) || a.side.localeCompare(b.side) || a.rack - b.rack);
+  }, [group]);
+  const unitLabel = (key: string) => { const [, zone, side, rack] = key.split('|'); return `Zona ${zone} · Sisi ${side} · Rak ${rack}`; };
+  const currentStructure = unit ? rackStructure(layoutRows, unit) : [];
+  const pickUnit = (key: string) => { setUnit(key); setDraft(structure[key] ?? rackStructure(layoutRows, key)); };
+  const setShelfCount = (count: number) => {
+    const safe = Math.max(1, Math.min(10, Math.round(count) || 1));
+    setDraft(Array.from({ length: safe }, (_, index) => draft[index] ?? draft[draft.length - 1] ?? 1));
+  };
+  const setPositions = (index: number, count: number) => setDraft(draft.map((value, i) => (i === index ? Math.max(1, Math.min(60, Math.round(count) || 1)) : value)));
+  const saveStructure = () => {
+    if (!unit || !draft.length) return;
+    const next = { ...structure, [unit]: draft };
+    setStructure(next);
+    toast.success(`Setting ${unitLabel(unit)} disimpan: ${draft.length} ambalan.`);
+    if (results) run(next);
+  };
+  const removeStructure = (key: string) => {
+    const next = { ...structure };
+    delete next[key];
+    setStructure(next);
+    if (key === unit) setDraft(rackStructure(layoutRows, key));
+    if (results) run(next);
+  };
+
+  function run(structureOverride: StructureOverrides = structure) {
     if (!summaryRows.length) { toast.error('Data Ringkasan kosong — unggah data penjualan di tab Ringkasan dulu.'); return; }
     // Klasifikasi dihitung dari data Ringkasan penuh (Pareto ABC yang sudah ada); semua lorong dioptimasi sekaligus.
     const classes = classifySkus(summaryRows, layoutRows);
     setResults(groups.map(item => {
-      return optimizeAisle({ key: item.key, label: item.label, rows: item.rows, classes, brandClassRacks: plans });
+      return optimizeAisle({ key: item.key, label: item.label, rows: item.rows, classes, brandClassRacks: plans, structure: structureOverride });
     }));
     setStatus('draft');
     setBrandFilter('all'); setRackFilter('all'); setShelfFilter('all'); setClassFilter('all');
@@ -107,7 +140,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-2">
             <p className="text-xs font-medium">Lorong</p>
-            <Select value={aisleKey} onValueChange={setAisleKey}>
+            <Select value={aisleKey} onValueChange={value => { setAisleKey(value); setUnit(''); setDraft([]); }}>
               <SelectTrigger className="w-56 bg-card text-xs" aria-label="Pilih lorong"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Semua lorong ({groups.length})</SelectItem>
@@ -124,7 +157,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
               </Select>
             </div>
           )}
-          <Button size="sm" onClick={run} disabled={!summaryReady}><Play />Jalankan optimasi</Button>
+          <Button size="sm" onClick={() => run()} disabled={!summaryReady}><Play />Jalankan optimasi</Button>
         </div>
         {activeBrand && (
           <div className="mt-3 space-y-2" aria-label={`Rencana rak ${activeBrand}`}>
@@ -144,6 +177,58 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
             ))}
           </div>
         )}
+
+        <div className="mt-4 space-y-2 border-t border-border pt-3" aria-label="Setting manual ambalan dan urutan">
+          <p className="text-xs font-medium flex items-center gap-1.5"><Settings2 size={14} className="text-primary" />Setting manual ambalan & urutan (simulasi)</p>
+          {!group ? (
+            <p className="text-xs text-muted-foreground">Pilih satu lorong di atas untuk mengubah jumlah ambalan atau urutan item suatu rak — misalnya rak 3 dari 3 ambalan menjadi 4 ambalan.</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">Rak</p>
+                  <Select value={unit} onValueChange={pickUnit}>
+                    <SelectTrigger className="w-56 bg-card text-xs" aria-label="Pilih rak untuk setting manual"><SelectValue placeholder="Pilih rak" /></SelectTrigger>
+                    <SelectContent>{units.map(([key]) => <SelectItem key={key} value={key}>{unitLabel(key)}{structure[key] ? ' · diatur' : ''}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                {unit && (
+                  <div className="space-y-1">
+                    <label className="text-xs text-muted-foreground" htmlFor="shelf-count">Jumlah ambalan</label>
+                    <Input id="shelf-count" type="number" min={1} max={10} className="h-9 w-24 bg-card text-xs" value={draft.length} onChange={event => setShelfCount(Number(event.target.value))} />
+                  </div>
+                )}
+                {unit && <Button size="sm" variant="secondary" onClick={saveStructure}><Save />Simpan setting</Button>}
+                {unit && structure[unit] && <Button size="sm" variant="outline" onClick={() => removeStructure(unit)}><RotateCcw />Kembalikan seperti layout</Button>}
+              </div>
+              {unit && (
+                <>
+                  <p className="text-xs text-muted-foreground">Layout Gudang saat ini: {currentStructure.length} ambalan ({currentStructure.map((count, index) => `A${index + 1}: ${count}`).join(' · ')}). Isi jumlah urutan item per ambalan:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {[...draft.keys()].reverse().map(index => (
+                      <label key={index} className="flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-xs">
+                        Ambalan {index + 1}
+                        <Input type="number" min={1} max={60} aria-label={`Jumlah urutan ambalan ${index + 1}`} className="h-7 w-16 text-xs" value={draft[index]} onChange={event => setPositions(index, Number(event.target.value))} />
+                        urutan
+                      </label>
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+          {Object.keys(structure).length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Tersimpan:</span>
+              {Object.entries(structure).map(([key, counts]) => (
+                <span key={key} className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs">
+                  {key.startsWith('S') ? 'Storage' : key.startsWith('Y') ? 'Promotion Storage' : 'Display'} · {unitLabel(key)} — {counts.length} ambalan ({counts.join('/')} urutan)
+                  <button type="button" aria-label={`Hapus setting ${unitLabel(key)}`} className="text-muted-foreground hover:text-destructive" onClick={() => removeStructure(key)}><X size={12} /></button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {results && (
@@ -188,7 +273,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-medium mb-1">After — rekomendasi (simulasi) · sell out Ringkasan diterapkan ke slot Layout Gudang</p>
-                    <RackLocationReview rows={afterRows(result, layoutRows)} zoneLabel={result.label} fullDataset={soldDataset} layoutOnly structureRows={source.rows} />
+                    <RackLocationReview rows={afterRows(result, layoutRows)} zoneLabel={result.label} fullDataset={soldDataset} layoutOnly structureRows={structureRows(result)} />
                   </div>
                 </div>
               </div>
