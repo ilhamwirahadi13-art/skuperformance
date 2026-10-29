@@ -25,7 +25,8 @@ function downloadCsv(items: RankedSku[]) {
 export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'layout' | 'relocation' }) {
   const isLayout = view === 'layout';
   const isRelocation = view === 'relocation';
-  const config = inventoryConfig(isRelocation ? 'summary' : view);
+  const scope = isRelocation ? 'summary' : view;
+  const config = inventoryConfig(scope);
   const [rows, setRows] = useState(config.initialRows);
   const [fileName, setFileName] = useState(config.initialName);
   useEffect(() => {
