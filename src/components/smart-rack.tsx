@@ -37,7 +37,8 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
   const [aisleKey, setAisleKey] = useState<string>('all');
   const group = aisleKey === 'all' ? undefined : groups.find(item => item.key === aisleKey);
 
-  const [picks, setPicks] = useState<Record<string, number[]>>({});
+  const [picks, setPicks] = useState<Record<string, Record<string, number[]>>>({});
+  const [pickBrand, setPickBrand] = useState('');
   const [results, setResults] = useState<AisleResult[] | null>(null);
   const [status, setStatus] = useState<Status>('draft');
   const [brandFilter, setBrandFilter] = useState('all');
@@ -45,17 +46,28 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
   const [shelfFilter, setShelfFilter] = useState('all');
   const [classFilter, setClassFilter] = useState('all');
 
-  const picked = group ? picks[group.key] ?? [] : [];
-  const singleBrand = group ? new Set(group.rows.map(row => row.brand).filter(Boolean)).size <= 1 : false;
+  const aisleBrands = useMemo(() => group ? [...new Set(group.rows.map(row => row.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [], [group]);
+  const activeBrand = aisleBrands.includes(pickBrand) ? pickBrand : aisleBrands[0] ?? '';
+  const picked = group ? picks[group.key]?.[activeBrand] ?? [] : [];
+  const singleBrand = aisleBrands.length <= 1;
+  // Rak yang memuat merek terpilih ditandai agar pengguna tahu posisi merek saat ini.
   const rackOptions = useMemo(() => group ? [...new Set(group.rows.map(row => row.rack))].sort((a, b) => a - b) : [], [group]);
+  const brandRacks = useMemo(() => new Set(group?.rows.filter(row => row.brand === activeBrand).map(row => row.rack) ?? []), [group, activeBrand]);
+  const togglePick = (rack: number) => {
+    if (!group) return;
+    const next = picked.includes(rack) ? picked.filter(item => item !== rack) : [...picked, rack].sort((a, b) => a - b);
+    setPicks({ ...picks, [group.key]: { ...(picks[group.key] ?? {}), [activeBrand]: next } });
+  };
+  const pickedSummary = group ? Object.entries(picks[group.key] ?? {}).filter(([, racks]) => racks.length) : [];
 
   function run() {
     if (!summaryRows.length) { toast.error('Data Ringkasan kosong — unggah data penjualan di tab Ringkasan dulu.'); return; }
     // Klasifikasi dihitung dari data Ringkasan penuh (Pareto ABC yang sudah ada); semua lorong dioptimasi sekaligus.
     const classes = classifySkus(summaryRows, layoutRows);
     setResults(groups.map(item => {
-      const single = new Set(item.rows.map(row => row.brand).filter(Boolean)).size <= 1;
-      return optimizeAisle({ key: item.key, label: item.label, rows: item.rows, classes, manualFastRacks: single ? picks[item.key] : undefined });
+      const brands = [...new Set(item.rows.map(row => row.brand).filter(Boolean))];
+      const byBrand = picks[item.key] ?? {};
+      return optimizeAisle({ key: item.key, label: item.label, rows: item.rows, classes, manualFastRacks: brands.length <= 1 ? byBrand[brands[0] ?? ''] : undefined, brandFastRacks: byBrand });
     }));
     setStatus('draft');
     setBrandFilter('all'); setRackFilter('all'); setShelfFilter('all'); setClassFilter('all');
@@ -104,21 +116,32 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
               </SelectContent>
             </Select>
           </div>
-          {group && singleBrand && (
-            <div className="space-y-2">
-              <p className="text-xs font-medium">Rak Fast Moving (satu brand — pilih manual)</p>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilihan rak Fast Moving">
-                {rackOptions.map(rack => (
-                  <Button key={rack} size="sm" variant={picked.includes(rack) ? 'secondary' : 'outline'} className="h-8 px-2.5 text-xs"
-                    onClick={() => setPicks({ ...picks, [group.key]: picked.includes(rack) ? picked.filter(item => item !== rack) : [...picked, rack].sort((a, b) => a - b) })}>
-                    Rak {rack}
-                  </Button>
-                ))}
+          {group && aisleBrands.length > 0 && (
+            <>
+              {!singleBrand && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium">Merek</p>
+                  <Select value={activeBrand} onValueChange={setPickBrand}>
+                    <SelectTrigger className="w-44 bg-card text-xs" aria-label="Pilih merek untuk rak Fast Moving"><SelectValue /></SelectTrigger>
+                    <SelectContent>{aisleBrands.map(brand => <SelectItem key={brand} value={brand}>{brand}{picks[group.key]?.[brand]?.length ? ` · ${picks[group.key]![brand]!.length} rak` : ''}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div className="space-y-2">
+                <p className="text-xs font-medium">Rak Fast Moving {activeBrand} — pilih manual (kosong = otomatis)</p>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilihan rak Fast Moving">
+                  {rackOptions.map(rack => (
+                    <Button key={rack} size="sm" variant={picked.includes(rack) ? 'secondary' : 'outline'} className="h-8 px-2.5 text-xs"
+                      title={brandRacks.has(rack) ? `${activeBrand} saat ini ada di rak ini` : undefined} onClick={() => togglePick(rack)}>
+                      Rak {rack}{brandRacks.has(rack) ? ' •' : ''}
+                    </Button>
+                  ))}
+                </div>
               </div>
-            </div>
+              {pickedSummary.length > 0 && <p className="pb-2 text-xs text-muted-foreground">Pilihan: {pickedSummary.map(([brand, racks]) => `${brand} → ${racks.map(rack => `Rak ${rack}`).join(', ')}`).join(' · ')}</p>}
+            </>
           )}
-          {group && !singleBrand && <p className="pb-2 text-xs text-muted-foreground">Lorong multi-brand — rak Fast Moving ditentukan otomatis.</p>}
-          {!group && <p className="pb-2 text-xs text-muted-foreground">Pilih satu lorong untuk menentukan rak Fast Moving manual (lorong satu brand).</p>}
+          {!group && <p className="pb-2 text-xs text-muted-foreground">Pilih satu lorong untuk menentukan rak Fast Moving per merek.</p>}
           <Button size="sm" onClick={run} disabled={!summaryReady}><Play />Jalankan optimasi</Button>
         </div>
       </div>

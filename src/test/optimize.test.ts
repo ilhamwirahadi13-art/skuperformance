@@ -202,3 +202,21 @@ describe('relayoutScope', () => {
     expect(excludedZones).toEqual(['AA']);
   });
 });
+
+describe('rak Fast Moving pilihan per merek', () => {
+  it('di lorong multi-brand, Fast Moving merek terpilih ditempatkan di rak pilihannya', () => {
+    const rows = [
+      row('W1', 1, 3, 1, 1, 'Wardah'), row('W2', 2, 3, 1, 1, 'Wardah'),
+      row('E1', 9, 3, 1, 1, 'Emina'), row('E2', 10, 3, 1, 1, 'Emina'),
+    ];
+    const classes = new Map<string, SkuInfo>([
+      ['W1', { sku: 'W1', name: 'W1', brand: 'Wardah', soldQty: 5, skuClass: 'fast' }],
+      ['W2', { sku: 'W2', name: 'W2', brand: 'Wardah', soldQty: 1, skuClass: 'slow' }],
+      ['E1', { sku: 'E1', name: 'E1', brand: 'Emina', soldQty: 90, skuClass: 'fast' }],
+      ['E2', { sku: 'E2', name: 'E2', brand: 'Emina', soldQty: 80, skuClass: 'fast' }],
+    ]);
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows, classes, brandFastRacks: { Wardah: [10] } });
+    expect(result.moves.find(m => m.sku === 'W1')!.toRack).toBe(10);
+    expect(result.moves.find(m => m.sku === 'W2')!.toRack).toBe(9);
+  });
+});

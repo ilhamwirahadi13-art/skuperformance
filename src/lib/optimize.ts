@@ -75,10 +75,12 @@ export function pickAutoFastRacks(slots: Slot[], fastCount: number): number[] {
   return chosen.sort((a, b) => a - b);
 }
 
-export interface AisleInput { key: string; label: string; rows: WarehouseRow[]; classes: Map<string, SkuInfo>; manualFastRacks?: number[] | undefined }
+export interface AisleInput { key: string; label: string; rows: WarehouseRow[]; classes: Map<string, SkuInfo>; manualFastRacks?: number[] | undefined;
+  /** Rak Fast Moving pilihan pengguna per merek (lorong multi-brand). */
+  brandFastRacks?: Record<string, number[]> | undefined }
 
 /** Optimasi satu lorong. Hasil berupa simulasi: tidak menulis ke data aktual. */
-export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: AisleInput): AisleResult {
+export function optimizeAisle({ key, label, rows, classes, manualFastRacks, brandFastRacks = {} }: AisleInput): AisleResult {
   const slots = buildSlots(rows);
   const rackOptions = [...new Set(slots.map(slot => slot.rack))].sort((a, b) => a - b);
   const brands = [...new Set(rows.map(row => row.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -117,7 +119,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: Ai
   // Lorong multi-brand: tiap zona disusun ulang menjadi blok rak bersebelahan per merek; merek dengan Fast
   // Moving terbanyak ditempatkan berurutan dari rak Fast sehingga kelompok Fast antarbrand berdekatan.
   // Di dalam blok merek, slot diurutkan ambalan 3>2>4>1 lalu kedekatan rak Fast; SKU diisi Fast → Medium → Slow → No Stock.
-  const pools: { slots: Slot[]; skus: SkuInfo[] }[] = [];
+  const pools: { slots: Slot[]; skus: SkuInfo[]; fastRacks?: number[] }[] = [];
   const conflicts: string[] = [];
   const unitKey = (slot: Slot) => `${slot.zone}|${slot.side}|${slot.rack}`;
   if (mode === 'manual') {
@@ -145,25 +147,43 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: Ai
       const brandsInZone = new Map<string, SkuInfo[]>();
       for (const info of zoneSkus) brandsInZone.set(info.brand, [...(brandsInZone.get(info.brand) ?? []), info]);
       const score = (list: SkuInfo[]) => [list.filter(item => item.skuClass === 'fast').length, list.filter(item => item.skuClass === 'medium').length, list.reduce((sum, item) => sum + item.soldQty, 0)];
+      const picksOf = (brand: string) => (brandFastRacks[brand] ?? []).filter(rack => rackOptions.includes(rack));
+      // Merek dengan rak Fast pilihan pengguna mendapat slotnya lebih dulu; sisanya mengikuti skor Fast/Medium/sell out.
       const order = [...brandsInZone.entries()].sort(([na, a], [nb, b]) => {
         const [fa, ma, sa] = score(a); const [fb, mb, sb] = score(b);
-        return fb! - fa! || mb! - ma! || sb! - sa! || na.localeCompare(nb);
+        return Number(!picksOf(na).length) - Number(!picksOf(nb).length) || fb! - fa! || mb! - ma! || sb! - sa! || na.localeCompare(nb);
       });
-      let cursor = 0;
+      const free = [...sequence];
       let remainingNeed = zoneSkus.length;
       const unitOwners = new Map<string, Set<string>>();
       for (const [brand, list] of order) {
-        // Hindari berbagi rak dengan merek lain bila masih ada slot cadangan: lompat ke awal rak berikutnya.
-        if (cursor > 0 && cursor < sequence.length && unitKey(sequence[cursor]!) === unitKey(sequence[cursor - 1]!)) {
-          let next = cursor;
-          while (next < sequence.length && unitKey(sequence[next]!) === unitKey(sequence[cursor - 1]!)) next++;
-          if (sequence.length - next >= remainingNeed) cursor = next;
+        const chosen = picksOf(brand);
+        let block: Slot[];
+        if (chosen.length) {
+          // Blok merek dipusatkan di rak pilihan, lalu meluas ke rak terdekat bila tidak muat.
+          const ranked = free.map((slot, index) => ({ slot, index })).sort((a, b) => rackDistance(a.slot.rack, chosen) - rackDistance(b.slot.rack, chosen) || a.index - b.index);
+          block = ranked.slice(0, list.length).map(item => item.slot);
+          const fastNeed = list.filter(item => item.skuClass === 'fast').length;
+          const room = free.filter(slot => chosen.includes(slot.rack)).length;
+          if (fastNeed > room) conflicts.push(`${brand} zona ${zoneKey.split('|')[1]}: rak pilihan (${chosen.map(rack => `Rak ${rack}`).join(', ')}) hanya ${room} slot untuk ${fastNeed} SKU Fast Moving — sisanya ditempatkan di rak terdekat.`);
+        } else {
+          let start = 0;
+          // Hindari berbagi rak dengan merek lain bila masih ada slot cadangan: lompat ke awal rak berikutnya.
+          if (free.length && free.length < sequence.length) {
+            const first = free[0]!;
+            const unitTaken = sequence.some(slot => !free.includes(slot) && unitKey(slot) === unitKey(first));
+            if (unitTaken) {
+              let next = 0;
+              while (next < free.length && unitKey(free[next]!) === unitKey(first)) next++;
+              if (free.length - next >= remainingNeed) start = next;
+            }
+          }
+          block = free.slice(start, start + list.length);
         }
-        const block = sequence.slice(cursor, cursor + list.length);
-        cursor += list.length;
+        for (const slot of block) free.splice(free.indexOf(slot), 1);
         remainingNeed -= list.length;
         for (const slot of block) unitOwners.set(unitKey(slot), new Set([...(unitOwners.get(unitKey(slot)) ?? []), brand]));
-        pools.push({ slots: block, skus: list });
+        pools.push({ slots: block, skus: list, ...(chosen.length ? { fastRacks: chosen } : {}) });
       }
       for (const [unit, owners] of unitOwners) {
         if (owners.size > 1) {
@@ -177,7 +197,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: Ai
 
   const assignments = new Map<string, { slot: Slot | null; reason: string }>();
   for (const pool of pools) {
-    const orderedSlots = [...pool.slots].sort(fastSort);
+    const orderedSlots = [...pool.slots].sort(pool.fastRacks ? byFastPriority(pool.fastRacks) : fastSort);
     const orderedSkus = [...pool.skus].sort((a, b) => classRank(a.skuClass) - classRank(b.skuClass) || b.soldQty - a.soldQty || a.sku.localeCompare(b.sku));
     orderedSkus.forEach((info, index) => {
       const slot = orderedSlots[index];
