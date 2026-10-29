@@ -128,10 +128,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: Ai
     if (fitsFast || fitsSlow) { locked.set(info.sku, slot); usedSlots.add(slot.key); }
   }
 
-  const freeSlots = slots.filter(slot => !usedSlots.has(slot.key));
-  const freeFast = freeSlots.filter(slot => slot.shelving !== 1).sort(fastSort);
-  const freeSlow = freeSlots.filter(slot => slot.shelving === 1).sort(slowSort);
-  const freeRest: Slot[] = [];
+  const free = slots.filter(slot => !usedSlots.has(slot.key));
 
   const assignments = new Map<string, { slot: Slot | null; reason: string }>();
   for (const [sku, slot] of locked) {
@@ -142,18 +139,25 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: Ai
   const queue = [...infos].filter(info => !locked.has(info.sku))
     .sort((a, b) => (a.skuClass === 'fast' ? 0 : a.skuClass === 'medium' ? 1 : a.skuClass === 'slow' ? 2 : 3) - (b.skuClass === 'fast' ? 0 : b.skuClass === 'medium' ? 1 : b.skuClass === 'slow' ? 2 : 3) || b.soldQty - a.soldQty || a.sku.localeCompare(b.sku));
 
-  const take = (list: Slot[]) => list.shift();
+  /** Ambil slot bebas terbaik menurut urutan prioritas kelasnya. */
+  const takeBest = (sort: (a: Slot, b: Slot) => number) => {
+    if (!free.length) return undefined;
+    let best = 0;
+    for (let i = 1; i < free.length; i++) if (sort(free[i]!, free[best]!) < 0) best = i;
+    return free.splice(best, 1)[0];
+  };
+
   for (const info of queue) {
     let slot: Slot | undefined;
     let reason = '';
     if (info.skuClass === 'fast') {
-      slot = take(freeFast) ?? take(freeSlow) ?? take(freeRest);
+      slot = takeBest(fastSort);
       reason = 'Fast Moving — ditempatkan di rak prioritas dengan ambalan 3>2>4';
     } else if (info.skuClass === 'medium') {
-      slot = take(freeFast) ?? take(freeSlow) ?? take(freeRest);
+      slot = takeBest(fastSort);
       reason = 'Medium Moving — mengikuti area Fast Moving yang masih efisien';
     } else {
-      slot = take(freeSlow) ?? take(freeRest) ?? take(freeFast);
+      slot = takeBest(slowSort);
       reason = info.skuClass === 'nostock' ? 'No Stock — dijauhkan ke area terjauh, ambalan 1' : 'Slow Moving — area kurang strategis, ambalan 1 diprioritaskan';
     }
     assignments.set(info.sku, { slot: slot ?? null, reason: slot ? reason : 'Tidak ada slot tersisa' });
