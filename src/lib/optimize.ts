@@ -54,7 +54,7 @@ const shelfRank = (shelving: number) => {
 };
 
 /** Jarak estimasi memakai nomor rak (ditandai estimasi; koordinat jarak aktual tidak tersedia). */
-const rackDistance = (rack: number, fastRacks: number[]) => Math.min(...fastRacks.map(target => Math.abs(rack - target)), 0);
+const rackDistance = (rack: number, fastRacks: number[]) => (fastRacks.length ? Math.min(...fastRacks.map(target => Math.abs(rack - target))) : 0);
 
 /** Urutan slot untuk Fast/Medium: rak Fast dulu, lalu terdekat, ambalan 3>2>4>1, urutan slot. */
 const byFastPriority = (fastRacks: number[]) => (a: Slot, b: Slot) =>
