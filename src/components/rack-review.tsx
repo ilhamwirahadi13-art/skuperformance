@@ -56,7 +56,7 @@ export function RackReviewSection({ rows, fullDataset = rows, layoutOnly = false
   return <section id="racks" className="rack-section"><h2 className="section-title mb-5">{layoutOnly ? 'Heatmap stok gudang' : 'Review per rak'}</h2>{groups.length ? groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={fullDataset} layoutOnly={layoutOnly} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
 }
 
-export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[]; layoutOnly: boolean }) {
+export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly, structureRows }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[]; layoutOnly: boolean; structureRows?: WarehouseRow[] }) {
   const { racks, maxRack } = useMemo(() => {
     const racks = reviewRacks(rows, fullDataset);
     return { racks, maxRack: Math.max(0, ...racks.map(rack => rack.qty)) };
@@ -87,6 +87,19 @@ export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }:
   const activeShelf = shelfItems.find(shelf => shelf.level === selectedLevel);
   const maxItemQty = Math.max(0, ...(activeShelf?.items.map(item => item.qty) ?? []));
   const maxItemColumn = Math.max(0, ...(activeShelf?.items.map(item => item.column) ?? []));
+  // Kerangka rak dari Layout Gudang: daftar ambalan dan jumlah urutan item per ambalan,
+  // agar heatmap rekomendasi menampilkan struktur yang sama persis — posisi kosong tetap tampil.
+  const structure = useMemo(() => {
+    if (!structureRows || !selected) return null;
+    const rackRows = structureRows.filter(row => `${row.location_type === 'L' ? 'D' : row.location_type ?? 'D'}-${row.zone}-${row.side}-${row.rack}` === selected.key);
+    if (!rackRows.length) return null;
+    const levels = [...new Set(rackRows.map(row => row.shelving))].sort((a, b) => b - a);
+    const columns = new Map<number, number>();
+    for (const level of levels) columns.set(level, Math.max(0, ...rackRows.filter(row => row.shelving === level).map(row => row.item_position ?? 0)));
+    return { levels, columns };
+  }, [structureRows, selected]);
+  const shelfLevels = structure ? structure.levels : shelfItems.map(shelf => shelf.level);
+  const activeColumnCount = structure && selectedLevel != null ? (structure.columns.get(selectedLevel) ?? 0) : maxItemColumn;
   const sideRows = rows.filter(row => side === 'all' || row.side === side);
   const fileBase = `heatmap-${location.toLowerCase().replaceAll(' ', '-')}-zona-${zoneLabel.toLowerCase().replaceAll(' ', '-')}`;
   return <section className="rack-section" aria-label={`${location} zona ${zoneLabel}`}>
@@ -111,15 +124,19 @@ export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }:
       </>}
       <div className="mt-4">
         <h4 className="mb-2 text-sm font-semibold">Heatmap ambalan <span className="font-normal text-muted-foreground">— ambalan 1 di paling bawah, klik ambalan untuk melihat urutan itemnya</span></h4>
-        <div className="table-scroll"><table className="heatmap-table"><caption className="sr-only">Kuantitas setiap ambalan di rak terpilih — ambalan 1 di bagian bawah</caption><thead><tr><th>Ambalan</th><th>Kuantitas</th></tr></thead><tbody>{[...shelfItems].sort((a, b) => b.level - a.level).map(shelf => <tr key={shelf.level}><th>Ambalan {shelf.level}</th><td><SkuListPopover title={`${location} · Zona ${selected.zone} · Sisi ${selected.side} · Rak ${selected.rack} · Ambalan ${shelf.level}`} qty={shelf.qty} products={rankSkus(shelf.rows)} emptyText="Belum ada SKU di ambalan ini."><Button variant="ghost" className={`heat-cell heat-${heatLevel(shelf.qty, maxShelfQty)}`} aria-label={`Review ambalan ${shelf.level}: ${number(shelf.qty)} unit`} aria-pressed={selectedLevel === shelf.level} onClick={() => setSelectedLevel(shelf.level)}>{number(shelf.qty)}</Button></SkuListPopover></td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table className="heatmap-table"><caption className="sr-only">Kuantitas setiap ambalan di rak terpilih — ambalan 1 di bagian bawah</caption><thead><tr><th>Ambalan</th><th>Kuantitas</th></tr></thead><tbody>{shelfLevels.map(level => {
+          const shelf = shelfItems.find(item => item.level === level);
+          const qty = shelf?.qty ?? 0;
+          return <tr key={level}><th>Ambalan {level}</th><td><SkuListPopover title={`${location} · Zona ${selected.zone} · Sisi ${selected.side} · Rak ${selected.rack} · Ambalan ${level}`} qty={qty} products={shelf ? rankSkus(shelf.rows) : []} emptyText="Belum ada SKU di ambalan ini."><Button variant="ghost" className={`heat-cell heat-${heatLevel(qty, maxShelfQty)}`} aria-label={`Review ambalan ${level}: ${number(qty)} unit`} aria-pressed={selectedLevel === level} onClick={() => setSelectedLevel(level)}>{number(qty)}</Button></SkuListPopover></td></tr>;
+        })}</tbody></table></div>
       </div>
-      {activeShelf && <div className="mt-4">
-        <div className="ranking-toolbar"><h4 className="text-sm font-semibold">Urutan item · Ambalan {activeShelf.level} <span className="font-normal text-muted-foreground">— dari angka terakhir koordinat, klik kotak untuk melihat SKU-nya</span></h4><Button variant="outline" size="sm" aria-label="Unduh urutan item ambalan ini sebagai CSV" onClick={() => downloadRowsCsv(selected.rows.filter(row => row.shelving === activeShelf.level), `${fileBase}-sisi-${selected.side.toLowerCase()}-rak-${selected.rack}-ambalan-${activeShelf.level}.csv`)}><Download />Unduh CSV</Button></div>
-        <div className="table-scroll"><table className="heatmap-table"><caption className="sr-only">Kuantitas per urutan item di ambalan {activeShelf.level}</caption><thead><tr><th>Urutan item</th>{Array.from({ length: maxItemColumn }, (_, i) => <th key={i}>{i + 1}</th>)}</tr></thead><tbody><tr><th>Kuantitas</th>{Array.from({ length: maxItemColumn }, (_, i) => {
+      {selectedLevel != null && activeColumnCount > 0 && <div className="mt-4">
+        <div className="ranking-toolbar"><h4 className="text-sm font-semibold">Urutan item · Ambalan {selectedLevel} <span className="font-normal text-muted-foreground">— dari angka terakhir koordinat, klik kotak untuk melihat SKU-nya</span></h4><Button variant="outline" size="sm" aria-label="Unduh urutan item ambalan ini sebagai CSV" onClick={() => downloadRowsCsv(selected.rows.filter(row => row.shelving === selectedLevel), `${fileBase}-sisi-${selected.side.toLowerCase()}-rak-${selected.rack}-ambalan-${selectedLevel}.csv`)}><Download />Unduh CSV</Button></div>
+        <div className="table-scroll"><table className="heatmap-table"><caption className="sr-only">Kuantitas per urutan item di ambalan {selectedLevel}</caption><thead><tr><th>Urutan item</th>{Array.from({ length: activeColumnCount }, (_, i) => <th key={i}>{i + 1}</th>)}</tr></thead><tbody><tr><th>Kuantitas</th>{Array.from({ length: activeColumnCount }, (_, i) => {
           const column = i + 1;
-          const cell = activeShelf.items.find(item => item.column === column);
+          const cell = activeShelf?.items.find(item => item.column === column);
           const label = cell?.position === null ? 'posisi tidak diketahui' : `urutan item ${cell?.position ?? column}`;
-          return <td key={column}>{cell ? <SkuListPopover title={`${location} · Zona ${selected.zone} · Sisi ${selected.side} · Rak ${selected.rack} · Ambalan ${activeShelf.level} · ${cell.position === null ? 'Posisi tidak diketahui' : `Item ${cell.position}`}`} qty={cell.qty} products={cell.products} emptyText="Belum ada SKU di posisi ini."><Button variant="ghost" className={`heat-cell heat-${heatLevel(cell.qty, maxItemQty)}`} aria-label={`Ambalan ${activeShelf.level} ${label}: ${number(cell.qty)} unit`}>{number(cell.qty)}</Button></SkuListPopover> : <span className="text-muted-foreground">—</span>}</td>;
+          return <td key={column}>{cell ? <SkuListPopover title={`${location} · Zona ${selected.zone} · Sisi ${selected.side} · Rak ${selected.rack} · Ambalan ${selectedLevel} · ${cell.position === null ? 'Posisi tidak diketahui' : `Item ${cell.position}`}`} qty={cell.qty} products={cell.products} emptyText="Belum ada SKU di posisi ini."><Button variant="ghost" className={`heat-cell heat-${heatLevel(cell.qty, maxItemQty)}`} aria-label={`Ambalan ${selectedLevel} ${label}: ${number(cell.qty)} unit`}>{number(cell.qty)}</Button></SkuListPopover> : <span className="text-muted-foreground">—</span>}</td>;
         })}</tr></tbody></table></div>
       </div>}
       {!layoutOnly && <>
