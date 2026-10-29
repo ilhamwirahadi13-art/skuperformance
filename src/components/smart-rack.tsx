@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { RackLocationReview } from '@/components/rack-review';
 import { fetchSharedRows } from '@/lib/sync';
 import { downloadRowsCsv, number, percent, shortName, type WarehouseRow } from '@/lib/warehouse';
-import { afterRows, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass } from '@/lib/optimize';
+import { afterRows, classifySkus, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass } from '@/lib/optimize';
 import { rackReviewGroups } from '@/lib/racks';
 
 type Status = 'draft' | 'review' | 'approved' | 'rejected';
@@ -48,12 +48,8 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
   function run() {
     if (!group) return;
     if (!summaryRows.length) { toast.error('Data Ringkasan kosong — unggah data penjualan di tab Ringkasan dulu.'); return; }
-    const classes = new Map<string, import('@/lib/optimize').SkuInfo>();
-    // Klasifikasi dihitung sekali dari data Ringkasan penuh.
-    import('@/lib/optimize').then(() => {});
-    const { classifySkus } = require('@/lib/optimize') as typeof import('@/lib/optimize');
-    const classMap = classifySkus(summaryRows, layoutRows);
-    classMap.forEach((value, key) => classes.set(key, value));
+    // Klasifikasi dihitung dari data Ringkasan penuh (Pareto ABC yang sudah ada).
+    const classes = classifySkus(summaryRows, layoutRows);
     const next = optimizeAisle({ key: group.key, label: group.label, rows: group.rows, classes, manualFastRacks: singleBrand ? picked : undefined });
     setResult(next);
     setStatus('draft');
