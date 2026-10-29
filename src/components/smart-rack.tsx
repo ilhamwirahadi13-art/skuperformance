@@ -5,14 +5,16 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RackLocationReview } from '@/components/rack-review';
 import { fetchSharedRows } from '@/lib/sync';
-import { downloadRowsCsv, number, percent, shortName, type WarehouseRow } from '@/lib/warehouse';
+import { downloadRowsCsv, number, shortName, type WarehouseRow } from '@/lib/warehouse';
 import { afterRows, classifySkus, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass } from '@/lib/optimize';
 import { rackReviewGroups } from '@/lib/racks';
 
 type Status = 'draft' | 'review' | 'approved' | 'rejected';
 const STATUS_LABEL: Record<Status, string> = { draft: 'Draft', review: 'Menunggu Review', approved: 'Disetujui', rejected: 'Ditolak' };
+const CLASSES: SkuClass[] = ['fast', 'medium', 'slow', 'nostock'];
+const aisleName = (key: string, label: string) => `${key.startsWith('Y') ? 'Promotion Storage' : key.startsWith('S') ? 'Storage' : 'Display'} · Zona ${label}`;
 
-/** Panel Smart Rack Optimization: simulasi penataan ulang SKU per lorong tanpa mengubah data aktual. */
+/** Panel Smart Rack Optimization: simulasi penataan ulang SKU untuk semua lorong tanpa mengubah data aktual. */
 export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
   const [summaryRows, setSummaryRows] = useState<WarehouseRow[]>([]);
   const [summaryReady, setSummaryReady] = useState(false);
@@ -30,63 +32,72 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
   }, []);
 
   const groups = useMemo(() => rackReviewGroups(layoutRows), [layoutRows]);
-  const [aisleKey, setAisleKey] = useState<string>('');
-  const group = groups.find(item => item.key === aisleKey) ?? groups[0];
-  useEffect(() => { setPicked([]); setResult(null); setStatus('draft'); }, [group?.key]);
+  const [aisleKey, setAisleKey] = useState<string>('all');
+  const group = aisleKey === 'all' ? undefined : groups.find(item => item.key === aisleKey);
 
-  const [picked, setPicked] = useState<number[]>([]);
-  const [result, setResult] = useState<AisleResult | null>(null);
+  const [picks, setPicks] = useState<Record<string, number[]>>({});
+  const [results, setResults] = useState<AisleResult[] | null>(null);
   const [status, setStatus] = useState<Status>('draft');
   const [brandFilter, setBrandFilter] = useState('all');
   const [rackFilter, setRackFilter] = useState('all');
   const [shelfFilter, setShelfFilter] = useState('all');
   const [classFilter, setClassFilter] = useState('all');
 
-  const singleBrand = (group ? new Set(group.rows.map(row => row.brand).filter(Boolean)).size : 0) <= 1;
+  const picked = group ? picks[group.key] ?? [] : [];
+  const singleBrand = group ? new Set(group.rows.map(row => row.brand).filter(Boolean)).size <= 1 : false;
   const rackOptions = useMemo(() => group ? [...new Set(group.rows.map(row => row.rack))].sort((a, b) => a - b) : [], [group]);
 
   function run() {
-    if (!group) return;
     if (!summaryRows.length) { toast.error('Data Ringkasan kosong — unggah data penjualan di tab Ringkasan dulu.'); return; }
-    // Klasifikasi dihitung dari data Ringkasan penuh (Pareto ABC yang sudah ada).
+    // Klasifikasi dihitung dari data Ringkasan penuh (Pareto ABC yang sudah ada); semua lorong dioptimasi sekaligus.
     const classes = classifySkus(summaryRows, layoutRows);
-    const next = optimizeAisle({ key: group.key, label: group.label, rows: group.rows, classes, manualFastRacks: singleBrand ? picked : undefined });
-    setResult(next);
+    setResults(groups.map(item => {
+      const single = new Set(item.rows.map(row => row.brand).filter(Boolean)).size <= 1;
+      return optimizeAisle({ key: item.key, label: item.label, rows: item.rows, classes, manualFastRacks: single ? picks[item.key] : undefined });
+    }));
     setStatus('draft');
     setBrandFilter('all'); setRackFilter('all'); setShelfFilter('all'); setClassFilter('all');
   }
 
-  const filteredMoves = useMemo(() => {
-    if (!result) return [];
-    return result.moves.filter(move =>
-      (brandFilter === 'all' || move.brand === brandFilter) &&
-      (rackFilter === 'all' || move.toRack === Number(rackFilter)) &&
-      (shelfFilter === 'all' || move.toShelving === Number(shelfFilter)) &&
-      (classFilter === 'all' || move.skuClass === classFilter)
-    );
-  }, [result, brandFilter, rackFilter, shelfFilter, classFilter]);
+  const shown = useMemo(() => (results ?? []).filter(result => aisleKey === 'all' || result.key === aisleKey), [results, aisleKey]);
+  const allMoves = useMemo(() => shown.flatMap(result => result.moves.map(move => ({ ...move, aisle: result.key }))), [shown]);
+  const brandOptions = useMemo(() => [...new Set(shown.flatMap(result => result.brands))].sort((a, b) => a.localeCompare(b)), [shown]);
+  const rackFilterOptions = useMemo(() => [...new Set(shown.flatMap(result => result.rackOptions))].sort((a, b) => a - b), [shown]);
+  const filteredMoves = useMemo(() => allMoves.filter(move =>
+    (brandFilter === 'all' || move.brand === brandFilter) &&
+    (rackFilter === 'all' || move.toRack === Number(rackFilter)) &&
+    (shelfFilter === 'all' || move.toShelving === Number(shelfFilter)) &&
+    (classFilter === 'all' || move.skuClass === classFilter)
+  ), [allMoves, brandFilter, rackFilter, shelfFilter, classFilter]);
 
   if (!layoutRows.length) return null;
-  const movedCount = result?.moves.filter(move => move.moved).length ?? 0;
-  const distanceDelta = result ? result.distanceBefore - result.distanceAfter : 0;
+  const counts = CLASSES.reduce((acc, skuClass) => ({ ...acc, [skuClass]: shown.reduce((sum, result) => sum + result.counts[skuClass], 0) }), {} as Record<SkuClass, number>);
+  const usedSlots = shown.reduce((sum, result) => sum + result.usedSlots, 0);
+  const totalSlots = shown.reduce((sum, result) => sum + result.slots.length, 0);
+  const movedCount = allMoves.filter(move => move.moved).length;
+  const unassigned = shown.flatMap(result => result.unassigned);
+  const shortages = shown.filter(result => result.shortage > 0);
 
   return (
     <section className="ranking-section" id="smart-rack" aria-label="Smart Rack Optimization">
       <div className="ranking-toolbar">
         <div>
           <h2 className="section-title flex items-center gap-2"><Sparkles size={18} className="text-primary" />Smart Rack Optimization</h2>
-          <p className="section-caption">Simulasi penataan SKU per lorong berdasarkan stok terjual dari Ringkasan · tidak mengubah data aktual</p>
+          <p className="section-caption">Simulasi semua lorong dari stok terjual Ringkasan · tiap merek tetap di zonanya, Slow & No Stock di urutan paling akhir · tidak mengubah data aktual</p>
         </div>
-        {result && <span className={`abc-badge ${status === 'approved' ? 'a' : status === 'rejected' ? 'c' : 'b'}`}>{STATUS_LABEL[status]}</span>}
+        {results && <span className={`abc-badge ${status === 'approved' ? 'a' : status === 'rejected' ? 'c' : 'b'}`}>{STATUS_LABEL[status]}</span>}
       </div>
 
       <div className="filters border-b border-border mb-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-2">
             <p className="text-xs font-medium">Lorong</p>
-            <Select value={group?.key ?? ''} onValueChange={setAisleKey}>
+            <Select value={aisleKey} onValueChange={setAisleKey}>
               <SelectTrigger className="w-56 bg-card text-xs" aria-label="Pilih lorong"><SelectValue /></SelectTrigger>
-              <SelectContent>{groups.map(item => <SelectItem key={item.key} value={item.key}>{item.key.startsWith('Y') ? 'Promotion Storage' : item.key.startsWith('S') ? 'Storage' : 'Display'} · Zona {item.label}</SelectItem>)}</SelectContent>
+              <SelectContent>
+                <SelectItem value="all">Semua lorong ({groups.length})</SelectItem>
+                {groups.map(item => <SelectItem key={item.key} value={item.key}>{aisleName(item.key, item.label)}</SelectItem>)}
+              </SelectContent>
             </Select>
           </div>
           {group && singleBrand && (
@@ -95,66 +106,71 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilihan rak Fast Moving">
                 {rackOptions.map(rack => (
                   <Button key={rack} size="sm" variant={picked.includes(rack) ? 'secondary' : 'outline'} className="h-8 px-2.5 text-xs"
-                    onClick={() => setPicked(picked.includes(rack) ? picked.filter(item => item !== rack) : [...picked, rack].sort((a, b) => a - b))}>
+                    onClick={() => setPicks({ ...picks, [group.key]: picked.includes(rack) ? picked.filter(item => item !== rack) : [...picked, rack].sort((a, b) => a - b) })}>
                     Rak {rack}
                   </Button>
                 ))}
               </div>
             </div>
           )}
-          {group && !singleBrand && <p className="pb-2 text-xs text-muted-foreground">Lorong multi-brand — rak Fast Moving ditentukan otomatis agar kelompok Fast antarbrand berdekatan.</p>}
+          {group && !singleBrand && <p className="pb-2 text-xs text-muted-foreground">Lorong multi-brand — rak Fast Moving ditentukan otomatis.</p>}
+          {!group && <p className="pb-2 text-xs text-muted-foreground">Pilih satu lorong untuk menentukan rak Fast Moving manual (lorong satu brand).</p>}
           <Button size="sm" onClick={run} disabled={!summaryReady}><Play />Jalankan optimasi</Button>
         </div>
       </div>
 
-      {result && (
+      {results && (
         <>
           <div className="metrics mb-4">
-            {(['fast', 'medium', 'slow', 'nostock'] as SkuClass[]).map(skuClass => (
+            {CLASSES.map(skuClass => (
               <div className="metric" key={skuClass}>
                 <div className="metric-label">{CLASS_LABEL[skuClass]}</div>
-                <div className="metric-value">{number(result.counts[skuClass])}</div>
-                <div className="metric-foot">SKU di lorong ini</div>
+                <div className="metric-value">{number(counts[skuClass])}</div>
+                <div className="metric-foot">SKU di {aisleKey === 'all' ? 'semua lorong' : 'lorong ini'}</div>
               </div>
             ))}
             <div className="metric">
               <div className="metric-label">Slot terpakai</div>
-              <div className="metric-value">{number(result.usedSlots)}<span className="text-base font-normal text-muted-foreground"> / {number(result.slots.length)}</span></div>
-              <div className="metric-foot">{number(result.slots.length - result.usedSlots)} slot tersisa · rak Fast: {result.fastRacks.map(rack => `Rak ${rack}`).join(', ')}</div>
-            </div>
-            <div className="metric">
-              <div className="metric-label">Estimasi jarak picking</div>
-              <div className="metric-value">{distanceDelta > 0 ? `−${number(distanceDelta)}` : number(distanceDelta)}</div>
-              <div className="metric-foot">Estimasi (nomor rak) — sebelum {number(result.distanceBefore)} → sesudah {number(result.distanceAfter)}</div>
+              <div className="metric-value">{number(usedSlots)}<span className="text-base font-normal text-muted-foreground"> / {number(totalSlots)}</span></div>
+              <div className="metric-foot">{number(movedCount)} SKU berpindah · {shown.length} lorong</div>
             </div>
           </div>
 
-          {result.shortage > 0 && (
-            <div className="data-note mb-4"><XCircle size={13} className="mt-0.5 shrink-0" /><p>{result.shortageSuggestion} Penempatan tidak dipaksakan — kelebihan SKU Fast ditempatkan di rak terdekat berikutnya.</p></div>
-          )}
+          {shortages.map(result => (
+            <div className="data-note mb-4" key={result.key}><XCircle size={13} className="mt-0.5 shrink-0" /><p>{aisleName(result.key, result.label)}: {result.shortageSuggestion}</p></div>
+          ))}
 
-          <div className="grid gap-4 lg:grid-cols-2 mb-4">
-            <div className="min-w-0">
-              <h3 className="section-title text-sm mb-2">Before — susunan saat ini</h3>
-              <RackLocationReview rows={group!.rows} zoneLabel={result.label} fullDataset={layoutRows} layoutOnly />
-            </div>
-            <div className="min-w-0">
-              <h3 className="section-title text-sm mb-2">After — rekomendasi (simulasi)</h3>
-              <RackLocationReview rows={afterRows(result, layoutRows)} zoneLabel={result.label} fullDataset={layoutRows} layoutOnly structureRows={group!.rows} />
-            </div>
-          </div>
+          {shown.map(result => {
+            const source = groups.find(item => item.key === result.key);
+            if (!source) return null;
+            return (
+              <div key={result.key} className="mb-6">
+                <h3 className="section-title text-sm mb-2">{aisleName(result.key, result.label)} <span className="font-normal text-muted-foreground">· rak Fast: {result.fastRacks.map(rack => `Rak ${rack}`).join(', ')}</span></h3>
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium mb-1">Before — susunan saat ini</p>
+                    <RackLocationReview rows={source.rows} zoneLabel={result.label} fullDataset={layoutRows} layoutOnly />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium mb-1">After — rekomendasi (simulasi)</p>
+                    <RackLocationReview rows={afterRows(result, layoutRows)} zoneLabel={result.label} fullDataset={layoutRows} layoutOnly structureRows={source.rows} />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
 
           <div className="ranking-toolbar">
             <div>
               <h3 className="section-title text-sm">Perpindahan SKU</h3>
-              <p className="section-caption">{number(movedCount)} SKU berpindah · {number(result.moves.length - movedCount)} tetap</p>
+              <p className="section-caption">{number(movedCount)} SKU berpindah · {number(allMoves.length - movedCount)} tetap</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Select value={brandFilter} onValueChange={setBrandFilter}><SelectTrigger className="w-36 bg-card text-xs" aria-label="Filter merek"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua merek</SelectItem>{result.brands.map(brand => <SelectItem key={brand} value={brand}>{brand}</SelectItem>)}</SelectContent></Select>
-              <Select value={rackFilter} onValueChange={setRackFilter}><SelectTrigger className="w-28 bg-card text-xs" aria-label="Filter rak"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua rak</SelectItem>{result.rackOptions.map(rack => <SelectItem key={rack} value={String(rack)}>Rak {rack}</SelectItem>)}</SelectContent></Select>
+              <Select value={brandFilter} onValueChange={setBrandFilter}><SelectTrigger className="w-36 bg-card text-xs" aria-label="Filter merek"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua merek</SelectItem>{brandOptions.map(brand => <SelectItem key={brand} value={brand}>{brand}</SelectItem>)}</SelectContent></Select>
+              <Select value={rackFilter} onValueChange={setRackFilter}><SelectTrigger className="w-28 bg-card text-xs" aria-label="Filter rak"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua rak</SelectItem>{rackFilterOptions.map(rack => <SelectItem key={rack} value={String(rack)}>Rak {rack}</SelectItem>)}</SelectContent></Select>
               <Select value={shelfFilter} onValueChange={setShelfFilter}><SelectTrigger className="w-32 bg-card text-xs" aria-label="Filter ambalan"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua ambalan</SelectItem>{[3, 2, 4, 1].map(level => <SelectItem key={level} value={String(level)}>Ambalan {level}</SelectItem>)}</SelectContent></Select>
-              <Select value={classFilter} onValueChange={setClassFilter}><SelectTrigger className="w-36 bg-card text-xs" aria-label="Filter kelas SKU"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua kelas</SelectItem>{(['fast', 'medium', 'slow', 'nostock'] as SkuClass[]).map(skuClass => <SelectItem key={skuClass} value={skuClass}>{CLASS_LABEL[skuClass]}</SelectItem>)}</SelectContent></Select>
-              <Button variant="outline" size="sm" onClick={() => downloadRowsCsv(afterRows(result, layoutRows), `smart-rack-${result.key}.csv`)}><Download />Unduh CSV</Button>
+              <Select value={classFilter} onValueChange={setClassFilter}><SelectTrigger className="w-36 bg-card text-xs" aria-label="Filter kelas SKU"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua kelas</SelectItem>{CLASSES.map(skuClass => <SelectItem key={skuClass} value={skuClass}>{CLASS_LABEL[skuClass]}</SelectItem>)}</SelectContent></Select>
+              <Button variant="outline" size="sm" onClick={() => downloadRowsCsv(shown.flatMap(result => afterRows(result, layoutRows)), `smart-rack-${aisleKey}.csv`)}><Download />Unduh CSV</Button>
             </div>
           </div>
 
@@ -163,7 +179,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
               <thead><tr><th>Produk / SKU</th><th>Merek</th><th>Kelas</th><th>Lokasi awal</th><th></th><th>Lokasi tujuan</th><th>Alasan</th></tr></thead>
               <tbody>
                 {filteredMoves.map(move => (
-                  <tr key={move.sku} data-moved={move.moved || undefined}>
+                  <tr key={`${move.aisle}-${move.sku}`} data-moved={move.moved || undefined}>
                     <td className="product-cell"><div className="product-name" title={move.name}>{shortName(move.name)}</div><div className="sku-code">{move.sku}</div></td>
                     <td className="text-xs">{move.brand}</td>
                     <td><span className={`abc-badge ${move.skuClass === 'fast' ? 'a' : move.skuClass === 'medium' ? 'b' : 'c'}`}>{CLASS_LABEL[move.skuClass]}</span></td>
@@ -178,12 +194,12 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
             </table>
           </div>
 
-          {result.unassigned.length > 0 && (
+          {unassigned.length > 0 && (
             <div className="mt-4 border-l-2 border-destructive bg-secondary p-4">
-              <p className="text-sm font-semibold">Unassigned — No Stock ({number(result.unassigned.length)} SKU)</p>
-              <p className="mt-1 text-xs text-muted-foreground">Slot diperlukan untuk Fast/Medium Moving. SKU ini tetap di database dan layout fisik — perpindahan aktual memerlukan proses & persetujuan terpisah.</p>
+              <p className="text-sm font-semibold">Unassigned — No Stock ({number(unassigned.length)} SKU)</p>
+              <p className="mt-1 text-xs text-muted-foreground">SKU ini tetap di database dan layout fisik — perpindahan aktual memerlukan proses & persetujuan terpisah.</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {result.unassigned.map(info => <span key={info.sku} className="rounded-md border border-border bg-card px-2 py-1 text-xs" title={info.name}>{info.sku}</span>)}
+                {unassigned.map(info => <span key={info.sku} className="rounded-md border border-border bg-card px-2 py-1 text-xs" title={info.name}>{info.sku}</span>)}
               </div>
             </div>
           )}
