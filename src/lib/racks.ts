@@ -68,7 +68,8 @@ export function storageRackGrid(locationType: string | undefined, zone: string, 
 }
 
 /** Promotion Storage (lokasi Y) zona N & P membentuk satu lorong: tiap zona mengular 7 rak per baris
- *  mulai kiri ke kanan, dan tiap baris dipecah menjadi 3 rak di blok kiri + 4 rak di blok kanan. */
+ *  mulai kiri ke kanan, tiap baris dipecah menjadi 3 rak di blok kiri + 4 rak di blok kanan,
+ *  dan rak 1–7 tampil di bagian bawah — baris berikutnya mengular ke atas. */
 export interface PromotionAisleRow { zone: string; left: (number | null)[]; right: (number | null)[] }
 
 export function promotionAisleGrid(input: WarehouseRow[]): PromotionAisleRow[] | null {
@@ -80,11 +81,14 @@ export function promotionAisleGrid(input: WarehouseRow[]): PromotionAisleRow[] |
   const result: PromotionAisleRow[] = [];
   for (const zone of zones) {
     const maxRack = Math.max(0, ...promoRows.filter(row => row.zone.toUpperCase() === zone).map(row => row.rack));
+    const zoneRows: PromotionAisleRow[] = [];
     for (let r = 0; r * 7 < maxRack; r++) {
       const line = Array.from({ length: 7 }, (_, i) => r * 7 + i + 1).map(n => (n <= maxRack ? n : null));
       if (r % 2 === 1) line.reverse(); // baris genap berjalan kanan ke kiri (mengular)
-      result.push({ zone, left: line.slice(0, 3), right: line.slice(3) });
+      zoneRows.push({ zone, left: line.slice(0, 3), right: line.slice(3) });
     }
+    // Baris pertama (rak 1–7) ditampilkan paling bawah; baris berikutnya naik ke atas.
+    result.push(...zoneRows.reverse());
   }
   return result;
 }
