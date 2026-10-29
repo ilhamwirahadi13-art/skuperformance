@@ -198,6 +198,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
       }
       const unitOwners = new Map<string, Set<string>>();
       for (const [brand, list] of order) {
+        if (planOf(brand)) continue;
         const chosen = picksOf(brand);
         let block: Slot[];
         if (chosen.length) {

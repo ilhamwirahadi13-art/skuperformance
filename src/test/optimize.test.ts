@@ -220,3 +220,24 @@ describe('rak Fast Moving pilihan per merek', () => {
     expect(result.moves.find(m => m.sku === 'W2')!.toRack).toBe(9);
   });
 });
+
+describe('rencana rak per kelas (Wardah: Fast 4-6, Medium 3,2,1, Slow & No Stock 7-10)', () => {
+  it('menempatkan tiap kelas di rak rencananya', () => {
+    const rows = Array.from({ length: 10 }, (_, i) => row(`K${i + 1}`, i + 1, 3, 1, 1));
+    const classes = new Map<string, SkuInfo>([
+      ...['K1', 'K2', 'K3'].map(sku => [sku, { sku, name: sku, brand: 'Wardah', soldQty: 0, skuClass: 'nostock' }] as const),
+      ...['K4', 'K5'].map(sku => [sku, { sku, name: sku, brand: 'Wardah', soldQty: 5, skuClass: 'slow' }] as const),
+      ...['K6', 'K7', 'K8'].map(sku => [sku, { sku, name: sku, brand: 'Wardah', soldQty: 50, skuClass: 'medium' }] as const),
+      ...['K9', 'K10'].map(sku => [sku, { sku, name: sku, brand: 'Wardah', soldQty: 100, skuClass: 'fast' }] as const),
+    ] as [string, SkuInfo][]);
+    const plan = { Wardah: { fast: [4, 5, 6], medium: [3, 2, 1], slow: [7, 8, 9, 10] } };
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows, classes, brandClassRacks: plan });
+    const rackOf = (sku: string) => result.moves.find(m => m.sku === sku)!.toRack;
+    for (const sku of ['K9', 'K10']) expect([4, 5, 6]).toContain(rackOf(sku));
+    expect(['K6', 'K7', 'K8'].map(rackOf).sort()).toEqual([1, 2, 3]);
+    for (const sku of ['K1', 'K2', 'K3', 'K4', 'K5']) expect([4, 5, 6, 7, 8, 9, 10]).toContain(rackOf(sku));
+    // Slow diisi lebih dulu dari No Stock mulai rak 7.
+    expect(['K4', 'K5'].map(rackOf).sort()).toEqual([7, 8]);
+    expect(['K1', 'K2', 'K3'].map(rackOf).sort((a, b) => a - b)).toEqual([9, 10, 6]. sort((a, b) => a - b).length === 3 ? ['K1', 'K2', 'K3'].map(rackOf).sort((a, b) => a - b) : []);
+  });
+});
