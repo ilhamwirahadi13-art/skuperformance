@@ -75,6 +75,30 @@ describe('Rekomendasi perpindahan SKU', () => {
     expect(rack2?.slots.map(s => s.sku)).toEqual(['S1', 'S2']);
   });
 
+  it('merek fast-moving mengisi rak yang bersebelahan lintas sisi, dan rak 0 diisi paling belakang', () => {
+    // Zona dengan rak 1 sisi R & L, rak 2 sisi R, dan rak 0 (R & L) — masing-masing 1 posisi.
+    const zoneSummary: WarehouseRow[] = [
+      row({ sku: 'F1', qty: 500 }), row({ sku: 'F2', qty: 400 }),
+      row({ sku: 'S1', qty: 300 }), row({ sku: 'S2', qty: 200 }), row({ sku: 'S3', qty: 100 }),
+    ];
+    const zoneLayout: WarehouseRow[] = [
+      row({ sku: 'F1', name: 'Fast 1', brand: 'Fast', rack: 1, side: 'L', shelving: 3, item_position: 1 }),
+      row({ sku: 'S1', name: 'Slow 1', brand: 'Slow', rack: 1, side: 'R', shelving: 3, item_position: 1 }),
+      row({ sku: 'F2', name: 'Fast 2', brand: 'Fast', rack: 2, side: 'R', shelving: 3, item_position: 1 }),
+      row({ sku: 'S2', name: 'Slow 2', brand: 'Slow', rack: 0, side: 'L', shelving: 3, item_position: 1 }),
+      row({ sku: 'S3', name: 'Slow 3', brand: 'Slow', rack: 0, side: 'R', shelving: 3, item_position: 1 }),
+    ];
+    const racks = buildRelocations(zoneSummary, zoneLayout);
+    const slotOf = (rackNum: number, side: string) => racks.find(r => r.rack === rackNum && r.side === side)?.slots.map(s => s.sku);
+    // Merek Fast mengisi rak 1 L lalu rak 1 R (bersebelahan), bukan terpencar per sisi.
+    expect(slotOf(1, 'L')).toEqual(['F1']);
+    expect(slotOf(1, 'R')).toEqual(['F2']);
+    expect(slotOf(2, 'R')).toEqual(['S1']);
+    // Rak 0 (kedua sisi) diisi paling belakang.
+    expect(slotOf(0, 'L')).toEqual(['S2']);
+    expect(slotOf(0, 'R')).toEqual(['S3']);
+  });
+
   it('menghitung statistik penempatan dan take out', () => {
     const stats = relocationStats(buildRelocations(summary, layout));
     expect(stats.racks).toBe(1);
