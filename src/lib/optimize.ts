@@ -343,7 +343,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
       from: coordinateLabel({ ...from, sku: info.sku, name: info.name, brand: info.brand, qty: 0 } as WarehouseRow),
       to: coordinateLabel({ ...target.slot, sku: info.sku, name: info.name, brand: info.brand, qty: 0 } as WarehouseRow),
       fromRack: from.rack, toRack: target.slot.rack, toShelving: target.slot.shelving,
-      moved, reason: moved ? target.reason : 'Tetap di lokasi semula', fromSlot: from, toSlot: target.slot,
+      moved, reason: moved || pinned.has(info.sku) ? target.reason : 'Tetap di lokasi semula', fromSlot: from, toSlot: target.slot,
     });
   }
 
