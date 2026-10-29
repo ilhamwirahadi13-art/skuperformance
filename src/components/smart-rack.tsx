@@ -83,7 +83,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
       <div className="ranking-toolbar">
         <div>
           <h2 className="section-title flex items-center gap-2"><Sparkles size={18} className="text-primary" />Smart Rack Optimization</h2>
-          <p className="section-caption">Simulasi semua lorong dari stok terjual Ringkasan · tiap merek tetap di zonanya, Slow & No Stock di urutan paling akhir · tidak mengubah data aktual</p>
+          <p className="section-caption">Simulasi semua lorong dari stok terjual Ringkasan · merek berkelompok di rak bersebelahan, kelompok Fast antarbrand berdekatan, Slow & No Stock paling akhir · tidak mengubah data aktual</p>
         </div>
         {results && <span className={`abc-badge ${status === 'approved' ? 'a' : status === 'rejected' ? 'c' : 'b'}`}>{STATUS_LABEL[status]}</span>}
       </div>
@@ -136,6 +136,12 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
             </div>
           </div>
 
+          {shown.filter(result => result.conflicts.length).map(result => (
+            <details className="data-note mb-4" key={`c-${result.key}`}>
+              <summary className="cursor-pointer text-xs font-medium">{aisleName(result.key, result.label)}: {result.conflicts.length} konflik kapasitas — klik untuk detail & alternatif</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-4 text-xs">{result.conflicts.map(text => <li key={text}>{text}</li>)}</ul>
+            </details>
+          ))}
           {shortages.map(result => (
             <div className="data-note mb-4" key={result.key}><XCircle size={13} className="mt-0.5 shrink-0" /><p>{aisleName(result.key, result.label)}: {result.shortageSuggestion}</p></div>
           ))}

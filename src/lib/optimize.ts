@@ -16,7 +16,7 @@ export interface AisleResult {
   key: string; label: string; brands: string[]; mode: 'manual' | 'auto';
   rackOptions: number[]; fastRacks: number[];
   slots: Slot[]; moves: Move[]; unassigned: SkuInfo[];
-  shortage: number; shortageSuggestion: string;
+  shortage: number; shortageSuggestion: string; conflicts: string[];
   counts: Record<SkuClass, number>; usedSlots: number; distanceBefore: number; distanceAfter: number;
 }
 
@@ -176,7 +176,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: Ai
   }
 
   const assignments = new Map<string, { slot: Slot | null; reason: string }>();
-  for (const pool of pools.values()) {
+  for (const pool of pools) {
     const orderedSlots = [...pool.slots].sort(fastSort);
     const orderedSkus = [...pool.skus].sort((a, b) => classRank(a.skuClass) - classRank(b.skuClass) || b.soldQty - a.soldQty || a.sku.localeCompare(b.sku));
     orderedSkus.forEach((info, index) => {
@@ -214,7 +214,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: Ai
 
   return {
     key, label, brands, mode, rackOptions, fastRacks, slots, moves, unassigned,
-    shortage, shortageSuggestion, counts,
+    shortage, shortageSuggestion, conflicts, counts,
     usedSlots: assignments.size - unassigned.length,
     distanceBefore, distanceAfter,
   };

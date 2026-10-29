@@ -120,8 +120,11 @@ describe('optimizeAisle', () => {
     expect(result.mode).toBe('auto');
     expect(result.fastRacks).toEqual([5, 6, 9, 10]);
     // Tiap merek tetap di raknya sendiri; No Stock di slot paling belakang merek tersebut.
-    expect(result.moves.find(move => move.sku === 'Z1')!.toShelving).toBe(1);
-    for (const move of result.moves.filter(item => item.brand === 'Kahf')) expect([5, 6, 10]).toContain(move.toRack);
+    // Emina (Fast terbanyak/terlaris) mengisi blok rak dari rak Fast; Kahf blok bersebelahan berikutnya — tidak tercampur.
+    const racksOf = (brand: string) => result.moves.filter(item => item.brand === brand).map(item => item.toRack).sort((a, b) => a - b);
+    expect(racksOf('Emina')).toEqual([6, 9, 10]);
+    expect(racksOf('Kahf')).toEqual([1, 2, 5]);
+    expect(result.conflicts).toEqual([]);
   });
 
   it('SKU No Stock tanpa slot ditandai Unassigned, tidak dihapus', () => {
@@ -132,6 +135,22 @@ describe('optimizeAisle', () => {
     const total = result.moves.length + result.unassigned.length;
     expect(total).toBe(2);
     for (const info of result.unassigned) expect(info.skuClass).toBe('nostock');
+  });
+});
+
+describe('multi-brand clustering', () => {
+  it('merek tidak dipecah ke rak berjauhan dan tidak berbagi rak bila ada slot cadangan', () => {
+    const rows = [
+      ...[1, 2, 3, 4].flatMap(rack => [1, 2].map(pos => row(`W${rack}${pos}`, rack, 3, pos, 1, rack % 2 ? 'Wardah' : 'Emina'))),
+      row('SPARE', 5, 3, 1, 1, 'Wardah'), row('SPARE2', 5, 3, 2, 1, 'Emina'),
+    ];
+    const classes = new Map<string, SkuInfo>(rows.map(r => [r.sku, { sku: r.sku, name: r.sku, brand: r.brand, soldQty: r.brand === 'Wardah' ? 50 : 10, skuClass: r.brand === 'Wardah' ? 'fast' : 'slow' }]));
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows, classes });
+    const racks = (brand: string) => new Set(result.moves.filter(m => m.brand === brand).map(m => m.toRack));
+    const wardah = [...racks('Wardah')].sort(); const emina = [...racks('Emina')].sort();
+    expect(wardah.some(rack => emina.includes(rack))).toBe(false);
+    expect(Math.max(...wardah) - Math.min(...wardah)).toBe(wardah.length - 1);
+    expect(Math.max(...emina) - Math.min(...emina)).toBe(emina.length - 1);
   });
 });
 
