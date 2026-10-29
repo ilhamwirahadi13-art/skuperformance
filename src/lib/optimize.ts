@@ -24,6 +24,10 @@ export interface AisleResult {
 /** Setting manual struktur rak (simulasi): kunci rak → jumlah urutan item per ambalan; indeks 0 = ambalan 1. */
 export type StructureOverrides = Record<string, number[]>;
 
+/** Penempatan manual SKU (simulasi): SKU → rak (structureUnitKey), ambalan dan urutan item tujuan. */
+export interface SkuPin { unit: string; shelving: number; position: number | null }
+export type SkuPins = Record<string, SkuPin>;
+
 /** Kunci fisik rak; Promotion Display (L) berbagi rak dengan Display (D). */
 export const structureUnitKey = (row: Pick<WarehouseRow, 'location_type' | 'zone' | 'side' | 'rack'>) =>
   `${(row.location_type ?? 'D') === 'L' ? 'D' : row.location_type ?? 'D'}|${row.zone}|${row.side}|${row.rack}`;
@@ -121,12 +125,14 @@ export interface AisleInput { key: string; label: string; rows: WarehouseRow[]; 
   /** Rencana rak per kelas untuk merek tertentu (Fast, Medium, Slow + No Stock); urutan rak = urutan pengisian. */
   brandClassRacks?: Record<string, ClassRackPlan> | undefined;
   /** Setting manual jumlah ambalan & urutan item per rak (hanya simulasi After). */
-  structure?: StructureOverrides | undefined }
+  structure?: StructureOverrides | undefined;
+  /** Penempatan manual SKU ke slot tertentu; SKU yang semula di slot itu bertukar tempat. */
+  pins?: SkuPins | undefined }
 
 export interface ClassRackPlan { fast: number[]; medium: number[]; slow: number[] }
 
 /** Optimasi satu lorong. Hasil berupa simulasi: tidak menulis ke data aktual. */
-export function optimizeAisle({ key, label, rows, classes, manualFastRacks, brandFastRacks = {}, brandClassRacks = {}, structure = {} }: AisleInput): AisleResult {
+export function optimizeAisle({ key, label, rows, classes, manualFastRacks, brandFastRacks = {}, brandClassRacks = {}, structure = {}, pins = {} }: AisleInput): AisleResult {
   const currentSlots = buildSlots(rows);
   const slots = applyStructure(currentSlots, structure);
   const overridden = (slot: Slot) => Boolean(structure[structureUnitKey(slot)]);
