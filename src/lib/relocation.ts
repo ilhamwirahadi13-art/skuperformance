@@ -37,13 +37,27 @@ export interface RackRelocation {
 
 const GROUP_LABEL: Record<RankedSku['group'], RelocationGroup> = { A: 'Tertinggi', B: 'Menengah', C: 'Terendah' };
 
+interface ZoneSku {
+  sku: string;
+  name: string;
+  brand: string;
+  layoutQty: number;
+  sellOutQty: number;
+  noSellOut: boolean;
+  group: RelocationGroup;
+  origin: WarehouseRow;
+  originRackKey: string;
+}
+
 /**
- * Rekomendasi perpindahan SKU per rak.
+ * Rekomendasi perpindahan SKU.
  * - Kelompok Tertinggi/Menengah/Terendah = kelas A/B/C Pareto dari data Ringkasan.
- * - "Tidak ada sell out" = qty 0 di Ringkasan ATAU tidak tercatat di Ringkasan.
- * - Ambalan: Tertinggi & Menengah diisi ke ambalan 3 > 4 > 2 (sesuai yang ada di rak), Terendah ke ambalan 1.
+ * - "Tidak ada sell out" = qty 0 di Ringkasan ATAU tidak tercatat di Ringkasan — ditaruh paling belakang.
+ * - Dalam satu zona, SKU dikelompokkan per merek: merek fast-moving (total sell out terbesar) berdekatan,
+ *   dan SKU dalam satu merek tetap bersama, diurutkan dari sell out terbesar.
+ * - Ambalan diisi 3 > 4 > 2 dulu, ambalan 1 paling terakhir (sesuai ambalan yang ada di rak).
  * - Satu posisi item = satu SKU; kapasitas posisi per ambalan mengikuti angka terakhir koordinat di Layout Gudang.
- * - SKU yang tidak muat: yang tanpa sell out masuk daftar Take out, sisanya tetap take out dengan alasan kapasitas.
+ * - SKU yang tidak muat di seluruh rak zonanya masuk daftar Take out.
  */
 export function buildRelocations(summaryRows: WarehouseRow[], layoutRows: WarehouseRow[]): RackRelocation[] {
   const ranked = rankSkus(summaryRows);
@@ -51,20 +65,18 @@ export function buildRelocations(summaryRows: WarehouseRow[], layoutRows: Wareho
 
   // Kelompokkan baris layout per rak fisik (Promotion Display L digabung ke Display seperti heatmap).
   const rackKey = (row: WarehouseRow) => `${row.location_type === 'L' ? 'D' : row.location_type ?? 'D'}-${row.zone}-${row.side}-${row.rack}`;
-  const racks = new Map<string, WarehouseRow[]>();
+  const rackRows = new Map<string, WarehouseRow[]>();
   for (const row of layoutRows) {
     const key = rackKey(row);
-    const list = racks.get(key);
+    const list = rackRows.get(key);
     if (list) list.push(row);
-    else racks.set(key, [row]);
+    else rackRows.set(key, [row]);
   }
 
-  const result: RackRelocation[] = [];
-  for (const [key, rows] of racks) {
-    const first = rows[0];
-    if (!first) continue;
-
-    // Struktur ambalan & kapasitas posisi mengikuti layout gudang.
+  // Struktur tiap rak: ambalan diurut 3 > 4 > 2 > 1 (sisanya menyusul), kapasitas posisi per ambalan.
+  interface RackStructure { key: string; rows: WarehouseRow[]; levels: number[]; capacity: Map<number, number>; totalCapacity: number }
+  const structures = new Map<string, RackStructure>();
+  for (const [key, rows] of rackRows) {
     const levels = [...new Set(rows.map(row => row.shelving))].sort((a, b) => a - b);
     const capacity = new Map<number, number>();
     for (const level of levels) {
@@ -72,69 +84,106 @@ export function buildRelocations(summaryRows: WarehouseRow[], layoutRows: Wareho
       const occupied = new Set(rows.filter(row => row.shelving === level).map(row => row.item_position ?? null));
       capacity.set(level, Math.max(positions.length ? Math.max(...positions) : 0, occupied.size, 1));
     }
-    // Urutan pengisian ambalan: 3 > 4 > 2 untuk Tertinggi/Menengah, ambalan 1 untuk Terendah.
     const preferred = [3, 4, 2].filter(level => levels.includes(level));
-    const rest = levels.filter(level => level !== 1 && !preferred.includes(level)).sort((a, b) => a - b);
-    const mainOrder = [...preferred, ...rest];
-    // Terendah mengisi ambalan 1 dulu; jika penuh, meluber ke ambalan lain dari bawah.
-    const lowOrder = [...(levels.includes(1) ? [1] : []), ...levels.filter(level => level !== 1).sort((a, b) => a - b)];
+    const rest = levels.filter(level => !preferred.includes(level) && level !== 1).sort((a, b) => a - b);
+    const ordered = [...preferred, ...rest, ...(levels.includes(1) ? [1] : [])];
+    structures.set(key, { key, rows, levels: ordered, capacity, totalCapacity: levels.reduce((sum, level) => sum + (capacity.get(level) ?? 0), 0) });
+  }
 
-    // SKU unik di rak, diurutkan: sell out terbesar dulu, tanpa sell out paling belakang.
-    const skuMap = new Map<string, { sku: string; name: string; brand: string; layoutQty: number; rows: WarehouseRow[] }>();
-    for (const row of rows) {
-      const found = skuMap.get(row.sku);
-      if (found) { found.layoutQty += row.qty; found.rows.push(row); }
-      else skuMap.set(row.sku, { sku: row.sku, name: row.name, brand: row.brand, layoutQty: row.qty, rows: [row] });
-    }
-    const skus = [...skuMap.values()].sort((a, b) => {
-      const qa = bySku.get(a.sku)?.qty ?? 0;
-      const qb = bySku.get(b.sku)?.qty ?? 0;
-      return qb - qa || a.sku.localeCompare(b.sku);
+  // Kelompokkan rak per zona (satu zona = satu kesatuan penempatan merek).
+  const zoneKey = (key: string) => {
+    const [location, zone] = key.split('-');
+    return `${location}-${zone}`;
+  };
+  const zones = new Map<string, RackStructure[]>();
+  for (const structure of structures.values()) {
+    const key = zoneKey(structure.key);
+    const list = zones.get(key);
+    if (list) list.push(structure);
+    else zones.set(key, [structure]);
+  }
+
+  const result = new Map<string, RackRelocation>();
+  for (const structure of structures.values()) {
+    const first = structure.rows[0];
+    if (!first) continue;
+    result.set(structure.key, {
+      key: structure.key,
+      location_type: first.location_type === 'L' ? 'D' : first.location_type ?? 'D',
+      zone: first.zone, side: first.side, rack: first.rack,
+      slots: [], takeOut: [], capacity: structure.totalCapacity,
+    });
+  }
+
+  for (const [, racks] of zones) {
+    // Urutan rak dalam zona: sisi lalu nomor rak.
+    racks.sort((a, b) => {
+      const fa = a.rows[0], fb = b.rows[0];
+      return (fa?.side ?? '').localeCompare(fb?.side ?? '') || (fa?.rack ?? 0) - (fb?.rack ?? 0);
     });
 
-    // Penunjuk posisi berikutnya per ambalan.
-    const nextPosition = new Map<number, number>(levels.map(level => [level, 1]));
-    const slots: RecommendedSlot[] = [];
-    const takeOut: TakeOutItem[] = [];
-
-    for (const item of skus) {
-      const summaryRow: RankedSku | undefined = bySku.get(item.sku);
-      const noSellOut = !summaryRow || summaryRow.qty <= 0;
-      const group: RelocationGroup = summaryRow ? GROUP_LABEL[summaryRow.group] : 'Terendah';
-      const order = group === 'Terendah' ? lowOrder : mainOrder;
-
-      let placed: RecommendedSlot | null = null;
-      for (const level of order) {
-        const cap = capacity.get(level) ?? 0;
-        const pos = nextPosition.get(level) ?? 1;
-        if (pos <= cap) {
-          nextPosition.set(level, pos + 1);
-          placed = { sku: item.sku, name: item.name, brand: item.brand, group, sellOutQty: summaryRow?.qty ?? 0, layoutQty: item.layoutQty, shelving: level, itemPosition: pos, noSellOut };
-          break;
-        }
-      }
-
-      if (placed) slots.push(placed);
-      else {
-        const origin = item.rows[0];
-        takeOut.push({
-          sku: item.sku, name: item.name, brand: item.brand, layoutQty: item.layoutQty,
-          shelving: origin?.shelving ?? 0, itemPosition: origin?.item_position ?? null,
-          reason: noSellOut ? 'Tidak ada sell out — take out dari rak' : 'Kapasitas rak penuh — take out dari rak',
+    // SKU unik di zona beserta sell out-nya.
+    const skuMap = new Map<string, ZoneSku>();
+    for (const structure of racks) {
+      for (const row of structure.rows) {
+        const summaryRow: RankedSku | undefined = bySku.get(row.sku);
+        const found = skuMap.get(row.sku);
+        if (found) found.layoutQty += row.qty;
+        else skuMap.set(row.sku, {
+          sku: row.sku, name: row.name, brand: row.brand, layoutQty: row.qty,
+          sellOutQty: summaryRow?.qty ?? 0,
+          noSellOut: !summaryRow || summaryRow.qty <= 0,
+          group: summaryRow ? GROUP_LABEL[summaryRow.group] : 'Terendah',
+          origin: row, originRackKey: structure.key,
         });
       }
     }
 
-    const totalCapacity = levels.reduce((sum, level) => sum + (capacity.get(level) ?? 0), 0);
-    result.push({
-      key,
-      location_type: first.location_type === 'L' ? 'D' : first.location_type ?? 'D',
-      zone: first.zone, side: first.side, rack: first.rack,
-      slots, takeOut, capacity: totalCapacity,
-    });
+    // Total sell out per merek untuk menentukan merek fast-moving.
+    const brandTotals = new Map<string, number>();
+    for (const item of skuMap.values()) brandTotals.set(item.brand, (brandTotals.get(item.brand) ?? 0) + item.sellOutQty);
+
+    // Urutan penempatan: yang ada sell out dulu; merek fast-moving berdekatan; dalam satu merek, sell out terbesar dulu.
+    const ordered = [...skuMap.values()].sort((a, b) =>
+      Number(a.noSellOut) - Number(b.noSellOut) ||
+      (brandTotals.get(b.brand) ?? 0) - (brandTotals.get(a.brand) ?? 0) ||
+      a.brand.localeCompare(b.brand) ||
+      b.sellOutQty - a.sellOutQty ||
+      a.sku.localeCompare(b.sku));
+
+    // Isi rak satu per satu: ambalan 3 > 4 > 2 > 1, posisi item berurutan.
+    let index = 0;
+    for (const structure of racks) {
+      const target = result.get(structure.key);
+      if (!target) continue;
+      for (const level of structure.levels) {
+        const cap = structure.capacity.get(level) ?? 0;
+        for (let position = 1; position <= cap && index < ordered.length; position++, index++) {
+          const item = ordered[index];
+          if (!item) break;
+          target.slots.push({
+            sku: item.sku, name: item.name, brand: item.brand, group: item.group,
+            sellOutQty: item.sellOutQty, layoutQty: item.layoutQty,
+            shelving: level, itemPosition: position, noSellOut: item.noSellOut,
+          });
+        }
+      }
+    }
+
+    // Sisa yang tidak muat: take out, dicatat di rak asalnya.
+    for (; index < ordered.length; index++) {
+      const item = ordered[index];
+      if (!item) continue;
+      const target = result.get(item.originRackKey) ?? result.get(racks[racks.length - 1]?.key ?? '');
+      target?.takeOut.push({
+        sku: item.sku, name: item.name, brand: item.brand, layoutQty: item.layoutQty,
+        shelving: item.origin.shelving, itemPosition: item.origin.item_position ?? null,
+        reason: item.noSellOut ? 'Tidak ada sell out — take out dari rak' : 'Kapasitas rak penuh — take out dari rak',
+      });
+    }
   }
 
-  return result.sort((a, b) => a.key.localeCompare(b.key));
+  return [...result.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 /** Ringkasan jumlah untuk kartu metrik. */
