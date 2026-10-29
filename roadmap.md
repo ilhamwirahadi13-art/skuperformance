@@ -19,3 +19,4 @@
 - [x] Verify Promotion Display upload, location dropdown and heatmap in the preview; clean up test rows with targeted deletes.
 - [x] Add one-way auto-recovery: when a shared tab's database is empty but the device cache holds rows, the dashboard restores them.
 - [x] Add Rekomendasi Perpindahan SKU tab: group SKUs Tertinggi > Menengah > Terendah (ABC Pareto), shelving 3 > 4 > 2, Terendah at level 1; no-sellout = qty 0 or absent in Ringkasan; 1 position = 1 SKU; overflow goes to take-out list.
+- [x] Add Smart Rack Optimization panel on Layout Gudang: ABC-based SKU classes (Fast/Medium/Slow/No Stock), manual fast-rack pick for single-brand aisles, auto proximity for multi-brand, shelf priority 3>2>4>1, Before/After heatmaps, move table with reasons, Unassigned—No Stock list, simulation status workflow (no writes to real data), tests.
