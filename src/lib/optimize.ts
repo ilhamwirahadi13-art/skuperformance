@@ -113,18 +113,66 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks }: Ai
   const fastSort = byFastPriority(fastRacks);
   const classRank = (skuClass: SkuClass) => (skuClass === 'fast' ? 0 : skuClass === 'medium' ? 1 : skuClass === 'slow' ? 2 : 3);
 
-  // Setiap merek tetap di zona & slot yang sudah ditempatinya (1 brand, 1 zona). Di dalam area merek itu,
-  // slot diurutkan dari paling strategis (dekat rak Fast, ambalan 3>2>4>1) ke paling belakang; SKU diisi
-  // Fast → Medium → Slow → No Stock sehingga Slow & No Stock berada di urutan paling akhir.
-  const poolKey = (locationType: string, zone: string, brand: string) => `${locationType}|${zone}|${brand}`;
-  const pools = new Map<string, { slots: Slot[]; skus: SkuInfo[] }>();
-  for (const info of infos) {
-    const slot = current.get(info.sku)!;
-    const keyOf = poolKey(slot.location_type, slot.zone, info.brand);
-    const pool = pools.get(keyOf) ?? { slots: [], skus: [] };
-    if (!pool.slots.includes(slot)) pool.slots.push(slot);
-    pool.skus.push(info);
-    pools.set(keyOf, pool);
+  // SKU tetap di zonanya (1 brand, 1 zona). Lorong satu brand: merek memakai slot yang sudah ditempatinya.
+  // Lorong multi-brand: tiap zona disusun ulang menjadi blok rak bersebelahan per merek; merek dengan Fast
+  // Moving terbanyak ditempatkan berurutan dari rak Fast sehingga kelompok Fast antarbrand berdekatan.
+  // Di dalam blok merek, slot diurutkan ambalan 3>2>4>1 lalu kedekatan rak Fast; SKU diisi Fast → Medium → Slow → No Stock.
+  const pools: { slots: Slot[]; skus: SkuInfo[] }[] = [];
+  const conflicts: string[] = [];
+  const unitKey = (slot: Slot) => `${slot.zone}|${slot.side}|${slot.rack}`;
+  if (mode === 'manual') {
+    const byBrand = new Map<string, { slots: Slot[]; skus: SkuInfo[] }>();
+    for (const info of infos) {
+      const slot = current.get(info.sku)!;
+      const keyOf = `${slot.location_type}|${slot.zone}|${info.brand}`;
+      const pool = byBrand.get(keyOf) ?? { slots: [], skus: [] };
+      if (!pool.slots.includes(slot)) pool.slots.push(slot);
+      pool.skus.push(info);
+      byBrand.set(keyOf, pool);
+    }
+    pools.push(...byBrand.values());
+  } else {
+    const zones = new Map<string, SkuInfo[]>();
+    for (const info of infos) {
+      const slot = current.get(info.sku)!;
+      const keyOf = `${slot.location_type}|${slot.zone}`;
+      zones.set(keyOf, [...(zones.get(keyOf) ?? []), info]);
+    }
+    for (const [zoneKey, zoneSkus] of zones) {
+      // Urutan linear rak dalam zona: dari rak Fast (nomor terbesar) menurun, sisi R & L rak yang sama berdampingan, rak 0 terakhir.
+      const sequence = slots.filter(slot => `${slot.location_type}|${slot.zone}` === zoneKey).sort((a, b) =>
+        Number(a.rack === 0) - Number(b.rack === 0) || rackDistance(a.rack, fastRacks) - rackDistance(b.rack, fastRacks) || b.rack - a.rack || a.side.localeCompare(b.side) || shelfRank(a.shelving) - shelfRank(b.shelving) || (a.item_position ?? 999) - (b.item_position ?? 999));
+      const brandsInZone = new Map<string, SkuInfo[]>();
+      for (const info of zoneSkus) brandsInZone.set(info.brand, [...(brandsInZone.get(info.brand) ?? []), info]);
+      const score = (list: SkuInfo[]) => [list.filter(item => item.skuClass === 'fast').length, list.filter(item => item.skuClass === 'medium').length, list.reduce((sum, item) => sum + item.soldQty, 0)];
+      const order = [...brandsInZone.entries()].sort(([na, a], [nb, b]) => {
+        const [fa, ma, sa] = score(a); const [fb, mb, sb] = score(b);
+        return fb! - fa! || mb! - ma! || sb! - sa! || na.localeCompare(nb);
+      });
+      let cursor = 0;
+      let remainingNeed = zoneSkus.length;
+      const unitOwners = new Map<string, Set<string>>();
+      for (const [brand, list] of order) {
+        // Hindari berbagi rak dengan merek lain bila masih ada slot cadangan: lompat ke awal rak berikutnya.
+        if (cursor > 0 && cursor < sequence.length && unitKey(sequence[cursor]!) === unitKey(sequence[cursor - 1]!)) {
+          let next = cursor;
+          while (next < sequence.length && unitKey(sequence[next]!) === unitKey(sequence[cursor - 1]!)) next++;
+          if (sequence.length - next >= remainingNeed) cursor = next;
+        }
+        const block = sequence.slice(cursor, cursor + list.length);
+        cursor += list.length;
+        remainingNeed -= list.length;
+        for (const slot of block) unitOwners.set(unitKey(slot), new Set([...(unitOwners.get(unitKey(slot)) ?? []), brand]));
+        pools.push({ slots: block, skus: list });
+      }
+      for (const [unit, owners] of unitOwners) {
+        if (owners.size > 1) {
+          const [zone, side, rack] = unit.split('|');
+          conflicts.push(`Zona ${zone} sisi ${side} rak ${rack} dipakai bersama ${[...owners].join(' & ')} — kapasitas rak tidak pas dengan jumlah SKU merek. Alternatif: tambah slot di rak bersebelahan atau pisahkan sebagian SKU Slow/No Stock.`);
+        }
+      }
+      if (zoneSkus.length > sequence.length) conflicts.push(`Zona ${zoneKey.split('|')[1]} kekurangan ${zoneSkus.length - sequence.length} slot — SKU Slow/No Stock terakhir tidak mendapat slot.`);
+    }
   }
 
   const assignments = new Map<string, { slot: Slot | null; reason: string }>();
