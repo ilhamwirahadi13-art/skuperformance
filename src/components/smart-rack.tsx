@@ -144,8 +144,6 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
             ))}
           </div>
         )}
-        <div className="hidden">
-        </div>
       </div>
 
       {results && (
