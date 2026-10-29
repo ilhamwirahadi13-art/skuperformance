@@ -77,10 +77,14 @@ export function pickAutoFastRacks(slots: Slot[], fastCount: number): number[] {
 
 export interface AisleInput { key: string; label: string; rows: WarehouseRow[]; classes: Map<string, SkuInfo>; manualFastRacks?: number[] | undefined;
   /** Rak Fast Moving pilihan pengguna per merek (lorong multi-brand). */
-  brandFastRacks?: Record<string, number[]> | undefined }
+  brandFastRacks?: Record<string, number[]> | undefined;
+  /** Rencana rak per kelas untuk merek tertentu (Fast, Medium, Slow + No Stock); urutan rak = urutan pengisian. */
+  brandClassRacks?: Record<string, ClassRackPlan> | undefined }
+
+export interface ClassRackPlan { fast: number[]; medium: number[]; slow: number[] }
 
 /** Optimasi satu lorong. Hasil berupa simulasi: tidak menulis ke data aktual. */
-export function optimizeAisle({ key, label, rows, classes, manualFastRacks, brandFastRacks = {} }: AisleInput): AisleResult {
+export function optimizeAisle({ key, label, rows, classes, manualFastRacks, brandFastRacks = {}, brandClassRacks = {} }: AisleInput): AisleResult {
   const slots = buildSlots(rows);
   const rackOptions = [...new Set(slots.map(slot => slot.rack))].sort((a, b) => a - b);
   const brands = [...new Set(rows.map(row => row.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -122,7 +126,14 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
   const pools: { slots: Slot[]; skus: SkuInfo[]; fastRacks?: number[] }[] = [];
   const conflicts: string[] = [];
   const unitKey = (slot: Slot) => `${slot.zone}|${slot.side}|${slot.rack}`;
-  if (mode === 'manual') {
+  const planOf = (brand: string): ClassRackPlan | undefined => {
+    const plan = brandClassRacks[brand];
+    if (!plan) return undefined;
+    const valid = { fast: plan.fast.filter(rack => rackOptions.includes(rack)), medium: plan.medium.filter(rack => rackOptions.includes(rack)), slow: plan.slow.filter(rack => rackOptions.includes(rack)) };
+    return valid.fast.length || valid.medium.length || valid.slow.length ? valid : undefined;
+  };
+  const planned: { sku: string; slot: Slot | null; reason: string }[] = [];
+  if (mode === 'manual' && !brands.some(brand => planOf(brand))) {
     const byBrand = new Map<string, { slots: Slot[]; skus: SkuInfo[] }>();
     for (const info of infos) {
       const slot = current.get(info.sku)!;
@@ -155,8 +166,39 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
       });
       const free = [...sequence];
       let remainingNeed = zoneSkus.length;
+      // Merek dengan rencana rak per kelas ditempatkan lebih dulu, langsung ke rak kelasnya.
+      for (const [brand, list] of [...brandsInZone.entries()]) {
+        const plan = planOf(brand);
+        if (!plan) continue;
+        brandsInZone.delete(brand);
+        const tiers: [string, number[], SkuInfo[]][] = [
+          ['Fast Moving', plan.fast, list.filter(item => item.skuClass === 'fast')],
+          ['Medium Moving', plan.medium, list.filter(item => item.skuClass === 'medium')],
+          ['Slow Moving & No Stock', plan.slow, list.filter(item => item.skuClass === 'slow' || item.skuClass === 'nostock')],
+        ];
+        const overflow: { info: SkuInfo; racks: number[]; label: string }[] = [];
+        for (const [tierLabel, racks, skus] of tiers) {
+          const ordered = [...skus].sort((a, b) => classRank(a.skuClass) - classRank(b.skuClass) || b.soldQty - a.soldQty || a.sku.localeCompare(b.sku));
+          const candidates = free.filter(slot => racks.includes(slot.rack)).sort((a, b) =>
+            shelfRank(a.shelving) - shelfRank(b.shelving) || racks.indexOf(a.rack) - racks.indexOf(b.rack) || a.side.localeCompare(b.side) || (a.item_position ?? 999) - (b.item_position ?? 999));
+          ordered.forEach((info, index) => {
+            const slot = candidates[index];
+            if (!slot) { overflow.push({ info, racks, label: tierLabel }); return; }
+            free.splice(free.indexOf(slot), 1);
+            planned.push({ sku: info.sku, slot, reason: `${CLASS_LABEL[info.skuClass]} ${brand} — rak rencana ${tierLabel} (${racks.map(rack => `Rak ${rack}`).join(', ')}), ambalan 3>2>4>1` });
+          });
+          if (racks.length && ordered.length > candidates.length) conflicts.push(`${brand} zona ${zoneKey.split('|')[1]}: rak ${tierLabel} (${racks.map(rack => `Rak ${rack}`).join(', ') || 'belum dipilih'}) hanya ${candidates.length} slot untuk ${ordered.length} SKU — sisanya ke rak terdekat yang masih kosong.`);
+        }
+        for (const { info, racks } of overflow) {
+          const best = [...free].sort((a, b) => rackDistance(a.rack, racks) - rackDistance(b.rack, racks) || shelfRank(a.shelving) - shelfRank(b.shelving))[0];
+          if (best) free.splice(free.indexOf(best), 1);
+          planned.push({ sku: info.sku, slot: best ?? null, reason: best ? `${CLASS_LABEL[info.skuClass]} — rak rencana penuh, dipindah ke rak terdekat` : 'Tidak ada slot tersisa' });
+        }
+        remainingNeed -= list.length;
+      }
       const unitOwners = new Map<string, Set<string>>();
       for (const [brand, list] of order) {
+        if (planOf(brand)) continue;
         const chosen = picksOf(brand);
         let block: Slot[];
         if (chosen.length) {
@@ -196,6 +238,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
   }
 
   const assignments = new Map<string, { slot: Slot | null; reason: string }>();
+  for (const item of planned) assignments.set(item.sku, { slot: item.slot, reason: item.reason });
   for (const pool of pools) {
     const orderedSlots = [...pool.slots].sort(pool.fastRacks ? byFastPriority(pool.fastRacks) : fastSort);
     const orderedSkus = [...pool.skus].sort((a, b) => classRank(a.skuClass) - classRank(b.skuClass) || b.soldQty - a.soldQty || a.sku.localeCompare(b.sku));
