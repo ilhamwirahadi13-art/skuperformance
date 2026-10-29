@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LayoutGudangRouteImport } from './routes/layout-gudang'
-import { Route as RekomendasiPerpindahanRouteImport } from './routes/rekomendasi-perpindahan'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -23,40 +22,31 @@ const LayoutGudangRoute = LayoutGudangRouteImport.update({
   path: '/layout-gudang',
   getParentRoute: () => rootRouteImport,
 } as any)
-const RekomendasiPerpindahanRoute = RekomendasiPerpindahanRouteImport.update({
-  id: '/rekomendasi-perpindahan',
-  path: '/rekomendasi-perpindahan',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/layout-gudang': typeof LayoutGudangRoute
-  '/rekomendasi-perpindahan': typeof RekomendasiPerpindahanRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/layout-gudang': typeof LayoutGudangRoute
-  '/rekomendasi-perpindahan': typeof RekomendasiPerpindahanRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/layout-gudang': typeof LayoutGudangRoute
-  '/rekomendasi-perpindahan': typeof RekomendasiPerpindahanRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/layout-gudang' | '/rekomendasi-perpindahan'
+  fullPaths: '/' | '/layout-gudang'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/layout-gudang' | '/rekomendasi-perpindahan'
-  id: '__root__' | '/' | '/layout-gudang' | '/rekomendasi-perpindahan'
+  to: '/' | '/layout-gudang'
+  id: '__root__' | '/' | '/layout-gudang'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LayoutGudangRoute: typeof LayoutGudangRoute
-  RekomendasiPerpindahanRoute: typeof RekomendasiPerpindahanRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -75,20 +65,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutGudangRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/rekomendasi-perpindahan': {
-      id: '/rekomendasi-perpindahan'
-      path: '/rekomendasi-perpindahan'
-      fullPath: '/rekomendasi-perpindahan'
-      preLoaderRoute: typeof RekomendasiPerpindahanRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LayoutGudangRoute: LayoutGudangRoute,
-  RekomendasiPerpindahanRoute: RekomendasiPerpindahanRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
