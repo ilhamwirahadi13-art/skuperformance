@@ -277,3 +277,28 @@ describe('setting manual ambalan & urutan', () => {
     expect(applyStructure(slots, {})).toBe(slots);
   });
 });
+
+describe('penempatan manual SKU', () => {
+  const rows = [row('A', 1, 3, 1, 1), row('B', 1, 3, 2, 1), row('C', 2, 1, 1, 0)];
+  const classes = classesOf([['A', 'fast'], ['B', 'medium'], ['C', 'nostock']]);
+
+  it('SKU dipasang di rak, ambalan dan urutan pilihan; SKU di slot itu bertukar tempat', () => {
+    const auto = optimizeAisle({ key: 'D-D', label: 'D', rows, classes });
+    const aSlot = auto.moves.find(m => m.sku === 'A')!.to;
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows, classes, pins: { C: { unit: 'D|D|R|1', shelving: 3, position: 1 } } });
+    const c = result.moves.find(m => m.sku === 'C')!;
+    expect(c).toMatchObject({ toRack: 1, toShelving: 3, reason: 'Penempatan manual pengguna' });
+    expect(c.toSlot.item_position).toBe(1);
+    const holder = result.moves.find(m => m.to === aSlot && m.sku !== 'C');
+    expect(holder).toBeUndefined();
+    const targets = result.moves.map(m => m.to);
+    expect(new Set(targets).size).toBe(3);
+    expect(result.unassigned).toHaveLength(0);
+  });
+
+  it('slot yang tidak ada di lorong tidak diterapkan dan dicatat sebagai konflik', () => {
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows, classes, pins: { C: { unit: 'D|D|R|9', shelving: 3, position: 1 } } });
+    expect(result.moves.find(m => m.sku === 'C')!.reason).not.toBe('Penempatan manual pengguna');
+    expect(result.conflicts.some(text => text.includes('Penempatan manual C'))).toBe(true);
+  });
+});
