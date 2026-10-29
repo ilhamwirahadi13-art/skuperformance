@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { RackLocationReview } from '@/components/rack-review';
 import { fetchSharedRows } from '@/lib/sync';
 import { downloadRowsCsv, number, shortName, type WarehouseRow } from '@/lib/warehouse';
-import { afterRows, beforeRows, classifySkus, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass } from '@/lib/optimize';
+import { afterRows, beforeRows, classifySkus, relayoutScope, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass } from '@/lib/optimize';
 import { rackReviewGroups } from '@/lib/racks';
 
 type Status = 'draft' | 'review' | 'approved' | 'rejected';
@@ -31,7 +31,9 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
     return () => { cancelled = true; };
   }, []);
 
-  const groups = useMemo(() => rackReviewGroups(layoutRows), [layoutRows]);
+  // Zona yang tidak ada di Ringkasan tidak ikut relayout After.
+  const scope = useMemo(() => relayoutScope(layoutRows, summaryRows), [layoutRows, summaryRows]);
+  const groups = useMemo(() => rackReviewGroups(scope.included), [scope]);
   const [aisleKey, setAisleKey] = useState<string>('all');
   const group = aisleKey === 'all' ? undefined : groups.find(item => item.key === aisleKey);
 
@@ -145,6 +147,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
             </details>
           ))}
           <div className="data-note mb-4"><CircleDashed size={13} className="mt-0.5 shrink-0" /><p>Sumber data — <strong>Kelas & nilai heatmap:</strong> stok terjual (sell out) tab Ringkasan, {number(summarySkuCount)} SKU · <strong>Posisi & slot:</strong> Layout Gudang, {number(totalSlots)} slot. SKU di layout tanpa sell out di Ringkasan = No Stock (nilai 0). Unduh CSV memakai stok fisik Layout Gudang di koordinat baru.</p></div>
+          {scope.excludedZones.length > 0 && <div className="data-note mb-4"><XCircle size={13} className="mt-0.5 shrink-0" /><p>Zona tidak ada di Ringkasan sehingga tidak ikut relayout After (tetap seperti Layout Gudang): {scope.excludedZones.join(', ')}.</p></div>}
           {shortages.map(result => (
             <div className="data-note mb-4" key={result.key}><XCircle size={13} className="mt-0.5 shrink-0" /><p>{aisleName(result.key, result.label)}: {result.shortageSuggestion}</p></div>
           ))}
