@@ -187,7 +187,13 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
       pool.skus.push(info);
       byBrand.set(keyOf, pool);
     }
-    pools.push(...byBrand.values());
+    // Rak dengan setting manual memakai slot hasil setting (ambalan/urutan baru) milik merek yang menempatinya.
+    const claimed = new Set<string>();
+    for (const pool of byBrand.values()) {
+      const units = new Set(pool.slots.filter(overridden).map(structureUnitKey).filter(unit => !claimed.has(unit)));
+      for (const unit of units) claimed.add(unit);
+      pools.push({ skus: pool.skus, slots: [...pool.slots.filter(slot => !overridden(slot)), ...slots.filter(slot => overridden(slot) && units.has(structureUnitKey(slot)))] });
+    }
   } else {
     const zones = new Map<string, SkuInfo[]>();
     for (const info of infos) {
@@ -315,12 +321,12 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
       from: coordinateLabel({ ...from, sku: info.sku, name: info.name, brand: info.brand, qty: 0 } as WarehouseRow),
       to: coordinateLabel({ ...target.slot, sku: info.sku, name: info.name, brand: info.brand, qty: 0 } as WarehouseRow),
       fromRack: from.rack, toRack: target.slot.rack, toShelving: target.slot.shelving,
-      moved, reason: moved ? target.reason : 'Tetap di lokasi semula',
+      moved, reason: moved ? target.reason : 'Tetap di lokasi semula', fromSlot: from, toSlot: target.slot,
     });
   }
 
   return {
-    key, label, brands, mode, rackOptions, fastRacks, slots, moves, unassigned,
+    key, label, brands, mode, rackOptions, fastRacks, slots, currentSlots, moves, unassigned,
     shortage, shortageSuggestion, conflicts, counts,
     usedSlots: assignments.size - unassigned.length,
     distanceBefore, distanceAfter,
@@ -338,15 +344,12 @@ export function optimizeLayout(layoutRows: WarehouseRow[], summaryRows: Warehous
 /** Nilai heatmap simulasi: 'sold' = stok terjual dari Ringkasan (dasar optimasi), 'stock' = stok fisik Layout Gudang. */
 export type HeatValue = 'sold' | 'stock';
 
-const slotOf = (result: AisleResult, label: string, move: Move) =>
-  result.slots.find(candidate => coordinateLabel({ ...candidate, sku: move.sku, name: move.name, brand: move.brand, qty: 0 } as WarehouseRow) === label)!;
-
-/** Baris sintetis susunan After: posisi dari slot Layout Gudang, nilai dari sell out Ringkasan (default). */
+/** Baris sintetis susunan After: posisi dari slot Layout Gudang (+ setting manual), nilai dari sell out Ringkasan (default). */
 export function afterRows(result: AisleResult, sourceRows: WarehouseRow[], value: HeatValue = 'sold'): WarehouseRow[] {
   const stock = new Map<string, number>();
   for (const row of sourceRows) if (!stock.has(row.sku)) stock.set(row.sku, row.qty);
   return result.moves.map(move => {
-    const slot = slotOf(result, move.to, move);
+    const slot = move.toSlot;
     return { sku: move.sku, name: move.name, brand: move.brand, location_type: slot.location_type, zone: slot.zone, side: slot.side, rack: slot.rack, shelving: slot.shelving, item_position: slot.item_position, qty: value === 'sold' ? move.soldQty : stock.get(move.sku) ?? 0 };
   });
 }
@@ -354,9 +357,14 @@ export function afterRows(result: AisleResult, sourceRows: WarehouseRow[], value
 /** Baris sintetis susunan Before dengan nilai sell out Ringkasan pada posisi Layout Gudang saat ini. */
 export function beforeRows(result: AisleResult): WarehouseRow[] {
   return result.moves.map(move => {
-    const slot = slotOf(result, move.from, move);
+    const slot = move.fromSlot;
     return { sku: move.sku, name: move.name, brand: move.brand, location_type: slot.location_type, zone: slot.zone, side: slot.side, rack: slot.rack, shelving: slot.shelving, item_position: slot.item_position, qty: move.soldQty };
   });
+}
+
+/** Kerangka rak After (semua slot, termasuk ambalan/urutan hasil setting manual) untuk heatmap. */
+export function structureRows(result: AisleResult): WarehouseRow[] {
+  return result.slots.map(slot => ({ sku: '', name: '', brand: '', location_type: slot.location_type, zone: slot.zone, side: slot.side, rack: slot.rack, shelving: slot.shelving, item_position: slot.item_position, qty: 0 }));
 }
 
 /** Lokasi fisik zona; Promotion Display (L) berbagi rak dengan Display (D). */
