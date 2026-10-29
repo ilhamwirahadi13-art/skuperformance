@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { RackLocationReview } from '@/components/rack-review';
 import { fetchSharedRows } from '@/lib/sync';
 import { downloadRowsCsv, number, shortName, type WarehouseRow } from '@/lib/warehouse';
-import { afterRows, beforeRows, classifySkus, rackStructure, relayoutScope, structureRows, structureUnitKey, type ClassRackPlan, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass, type StructureOverrides } from '@/lib/optimize';
+import { afterRows, applyStructure, beforeRows, buildSlots, classifySkus, rackStructure, relayoutScope, structureRows, structureUnitKey, type ClassRackPlan, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass, type SkuPins, type StructureOverrides } from '@/lib/optimize';
 import { rackReviewGroups } from '@/lib/racks';
 
 type Status = 'draft' | 'review' | 'approved' | 'rejected';
@@ -84,22 +84,56 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
     const next = { ...structure, [unit]: draft };
     setStructure(next);
     toast.success(`Setting ${unitLabel(unit)} disimpan: ${draft.length} ambalan.`);
-    if (results) run(next);
+    if (results) run({ structure: next });
   };
   const removeStructure = (key: string) => {
     const next = { ...structure };
     delete next[key];
     setStructure(next);
     if (key === unit) setDraft(rackStructure(layoutRows, key));
-    if (results) run(next);
+    if (results) run({ structure: next });
   };
 
-  function run(structureOverride: StructureOverrides = structure) {
+  // Penempatan manual SKU (simulasi): pilih SKU lalu rak, ambalan dan urutan tujuannya.
+  const [pins, setPins] = useState<SkuPins>({});
+  const [pinSku, setPinSku] = useState('');
+  const [pinUnit, setPinUnit] = useState('');
+  const [pinShelf, setPinShelf] = useState('');
+  const [pinPos, setPinPos] = useState('');
+  const groupSkus = useMemo(() => {
+    const map = new Map<string, WarehouseRow>();
+    for (const row of group?.rows ?? []) if (!map.has(row.sku)) map.set(row.sku, row);
+    return map;
+  }, [group]);
+  const pinRow = groupSkus.get(pinSku.trim());
+  // Slot tujuan mengikuti struktur After (Layout Gudang + setting manual ambalan & urutan).
+  const pinSlots = useMemo(() => (group && pinUnit ? applyStructure(buildSlots(group.rows), structure).filter(slot => structureUnitKey(slot) === pinUnit) : []), [group, pinUnit, structure]);
+  const pinShelves = [...new Set(pinSlots.map(slot => slot.shelving))].sort((a, b) => b - a);
+  const pinPositions = pinSlots.filter(slot => String(slot.shelving) === pinShelf).map(slot => slot.item_position).sort((a, b) => (a ?? 999) - (b ?? 999));
+  const posValue = (position: number | null) => (position === null ? 'x' : String(position));
+  const addPin = () => {
+    if (!pinRow || !pinUnit || !pinShelf || !pinPos) return;
+    const next: SkuPins = { ...pins, [pinRow.sku]: { unit: pinUnit, shelving: Number(pinShelf), position: pinPos === 'x' ? null : Number(pinPos) } };
+    setPins(next);
+    toast.success(`${pinRow.sku} ditempatkan manual di ${unitLabel(pinUnit)} · Ambalan ${pinShelf} · Urutan ${pinPos === 'x' ? '-' : pinPos}.`);
+    setPinSku(''); setPinPos('');
+    run({ pins: next });
+  };
+  const removePin = (sku: string) => {
+    const next = { ...pins };
+    delete next[sku];
+    setPins(next);
+    if (results) run({ pins: next });
+  };
+
+  function run(overrides: { structure?: StructureOverrides; pins?: SkuPins } = {}) {
     if (!summaryRows.length) { toast.error('Data Ringkasan kosong — unggah data penjualan di tab Ringkasan dulu.'); return; }
     // Klasifikasi dihitung dari data Ringkasan penuh (Pareto ABC yang sudah ada); semua lorong dioptimasi sekaligus.
     const classes = classifySkus(summaryRows, layoutRows);
+    const structureOverride = overrides.structure ?? structure;
+    const pinOverride = overrides.pins ?? pins;
     setResults(groups.map(item => {
-      return optimizeAisle({ key: item.key, label: item.label, rows: item.rows, classes, brandClassRacks: plans, structure: structureOverride });
+      return optimizeAisle({ key: item.key, label: item.label, rows: item.rows, classes, brandClassRacks: plans, structure: structureOverride, pins: pinOverride });
     }));
     setStatus('draft');
     setBrandFilter('all'); setRackFilter('all'); setShelfFilter('all'); setClassFilter('all');
@@ -140,7 +174,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-2">
             <p className="text-xs font-medium">Lorong</p>
-            <Select value={aisleKey} onValueChange={value => { setAisleKey(value); setUnit(''); setDraft([]); }}>
+            <Select value={aisleKey} onValueChange={value => { setAisleKey(value); setUnit(''); setDraft([]); setPinUnit(''); setPinShelf(''); setPinPos(''); setPinSku(''); }}>
               <SelectTrigger className="w-56 bg-card text-xs" aria-label="Pilih lorong"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Semua lorong ({groups.length})</SelectItem>
