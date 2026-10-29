@@ -169,8 +169,6 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
         } else {
           let start = 0;
           // Hindari berbagi rak dengan merek lain bila masih ada slot cadangan: lompat ke awal rak berikutnya.
-          const lastUsed = sequence.find((slot, index) => index > 0 && !free.includes(slot) && free.includes(sequence[index - 1]!) === false && false);
-          void lastUsed;
           if (free.length && free.length < sequence.length) {
             const first = free[0]!;
             const unitTaken = sequence.some(slot => !free.includes(slot) && unitKey(slot) === unitKey(first));
