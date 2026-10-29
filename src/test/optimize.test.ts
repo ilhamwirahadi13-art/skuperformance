@@ -284,13 +284,13 @@ describe('penempatan manual SKU', () => {
 
   it('SKU dipasang di rak, ambalan dan urutan pilihan; SKU di slot itu bertukar tempat', () => {
     const auto = optimizeAisle({ key: 'D-D', label: 'D', rows, classes });
-    const aSlot = auto.moves.find(m => m.sku === 'A')!.to;
+    const cAuto = auto.moves.find(m => m.sku === 'C')!.to;
+    const holderSku = auto.moves.find(m => m.toRack === 1 && m.toShelving === 3 && m.toSlot.item_position === 1)!.sku;
     const result = optimizeAisle({ key: 'D-D', label: 'D', rows, classes, pins: { C: { unit: 'D|D|R|1', shelving: 3, position: 1 } } });
     const c = result.moves.find(m => m.sku === 'C')!;
     expect(c).toMatchObject({ toRack: 1, toShelving: 3, reason: 'Penempatan manual pengguna' });
     expect(c.toSlot.item_position).toBe(1);
-    const holder = result.moves.find(m => m.to === aSlot && m.sku !== 'C');
-    expect(holder).toBeUndefined();
+    expect(result.moves.find(m => m.sku === holderSku)!.to).toBe(cAuto);
     const targets = result.moves.map(m => m.to);
     expect(new Set(targets).size).toBe(3);
     expect(result.unassigned).toHaveLength(0);
