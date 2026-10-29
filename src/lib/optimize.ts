@@ -187,7 +187,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
             free.splice(free.indexOf(slot), 1);
             planned.push({ sku: info.sku, slot, reason: `${CLASS_LABEL[info.skuClass]} ${brand} — rak rencana ${tierLabel} (${racks.map(rack => `Rak ${rack}`).join(', ')}), ambalan 3>2>4>1` });
           });
-          if (ordered.length > candidates.length) conflicts.push(`${brand} zona ${zoneKey.split('|')[1]}: rak ${tierLabel} (${racks.map(rack => `Rak ${rack}`).join(', ') || 'belum dipilih'}) hanya ${candidates.length} slot untuk ${ordered.length} SKU — sisanya ke rak terdekat yang masih kosong.`);
+          if (racks.length && ordered.length > candidates.length) conflicts.push(`${brand} zona ${zoneKey.split('|')[1]}: rak ${tierLabel} (${racks.map(rack => `Rak ${rack}`).join(', ') || 'belum dipilih'}) hanya ${candidates.length} slot untuk ${ordered.length} SKU — sisanya ke rak terdekat yang masih kosong.`);
         }
         for (const { info, racks } of overflow) {
           const best = [...free].sort((a, b) => rackDistance(a.rack, racks) - rackDistance(b.rack, racks) || shelfRank(a.shelving) - shelfRank(b.shelving))[0];
