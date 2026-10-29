@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { RackLocationReview } from '@/components/rack-review';
 import { fetchSharedRows } from '@/lib/sync';
 import { downloadRowsCsv, number, shortName, type WarehouseRow } from '@/lib/warehouse';
-import { afterRows, beforeRows, classifySkus, relayoutScope, type ClassRackPlan, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass } from '@/lib/optimize';
+import { afterRows, beforeRows, classifySkus, rackStructure, relayoutScope, structureRows, structureUnitKey, type ClassRackPlan, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass, type StructureOverrides } from '@/lib/optimize';
 import { rackReviewGroups } from '@/lib/racks';
 
 type Status = 'draft' | 'review' | 'approved' | 'rejected';
@@ -61,12 +61,44 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
   };
   const TIERS: [keyof ClassRackPlan, string][] = [['fast', 'Fast Moving'], ['medium', 'Medium Moving'], ['slow', 'Slow & No Stock']];
 
-  function run() {
+  // Setting manual struktur rak (simulasi): ubah jumlah ambalan dan urutan item per ambalan untuk rak tertentu.
+  const [structure, setStructure] = useState<StructureOverrides>({});
+  const [unit, setUnit] = useState('');
+  const [draft, setDraft] = useState<number[]>([]);
+  const units = useMemo(() => {
+    const map = new Map<string, WarehouseRow>();
+    for (const row of group?.rows ?? []) if (!map.has(structureUnitKey(row))) map.set(structureUnitKey(row), row);
+    return [...map.entries()].sort(([, a], [, b]) => a.zone.localeCompare(b.zone) || a.side.localeCompare(b.side) || a.rack - b.rack);
+  }, [group]);
+  const unitLabel = (key: string) => { const [, zone, side, rack] = key.split('|'); return `Zona ${zone} · Sisi ${side} · Rak ${rack}`; };
+  const currentStructure = unit ? rackStructure(layoutRows, unit) : [];
+  const pickUnit = (key: string) => { setUnit(key); setDraft(structure[key] ?? rackStructure(layoutRows, key)); };
+  const setShelfCount = (count: number) => {
+    const safe = Math.max(1, Math.min(10, Math.round(count) || 1));
+    setDraft(Array.from({ length: safe }, (_, index) => draft[index] ?? draft[draft.length - 1] ?? 1));
+  };
+  const setPositions = (index: number, count: number) => setDraft(draft.map((value, i) => (i === index ? Math.max(1, Math.min(60, Math.round(count) || 1)) : value)));
+  const saveStructure = () => {
+    if (!unit || !draft.length) return;
+    const next = { ...structure, [unit]: draft };
+    setStructure(next);
+    toast.success(`Setting ${unitLabel(unit)} disimpan: ${draft.length} ambalan.`);
+    if (results) run(next);
+  };
+  const removeStructure = (key: string) => {
+    const next = { ...structure };
+    delete next[key];
+    setStructure(next);
+    if (key === unit) setDraft(rackStructure(layoutRows, key));
+    if (results) run(next);
+  };
+
+  function run(structureOverride: StructureOverrides = structure) {
     if (!summaryRows.length) { toast.error('Data Ringkasan kosong — unggah data penjualan di tab Ringkasan dulu.'); return; }
     // Klasifikasi dihitung dari data Ringkasan penuh (Pareto ABC yang sudah ada); semua lorong dioptimasi sekaligus.
     const classes = classifySkus(summaryRows, layoutRows);
     setResults(groups.map(item => {
-      return optimizeAisle({ key: item.key, label: item.label, rows: item.rows, classes, brandClassRacks: plans });
+      return optimizeAisle({ key: item.key, label: item.label, rows: item.rows, classes, brandClassRacks: plans, structure: structureOverride });
     }));
     setStatus('draft');
     setBrandFilter('all'); setRackFilter('all'); setShelfFilter('all'); setClassFilter('all');
