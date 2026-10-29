@@ -24,6 +24,10 @@ export interface AisleResult {
 /** Setting manual struktur rak (simulasi): kunci rak → jumlah urutan item per ambalan; indeks 0 = ambalan 1. */
 export type StructureOverrides = Record<string, number[]>;
 
+/** Penempatan manual SKU (simulasi): SKU → rak (structureUnitKey), ambalan dan urutan item tujuan. */
+export interface SkuPin { unit: string; shelving: number; position: number | null }
+export type SkuPins = Record<string, SkuPin>;
+
 /** Kunci fisik rak; Promotion Display (L) berbagi rak dengan Display (D). */
 export const structureUnitKey = (row: Pick<WarehouseRow, 'location_type' | 'zone' | 'side' | 'rack'>) =>
   `${(row.location_type ?? 'D') === 'L' ? 'D' : row.location_type ?? 'D'}|${row.zone}|${row.side}|${row.rack}`;
@@ -121,12 +125,14 @@ export interface AisleInput { key: string; label: string; rows: WarehouseRow[]; 
   /** Rencana rak per kelas untuk merek tertentu (Fast, Medium, Slow + No Stock); urutan rak = urutan pengisian. */
   brandClassRacks?: Record<string, ClassRackPlan> | undefined;
   /** Setting manual jumlah ambalan & urutan item per rak (hanya simulasi After). */
-  structure?: StructureOverrides | undefined }
+  structure?: StructureOverrides | undefined;
+  /** Penempatan manual SKU ke slot tertentu; SKU yang semula di slot itu bertukar tempat. */
+  pins?: SkuPins | undefined }
 
 export interface ClassRackPlan { fast: number[]; medium: number[]; slow: number[] }
 
 /** Optimasi satu lorong. Hasil berupa simulasi: tidak menulis ke data aktual. */
-export function optimizeAisle({ key, label, rows, classes, manualFastRacks, brandFastRacks = {}, brandClassRacks = {}, structure = {} }: AisleInput): AisleResult {
+export function optimizeAisle({ key, label, rows, classes, manualFastRacks, brandFastRacks = {}, brandClassRacks = {}, structure = {}, pins = {} }: AisleInput): AisleResult {
   const currentSlots = buildSlots(rows);
   const slots = applyStructure(currentSlots, structure);
   const overridden = (slot: Slot) => Boolean(structure[structureUnitKey(slot)]);
@@ -302,6 +308,22 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
     });
   }
 
+  // Penempatan manual pengguna diterapkan terakhir: SKU dipasang di slot pilihan, SKU yang semula di slot
+  // itu bertukar ke slot hasil otomatis SKU tersebut. SKU hanya bisa dipasang di slot lorong ini.
+  const pinned = new Set<string>();
+  for (const [sku, pin] of Object.entries(pins)) {
+    const mine = assignments.get(sku);
+    if (!mine) continue;
+    const slot = slots.find(item => structureUnitKey(item) === pin.unit && item.shelving === pin.shelving && (item.item_position ?? null) === pin.position);
+    const where = `${pin.unit.split('|').slice(1).join(' · ')} · ambalan ${pin.shelving} · urutan ${pin.position ?? '-'}`;
+    if (!slot) { conflicts.push(`Penempatan manual ${sku}: slot ${where} tidak ada di lorong ini — tidak diterapkan.`); continue; }
+    const holder = [...assignments.entries()].find(([other, item]) => other !== sku && item.slot?.key === slot.key)?.[0];
+    if (holder && pinned.has(holder)) { conflicts.push(`Penempatan manual ${sku}: slot ${where} sudah dipakai penempatan manual ${holder} — tidak diterapkan.`); continue; }
+    if (holder) assignments.set(holder, { slot: mine.slot, reason: mine.slot ? `Bertukar slot dengan ${sku} (penempatan manual)` : 'Slotnya dipakai penempatan manual — tidak ada slot tersisa' });
+    assignments.set(sku, { slot, reason: 'Penempatan manual pengguna' });
+    pinned.add(sku);
+  }
+
   const moves: Move[] = [];
   const unassigned: SkuInfo[] = [];
   let distanceBefore = 0;
@@ -321,7 +343,7 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
       from: coordinateLabel({ ...from, sku: info.sku, name: info.name, brand: info.brand, qty: 0 } as WarehouseRow),
       to: coordinateLabel({ ...target.slot, sku: info.sku, name: info.name, brand: info.brand, qty: 0 } as WarehouseRow),
       fromRack: from.rack, toRack: target.slot.rack, toShelving: target.slot.shelving,
-      moved, reason: moved ? target.reason : 'Tetap di lokasi semula', fromSlot: from, toSlot: target.slot,
+      moved, reason: moved || pinned.has(info.sku) ? target.reason : 'Tetap di lokasi semula', fromSlot: from, toSlot: target.slot,
     });
   }
 
