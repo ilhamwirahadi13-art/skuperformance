@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterRows, beforeRows, buildSlots, classifySkus, optimizeAisle, pickAutoFastRacks, SHELF_PRIORITY, type SkuInfo } from '@/lib/optimize';
+import { afterRows, beforeRows, buildSlots, relayoutScope, classifySkus, optimizeAisle, pickAutoFastRacks, SHELF_PRIORITY, type SkuInfo } from '@/lib/optimize';
 import type { WarehouseRow } from '@/lib/warehouse';
 
 const row = (sku: string, rack: number, shelving: number, position: number, qty: number, brand = 'Wardah', zone = 'D', side = 'R'): WarehouseRow =>
@@ -186,5 +186,19 @@ describe('sumber data After', () => {
     expect(after.find(r => r.sku === 'S1')).toMatchObject({ qty: 3, rack: 1, shelving: 1 });
     expect(afterRows(result, layout, 'stock').find(r => r.sku === 'F1')!.qty).toBe(7);
     expect(beforeRows(result).find(r => r.sku === 'F1')).toMatchObject({ qty: 120, rack: 1, shelving: 1 });
+  });
+});
+
+describe('relayoutScope', () => {
+  it('zona yang tidak ada di Ringkasan tidak masuk relayout After; L dihitung sebagai rak Display', () => {
+    const summary = [row('A', 1, 1, 1, 5, 'Wardah', 'BA')];
+    const layout = [
+      row('A', 1, 1, 1, 5, 'Wardah', 'BA'),
+      { ...row('P', 2, 1, 1, 5, 'Wardah', 'BA'), location_type: 'L' as const },
+      row('X', 1, 1, 1, 5, 'Wardah', 'AA'),
+    ];
+    const { included, excludedZones } = relayoutScope(layout, summary);
+    expect(included.map(r => r.sku)).toEqual(['A', 'P']);
+    expect(excludedZones).toEqual(['AA']);
   });
 });

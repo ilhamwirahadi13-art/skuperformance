@@ -252,4 +252,15 @@ export function beforeRows(result: AisleResult): WarehouseRow[] {
   });
 }
 
+/** Lokasi fisik zona; Promotion Display (L) berbagi rak dengan Display (D). */
+const zoneScopeKey = (row: Pick<WarehouseRow, 'location_type' | 'zone'>) => `${(row.location_type ?? 'D') === 'L' ? 'D' : row.location_type ?? 'D'}|${row.zone}`;
+
+/** Hanya zona yang tercatat di Ringkasan yang ikut relayout After; zona lain tetap apa adanya. */
+export function relayoutScope(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]) {
+  const summaryZones = new Set(summaryRows.map(zoneScopeKey));
+  const included = layoutRows.filter(row => summaryZones.has(zoneScopeKey(row)));
+  const excludedZones = [...new Set(layoutRows.filter(row => !summaryZones.has(zoneScopeKey(row))).map(row => row.zone))].sort((a, b) => a.localeCompare(b));
+  return { included, excludedZones };
+}
+
 export { zoneAisle };
