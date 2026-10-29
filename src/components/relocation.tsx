@@ -118,7 +118,7 @@ export function RelocationSection() {
     </div>
     <h3 className="section-title mb-1 mt-6">Heatmap susunan rekomendasi</h3>
     <p className="section-caption mb-4">Tampilan sama seperti heatmap Ringkasan dan Layout Gudang, tetapi isinya susunan next plan — klik rak untuk melihat ambalan dan urutan item rekomendasinya.</p>
-    {groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={recommendedRows} layoutOnly />)}
+    {groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={recommendedRows} layoutOnly structureRows={layoutRows} />)}
     <div className="rack-section mt-6">
       <div className="ranking-toolbar"><div><h3 className="section-title">Tabel rekomendasi per rak</h3><p className="section-caption">Rincian penempatan ambalan dan urutan item hasil rekomendasi</p></div><div className="flex flex-wrap items-center gap-2">
         <Select value={selected?.key ?? ''} onValueChange={setRackKey}><SelectTrigger className="w-56 bg-card text-xs" aria-label="Pilih rak"><SelectValue /></SelectTrigger><SelectContent>{relocations.map(rack => <SelectItem key={rack.key} value={rack.key}>{locationLabel({ location_type: rack.location_type as 'D' })} · Zona {rack.zone} · Sisi {rack.side} · Rak {rack.rack}</SelectItem>)}</SelectContent></Select>
