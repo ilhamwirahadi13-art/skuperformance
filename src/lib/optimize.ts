@@ -308,6 +308,22 @@ export function optimizeAisle({ key, label, rows, classes, manualFastRacks, bran
     });
   }
 
+  // Penempatan manual pengguna diterapkan terakhir: SKU dipasang di slot pilihan, SKU yang semula di slot
+  // itu bertukar ke slot hasil otomatis SKU tersebut. SKU hanya bisa dipasang di slot lorong ini.
+  const pinned = new Set<string>();
+  for (const [sku, pin] of Object.entries(pins)) {
+    const mine = assignments.get(sku);
+    if (!mine) continue;
+    const slot = slots.find(item => structureUnitKey(item) === pin.unit && item.shelving === pin.shelving && (item.item_position ?? null) === pin.position);
+    const where = `${pin.unit.split('|').slice(1).join(' · ')} · ambalan ${pin.shelving} · urutan ${pin.position ?? '-'}`;
+    if (!slot) { conflicts.push(`Penempatan manual ${sku}: slot ${where} tidak ada di lorong ini — tidak diterapkan.`); continue; }
+    const holder = [...assignments.entries()].find(([other, item]) => other !== sku && item.slot?.key === slot.key)?.[0];
+    if (holder && pinned.has(holder)) { conflicts.push(`Penempatan manual ${sku}: slot ${where} sudah dipakai penempatan manual ${holder} — tidak diterapkan.`); continue; }
+    if (holder) assignments.set(holder, { slot: mine.slot, reason: mine.slot ? `Bertukar slot dengan ${sku} (penempatan manual)` : 'Slotnya dipakai penempatan manual — tidak ada slot tersisa' });
+    assignments.set(sku, { slot, reason: 'Penempatan manual pengguna' });
+    pinned.add(sku);
+  }
+
   const moves: Move[] = [];
   const unassigned: SkuInfo[] = [];
   let distanceBefore = 0;
