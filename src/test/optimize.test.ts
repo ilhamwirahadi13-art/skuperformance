@@ -143,6 +143,8 @@ describe('multi-brand clustering', () => {
     const rows = [
       ...[1, 2, 3, 4].flatMap(rack => [1, 2].map(pos => row(`W${rack}${pos}`, rack, 3, pos, 1, rack % 2 ? 'Wardah' : 'Emina'))),
       row('SPARE', 5, 3, 1, 1, 'Wardah'), row('SPARE2', 5, 3, 2, 1, 'Emina'),
+      // Slot cadangan: SKU yang sama tercatat di dua slot rak 6.
+      row('SPARE', 6, 3, 1, 1, 'Wardah'), row('SPARE', 6, 3, 2, 1, 'Wardah'),
     ];
     const classes = new Map<string, SkuInfo>(rows.map(r => [r.sku, { sku: r.sku, name: r.sku, brand: r.brand, soldQty: r.brand === 'Wardah' ? 50 : 10, skuClass: r.brand === 'Wardah' ? 'fast' : 'slow' }]));
     const result = optimizeAisle({ key: 'D-D', label: 'D', rows, classes });
