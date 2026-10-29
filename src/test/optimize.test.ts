@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSlots, classifySkus, optimizeAisle, pickAutoFastRacks, SHELF_PRIORITY, type SkuInfo } from '@/lib/optimize';
+import { afterRows, beforeRows, buildSlots, classifySkus, optimizeAisle, pickAutoFastRacks, SHELF_PRIORITY, type SkuInfo } from '@/lib/optimize';
 import type { WarehouseRow } from '@/lib/warehouse';
 
 const row = (sku: string, rack: number, shelving: number, position: number, qty: number, brand = 'Wardah', zone = 'D', side = 'R'): WarehouseRow =>
@@ -170,5 +170,21 @@ describe('pickAutoFastRacks', () => {
 describe('SHELF_PRIORITY', () => {
   it('mengikuti aturan 3 > 2 > 4 > 1', () => {
     expect(SHELF_PRIORITY).toEqual([3, 2, 4, 1]);
+  });
+});
+
+describe('sumber data After', () => {
+  it('nilai After = sell out Ringkasan, posisi = slot Layout Gudang', () => {
+    const layout = [row('F1', 1, 1, 1, 7), row('S1', 2, 3, 1, 9)];
+    const classes = new Map<string, SkuInfo>([
+      ['F1', { sku: 'F1', name: 'F1', brand: 'Wardah', soldQty: 120, skuClass: 'fast' }],
+      ['S1', { sku: 'S1', name: 'S1', brand: 'Wardah', soldQty: 3, skuClass: 'slow' }],
+    ]);
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows: layout, classes, manualFastRacks: [2] });
+    const after = afterRows(result, layout);
+    expect(after.find(r => r.sku === 'F1')).toMatchObject({ qty: 120, rack: 2, shelving: 3 });
+    expect(after.find(r => r.sku === 'S1')).toMatchObject({ qty: 3, rack: 1, shelving: 1 });
+    expect(afterRows(result, layout, 'stock').find(r => r.sku === 'F1')!.qty).toBe(7);
+    expect(beforeRows(result).find(r => r.sku === 'F1')).toMatchObject({ qty: 120, rack: 1, shelving: 1 });
   });
 });
