@@ -76,7 +76,8 @@ export function buildRelocations(summaryRows: WarehouseRow[], layoutRows: Wareho
     const preferred = [3, 4, 2].filter(level => levels.includes(level));
     const rest = levels.filter(level => level !== 1 && !preferred.includes(level)).sort((a, b) => a - b);
     const mainOrder = [...preferred, ...rest];
-    const lowOrder = levels.includes(1) ? [1] : [...mainOrder].reverse();
+    // Terendah mengisi ambalan 1 dulu; jika penuh, meluber ke ambalan lain dari bawah.
+    const lowOrder = [...(levels.includes(1) ? [1] : []), ...levels.filter(level => level !== 1).sort((a, b) => a - b)];
 
     // SKU unik di rak, diurutkan: sell out terbesar dulu, tanpa sell out paling belakang.
     const skuMap = new Map<string, { sku: string; name: string; brand: string; layoutQty: number; rows: WarehouseRow[] }>();
