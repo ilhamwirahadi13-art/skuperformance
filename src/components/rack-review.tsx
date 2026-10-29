@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type WarehouseRow, locationLabel, number, percent, shortName } from '@/lib/warehouse';
-import { type PromotionAisleRow, type RackReview, heatLevel, promotionAisleGrid, rackReviewGroups, reviewRacks, storageRackGrid } from '@/lib/racks';
+import { type PromotionAisleRow, type RackReview, heatLevel, promotionAisleGrid, rackReviewGroups, rackShelfItems, reviewRacks, storageRackGrid } from '@/lib/racks';
 
 // Popup daftar SKU di sebuah rak — muncul langsung di kotak rak yang diklik.
 function RackSkuPopover({ rack, location, children }: { rack: RackReview; location: string; children: React.ReactNode }) {
