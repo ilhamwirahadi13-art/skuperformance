@@ -22,9 +22,10 @@ function downloadCsv(items: RankedSku[]) {
   link.href = url; link.download = 'peringkat-sku-wardah.csv'; link.click(); URL.revokeObjectURL(url);
 }
 
-export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'layout' }) {
+export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'layout' | 'relocation' }) {
   const isLayout = view === 'layout';
-  const config = inventoryConfig(view);
+  const isRelocation = view === 'relocation';
+  const config = inventoryConfig(isRelocation ? 'summary' : view);
   const [rows, setRows] = useState(config.initialRows);
   const [fileName, setFileName] = useState(config.initialName);
   useEffect(() => {
