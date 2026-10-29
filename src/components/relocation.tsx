@@ -3,8 +3,9 @@ import { ChevronLeft, ChevronRight, Download, PackageX, Search } from 'lucide-re
 
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { locationLabel, number, shortName, type WarehouseRow } from '@/lib/warehouse';
-import { heatLevel } from '@/lib/racks';
+import { locationLabel, number, shortName, type LocationType, type WarehouseRow } from '@/lib/warehouse';
+import { rackReviewGroups } from '@/lib/racks';
+import { RackLocationReview } from '@/components/rack-review';
 import { buildRelocations, relocationStats, type RackRelocation } from '@/lib/relocation';
 import { fetchSharedRows } from '@/lib/sync';
 
@@ -34,44 +35,6 @@ function downloadTakeOut(relocations: RackRelocation[]) {
   const link = document.createElement('a');
   link.href = url; link.download = 'take-out-sku.csv'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
-
-/** Pengelompokan lorong sama seperti heatmap Ringkasan/Layout: huruf awal zona, Y zona N & P jadi satu. */
-function relocationGroups(relocations: RackRelocation[]) {
-  const map = new Map<string, RackRelocation[]>();
-  for (const rack of relocations) {
-    const zoneLetter = (rack.zone ?? '').charAt(0).toUpperCase();
-    const key = rack.location_type === 'Y' && (zoneLetter === 'N' || zoneLetter === 'P') ? 'Y-NP' : `${rack.location_type}-${zoneLetter}`;
-    const list = map.get(key);
-    if (list) list.push(rack);
-    else map.set(key, [rack]);
-  }
-  return [...map.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, racks]) => {
-      const zones = [...new Set(racks.map(rack => rack.zone))].sort((a, b) => a.localeCompare(b));
-      const prefix = key.slice(key.indexOf('-') + 1);
-      const label = key === 'Y-NP' ? 'N & P' : zones.length > 1 ? `${prefix} (${zones[0]}–${zones[zones.length - 1]})` : zones[0] ?? '';
-      const location = locationLabel({ location_type: racks[0]?.location_type as 'D' });
-      return { key, racks, zones, label, location };
-    });
-}
-
-/** Heatmap rak per lorong: baris = zona × sisi, kolom = nomor rak, warna = total sell out SKU yang ditempatkan. */
-function RelocationHeatmap({ racks, location, selectedKey, onSelect }: { racks: RackRelocation[]; location: string; selectedKey: string | undefined; onSelect: (key: string) => void }) {
-  const rowKeys = [...new Set(racks.map(rack => `${rack.zone}-${rack.side}`))].sort((a, b) => a.localeCompare(b));
-  const rackNumbers = [...new Set(racks.map(rack => rack.rack))].sort((a, b) => a - b);
-  const sellOut = (rack: RackRelocation) => rack.slots.reduce((sum, slot) => sum + slot.sellOutQty, 0);
-  const maxSellOut = Math.max(0, ...racks.map(sellOut));
-  return <div className="rack-heatmap table-scroll"><table className="heatmap-table"><caption className="sr-only">Heatmap sell out rekomendasi per rak</caption><thead><tr><th>Zona / Sisi</th>{rackNumbers.map(rack => <th key={rack}>{rack}</th>)}</tr></thead><tbody>{rowKeys.map(rowKey => {
-    const [zone, side] = rowKey.split('-');
-    return <tr key={rowKey}><th>Zona {zone} · Sisi {side}</th>{rackNumbers.map(rackNumber => {
-      const rack = racks.find(item => item.zone === zone && item.side === side && item.rack === rackNumber);
-      if (!rack) return <td key={rackNumber}><span className="text-muted-foreground">—</span></td>;
-      const value = sellOut(rack);
-      return <td key={rackNumber}><Button variant="ghost" className={`heat-cell rack-map-cell heat-${heatLevel(value, maxSellOut)}`} aria-label={`Rekomendasi ${location} zona ${zone} sisi ${side} rak ${rackNumber}`} aria-pressed={selectedKey === rack.key} onClick={() => onSelect(rack.key)}><span>{number(value)}</span><span className="rack-map-brands">{rack.slots.length} SKU{rack.takeOut.length ? ` · ${rack.takeOut.length} take out` : ''}</span></Button></td>;
-    })}</tr>;
-  })}</tbody></table></div>;
 }
 
 function RackRecommendationTable({ rack, location, groupFilter, search }: { rack: RackRelocation; location: string; groupFilter: string; search: string }) {
@@ -118,18 +81,28 @@ export function RelocationSection() {
 
   const relocations = useMemo(() => summaryRows && layoutRows ? buildRelocations(summaryRows, layoutRows) : [], [summaryRows, layoutRows]);
   const stats = useMemo(() => relocationStats(relocations), [relocations]);
-  const groups = useMemo(() => relocationGroups(relocations), [relocations]);
 
-  const [selectedByGroup, setSelectedByGroup] = useState<Record<string, string>>({});
+  // Baris "next plan": susunan SKU hasil rekomendasi, qty = sell out Ringkasan — divisualkan
+  // dengan heatmap yang sama persis seperti Ringkasan/Layout Gudang.
+  const recommendedRows = useMemo<WarehouseRow[]>(() => relocations.flatMap(rack => rack.slots.map(slot => ({
+    sku: slot.sku, name: slot.name, brand: slot.brand,
+    location_type: (rack.location_type ?? 'D') as LocationType,
+    zone: rack.zone, side: rack.side, rack: rack.rack,
+    shelving: slot.shelving, item_position: slot.itemPosition, qty: slot.sellOutQty,
+  }))), [relocations]);
+  const groups = useMemo(() => rackReviewGroups(recommendedRows), [recommendedRows]);
+
+  const [rackKey, setRackKey] = useState('');
   const [groupFilter, setGroupFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const selected = relocations.find(rack => rack.key === rackKey) ?? relocations[0];
 
   if (error) return <section className="rack-section"><p className="py-8 text-sm text-muted-foreground">Gagal memuat data Ringkasan dan Layout Gudang. Coba segarkan halaman.</p></section>;
   if (!summaryRows || !layoutRows) return <section className="rack-section"><p className="py-8 text-sm text-muted-foreground">Memuat data Ringkasan dan Layout Gudang…</p></section>;
   if (!layoutRows.length) return <section className="rack-section"><h2 className="section-title mb-3">Rekomendasi perpindahan SKU</h2><p className="py-8 text-sm text-muted-foreground">Layout Gudang masih kosong — unggah data layout terlebih dahulu di tab Layout Gudang.</p></section>;
 
   return <section className="rack-section" aria-label="Rekomendasi perpindahan SKU">
-    <div className="ranking-toolbar"><div><h2 className="section-title">Rekomendasi perpindahan SKU</h2><p className="section-caption">Kelompok dari Pareto Ringkasan (Tertinggi &gt; Menengah &gt; Terendah) · ambalan 3 &gt; 4 &gt; 2, Terendah di ambalan 1 · satu posisi item satu SKU · klik rak di heatmap untuk melihat rekomendasinya</p></div><div className="flex flex-wrap gap-2">
+    <div className="ranking-toolbar"><div><h2 className="section-title">Rekomendasi perpindahan SKU</h2><p className="section-caption">Kelompok dari Pareto Ringkasan (Tertinggi &gt; Menengah &gt; Terendah) · ambalan 3 &gt; 4 &gt; 2, Terendah di ambalan 1 · satu posisi item satu SKU · heatmap menampilkan susunan rekomendasi (next plan)</p></div><div className="flex flex-wrap gap-2">
       <Button variant="outline" size="sm" aria-label="Unduh rekomendasi sebagai CSV" onClick={() => downloadRecommendations(relocations)}><Download />Unduh rekomendasi</Button>
       <Button variant="outline" size="sm" aria-label="Unduh daftar take out sebagai CSV" onClick={() => downloadTakeOut(relocations)}><PackageX />Unduh take out</Button>
     </div></div>
@@ -138,17 +111,16 @@ export function RelocationSection() {
       <div className="metric"><div className="metric-label">SKU ditempatkan</div><div className="metric-value">{number(stats.placed)}</div><div className="metric-foot">Tertinggi {number(stats.byGroup.Tertinggi)} · Menengah {number(stats.byGroup.Menengah)} · Terendah {number(stats.byGroup.Terendah)}</div></div>
       <div className="metric"><div className="metric-label">SKU take out</div><div className="metric-value">{number(stats.takeOut)}</div><div className="metric-foot">{number(stats.takeOutQty)} unit tanpa sell out / rak penuh</div></div>
     </div>
-    <div className="ranking-toolbar mt-5"><div className="flex flex-wrap items-center gap-2">
-      <Select value={groupFilter} onValueChange={setGroupFilter}><SelectTrigger className="w-36 bg-card text-xs" aria-label="Kelompok SKU"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua kelompok</SelectItem><SelectItem value="Tertinggi">Tertinggi</SelectItem><SelectItem value="Menengah">Menengah</SelectItem><SelectItem value="Terendah">Terendah</SelectItem></SelectContent></Select>
-    </div><label className="search-box"><Search size={15} className="shrink-0 text-muted-foreground" /><input aria-label="Cari produk atau SKU" placeholder="Cari produk atau SKU…" value={search} onChange={event => setSearch(event.target.value)} /></label></div>
-    {groups.map(group => {
-      const selected = group.racks.find(rack => rack.key === selectedByGroup[group.key]) ?? group.racks[0];
-      return <div key={group.key} className="rack-section mt-6" aria-label={`${group.location} zona ${group.label}`}>
-        <div className="ranking-toolbar"><div><h3 className="section-title">{group.location} · Zona {group.label}</h3><p className="section-caption">Warna mengikuti total sell out SKU yang direkomendasikan di rak</p></div></div>
-        <RelocationHeatmap racks={group.racks} location={group.location} selectedKey={selected?.key} onSelect={key => setSelectedByGroup(previous => ({ ...previous, [group.key]: key }))} />
-        <div className="heat-legend"><span>Sell out rendah</span>{[0, 1, 2, 3, 4].map(level => <i key={level} className={`heat-${level}`} />)}<span>Tinggi</span><span className="ml-auto">{group.racks.length} lokasi rak</span></div>
-        {selected && <div className="rack-detail"><RackRecommendationTable rack={selected} location={group.location} groupFilter={groupFilter} search={search} /></div>}
-      </div>;
-    })}
+    <h3 className="section-title mb-1 mt-6">Heatmap susunan rekomendasi</h3>
+    <p className="section-caption mb-4">Tampilan sama seperti heatmap Ringkasan dan Layout Gudang, tetapi isinya susunan next plan — klik rak untuk melihat ambalan dan urutan item rekomendasinya.</p>
+    {groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={recommendedRows} layoutOnly />)}
+    <div className="rack-section mt-6">
+      <div className="ranking-toolbar"><div><h3 className="section-title">Tabel rekomendasi per rak</h3><p className="section-caption">Rincian penempatan ambalan dan urutan item hasil rekomendasi</p></div><div className="flex flex-wrap items-center gap-2">
+        <Select value={selected?.key ?? ''} onValueChange={setRackKey}><SelectTrigger className="w-56 bg-card text-xs" aria-label="Pilih rak"><SelectValue /></SelectTrigger><SelectContent>{relocations.map(rack => <SelectItem key={rack.key} value={rack.key}>{locationLabel({ location_type: rack.location_type as 'D' })} · Zona {rack.zone} · Sisi {rack.side} · Rak {rack.rack}</SelectItem>)}</SelectContent></Select>
+        <Select value={groupFilter} onValueChange={setGroupFilter}><SelectTrigger className="w-36 bg-card text-xs" aria-label="Kelompok SKU"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua kelompok</SelectItem><SelectItem value="Tertinggi">Tertinggi</SelectItem><SelectItem value="Menengah">Menengah</SelectItem><SelectItem value="Terendah">Terendah</SelectItem></SelectContent></Select>
+        <label className="search-box"><Search size={15} className="shrink-0 text-muted-foreground" /><input aria-label="Cari produk atau SKU" placeholder="Cari produk atau SKU…" value={search} onChange={event => setSearch(event.target.value)} /></label>
+      </div></div>
+      {selected && <RackRecommendationTable rack={selected} location={locationLabel({ location_type: selected.location_type as 'D' })} groupFilter={groupFilter} search={search} />}
+    </div>
   </section>;
 }

@@ -56,7 +56,7 @@ export function RackReviewSection({ rows, fullDataset = rows, layoutOnly = false
   return <section id="racks" className="rack-section"><h2 className="section-title mb-5">{layoutOnly ? 'Heatmap stok gudang' : 'Review per rak'}</h2>{groups.length ? groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={fullDataset} layoutOnly={layoutOnly} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
 }
 
-function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[]; layoutOnly: boolean }) {
+export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[]; layoutOnly: boolean }) {
   const { racks, maxRack } = useMemo(() => {
     const racks = reviewRacks(rows, fullDataset);
     return { racks, maxRack: Math.max(0, ...racks.map(rack => rack.qty)) };
