@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { RackLocationReview } from '@/components/rack-review';
 import { fetchSharedRows } from '@/lib/sync';
 import { downloadRowsCsv, number, shortName, type WarehouseRow } from '@/lib/warehouse';
-import { afterRows, classifySkus, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass } from '@/lib/optimize';
+import { afterRows, beforeRows, classifySkus, optimizeAisle, CLASS_LABEL, type AisleResult, type SkuClass } from '@/lib/optimize';
 import { rackReviewGroups } from '@/lib/racks';
 
 type Status = 'draft' | 'review' | 'approved' | 'rejected';
@@ -76,6 +76,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
   const totalSlots = shown.reduce((sum, result) => sum + result.slots.length, 0);
   const movedCount = allMoves.filter(move => move.moved).length;
   const unassigned = shown.flatMap(result => result.unassigned);
+  const summarySkuCount = new Set(summaryRows.map(row => row.sku)).size;
   const shortages = shown.filter(result => result.shortage > 0);
 
   return (
@@ -142,6 +143,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
               <ul className="mt-2 list-disc space-y-1 pl-4 text-xs">{result.conflicts.map(text => <li key={text}>{text}</li>)}</ul>
             </details>
           ))}
+          <div className="data-note mb-4"><CircleDashed size={13} className="mt-0.5 shrink-0" /><p>Sumber data — <strong>Kelas & nilai heatmap:</strong> stok terjual (sell out) tab Ringkasan, {number(summarySkuCount)} SKU · <strong>Posisi & slot:</strong> Layout Gudang, {number(totalSlots)} slot. SKU di layout tanpa sell out di Ringkasan = No Stock (nilai 0). Unduh CSV memakai stok fisik Layout Gudang di koordinat baru.</p></div>
           {shortages.map(result => (
             <div className="data-note mb-4" key={result.key}><XCircle size={13} className="mt-0.5 shrink-0" /><p>{aisleName(result.key, result.label)}: {result.shortageSuggestion}</p></div>
           ))}
@@ -154,11 +156,11 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
                 <h3 className="section-title text-sm mb-2">{aisleName(result.key, result.label)} <span className="font-normal text-muted-foreground">· rak Fast: {result.fastRacks.map(rack => `Rak ${rack}`).join(', ')}</span></h3>
                 <div className="grid gap-4 lg:grid-cols-2">
                   <div className="min-w-0">
-                    <p className="text-xs font-medium mb-1">Before — susunan saat ini</p>
-                    <RackLocationReview rows={source.rows} zoneLabel={result.label} fullDataset={layoutRows} layoutOnly />
+                    <p className="text-xs font-medium mb-1">Before — posisi Layout Gudang saat ini · nilai sell out Ringkasan</p>
+                    <RackLocationReview rows={beforeRows(result)} zoneLabel={result.label} fullDataset={layoutRows} layoutOnly />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-medium mb-1">After — rekomendasi (simulasi)</p>
+                    <p className="text-xs font-medium mb-1">After — rekomendasi (simulasi) · sell out Ringkasan diterapkan ke slot Layout Gudang</p>
                     <RackLocationReview rows={afterRows(result, layoutRows)} zoneLabel={result.label} fullDataset={layoutRows} layoutOnly structureRows={source.rows} />
                   </div>
                 </div>
@@ -176,7 +178,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
               <Select value={rackFilter} onValueChange={setRackFilter}><SelectTrigger className="w-28 bg-card text-xs" aria-label="Filter rak"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua rak</SelectItem>{rackFilterOptions.map(rack => <SelectItem key={rack} value={String(rack)}>Rak {rack}</SelectItem>)}</SelectContent></Select>
               <Select value={shelfFilter} onValueChange={setShelfFilter}><SelectTrigger className="w-32 bg-card text-xs" aria-label="Filter ambalan"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua ambalan</SelectItem>{[3, 2, 4, 1].map(level => <SelectItem key={level} value={String(level)}>Ambalan {level}</SelectItem>)}</SelectContent></Select>
               <Select value={classFilter} onValueChange={setClassFilter}><SelectTrigger className="w-36 bg-card text-xs" aria-label="Filter kelas SKU"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua kelas</SelectItem>{CLASSES.map(skuClass => <SelectItem key={skuClass} value={skuClass}>{CLASS_LABEL[skuClass]}</SelectItem>)}</SelectContent></Select>
-              <Button variant="outline" size="sm" onClick={() => downloadRowsCsv(shown.flatMap(result => afterRows(result, layoutRows)), `smart-rack-${aisleKey}.csv`)}><Download />Unduh CSV</Button>
+              <Button variant="outline" size="sm" onClick={() => downloadRowsCsv(shown.flatMap(result => afterRows(result, layoutRows, 'stock')), `smart-rack-${aisleKey}.csv`)}><Download />Unduh CSV</Button>
             </div>
           </div>
 

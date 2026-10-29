@@ -228,14 +228,27 @@ export function optimizeLayout(layoutRows: WarehouseRow[], summaryRows: Warehous
   );
 }
 
-/** Baris sintetis susunan After untuk divisualkan dengan heatmap yang sama seperti Layout Gudang. */
-export function afterRows(result: AisleResult, sourceRows: WarehouseRow[]): WarehouseRow[] {
-  const bySku = new Map<string, WarehouseRow>();
-  for (const row of sourceRows) if (!bySku.has(row.sku)) bySku.set(row.sku, row);
+/** Nilai heatmap simulasi: 'sold' = stok terjual dari Ringkasan (dasar optimasi), 'stock' = stok fisik Layout Gudang. */
+export type HeatValue = 'sold' | 'stock';
+
+const slotOf = (result: AisleResult, label: string, move: Move) =>
+  result.slots.find(candidate => coordinateLabel({ ...candidate, sku: move.sku, name: move.name, brand: move.brand, qty: 0 } as WarehouseRow) === label)!;
+
+/** Baris sintetis susunan After: posisi dari slot Layout Gudang, nilai dari sell out Ringkasan (default). */
+export function afterRows(result: AisleResult, sourceRows: WarehouseRow[], value: HeatValue = 'sold'): WarehouseRow[] {
+  const stock = new Map<string, number>();
+  for (const row of sourceRows) if (!stock.has(row.sku)) stock.set(row.sku, row.qty);
   return result.moves.map(move => {
-    const slot = result.slots.find(candidate => coordinateLabel({ ...candidate, sku: move.sku, name: move.name, brand: move.brand, qty: 0 } as WarehouseRow) === move.to)!;
-    const source = bySku.get(move.sku);
-    return { sku: move.sku, name: move.name, brand: move.brand, location_type: slot.location_type, zone: slot.zone, side: slot.side, rack: slot.rack, shelving: slot.shelving, item_position: slot.item_position, qty: source?.qty ?? move.soldQty };
+    const slot = slotOf(result, move.to, move);
+    return { sku: move.sku, name: move.name, brand: move.brand, location_type: slot.location_type, zone: slot.zone, side: slot.side, rack: slot.rack, shelving: slot.shelving, item_position: slot.item_position, qty: value === 'sold' ? move.soldQty : stock.get(move.sku) ?? 0 };
+  });
+}
+
+/** Baris sintetis susunan Before dengan nilai sell out Ringkasan pada posisi Layout Gudang saat ini. */
+export function beforeRows(result: AisleResult): WarehouseRow[] {
+  return result.moves.map(move => {
+    const slot = slotOf(result, move.from, move);
+    return { sku: move.sku, name: move.name, brand: move.brand, location_type: slot.location_type, zone: slot.zone, side: slot.side, rack: slot.rack, shelving: slot.shelving, item_position: slot.item_position, qty: move.soldQty };
   });
 }
 
