@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterRows, beforeRows, buildSlots, relayoutScope, classifySkus, optimizeAisle, pickAutoFastRacks, SHELF_PRIORITY, type SkuInfo } from '@/lib/optimize';
+import { afterRows, applyStructure, beforeRows, buildSlots, rackStructure, relayoutScope, classifySkus, optimizeAisle, pickAutoFastRacks, SHELF_PRIORITY, type SkuInfo } from '@/lib/optimize';
 import type { WarehouseRow } from '@/lib/warehouse';
 
 const row = (sku: string, rack: number, shelving: number, position: number, qty: number, brand = 'Wardah', zone = 'D', side = 'R'): WarehouseRow =>
@@ -241,5 +241,39 @@ describe('rencana rak per kelas (Wardah: Fast 4-6, Medium 3,2,1, Slow & No Stock
     // Rak 7-10 hanya 4 slot: 1 No Stock meluber ke rak kosong terdekat (rak 6) dan dicatat sebagai konflik.
     expect(['K1', 'K2', 'K3'].map(rackOf).sort((a, b) => a - b)).toEqual([6, 9, 10]);
     expect(result.conflicts.some(text => text.includes('Slow Moving & No Stock'))).toBe(true);
+  });
+});
+
+describe('setting manual ambalan & urutan', () => {
+  it('rak 3 dari 3 ambalan diubah menjadi 4 ambalan: slot After mengikuti setting, rak lain tetap', () => {
+    const rows = [
+      ...[1, 2, 3].flatMap(level => [1, 2].map(pos => row(`R3-${level}${pos}`, 3, level, pos, 1))),
+      row('R1', 1, 1, 1, 1),
+    ];
+    expect(rackStructure(rows, 'D|D|R|3')).toEqual([2, 2, 2]);
+    const classes = classesOf(rows.map(item => [item.sku, 'fast']));
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows, classes, structure: { 'D|D|R|3': [2, 2, 2, 2] } });
+    const rack3 = result.slots.filter(slot => slot.rack === 3);
+    expect(rack3).toHaveLength(8);
+    expect(rack3.some(slot => slot.shelving === 4)).toBe(true);
+    expect(result.slots.filter(slot => slot.rack === 1)).toHaveLength(1);
+    expect(result.currentSlots.filter(slot => slot.rack === 3)).toHaveLength(6);
+    // Semua SKU mendapat slot dan tidak ada slot ganda.
+    expect(result.unassigned).toHaveLength(0);
+    const targets = result.moves.map(move => move.to);
+    expect(new Set(targets).size).toBe(targets.length);
+  });
+
+  it('mengurangi urutan item: SKU yang tidak kebagian slot menjadi Unassigned, tidak dihapus', () => {
+    const rows = [row('A', 1, 1, 1, 1), row('B', 1, 1, 2, 1), row('C', 1, 1, 3, 0)];
+    const classes = classesOf([['A', 'fast'], ['B', 'medium'], ['C', 'nostock']]);
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows, classes, structure: { 'D|D|R|1': [2] } });
+    expect(result.slots).toHaveLength(2);
+    expect(result.unassigned.map(info => info.sku)).toEqual(['C']);
+  });
+
+  it('applyStructure tidak mengubah apa pun tanpa setting', () => {
+    const slots = buildSlots([row('A', 1, 1, 1, 1)]);
+    expect(applyStructure(slots, {})).toBe(slots);
   });
 });

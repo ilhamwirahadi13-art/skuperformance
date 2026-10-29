@@ -140,7 +140,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-2">
             <p className="text-xs font-medium">Lorong</p>
-            <Select value={aisleKey} onValueChange={setAisleKey}>
+            <Select value={aisleKey} onValueChange={value => { setAisleKey(value); setUnit(''); setDraft([]); }}>
               <SelectTrigger className="w-56 bg-card text-xs" aria-label="Pilih lorong"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Semua lorong ({groups.length})</SelectItem>
@@ -273,7 +273,7 @@ export function SmartRackPanel({ layoutRows }: { layoutRows: WarehouseRow[] }) {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-medium mb-1">After — rekomendasi (simulasi) · sell out Ringkasan diterapkan ke slot Layout Gudang</p>
-                    <RackLocationReview rows={afterRows(result, layoutRows)} zoneLabel={result.label} fullDataset={soldDataset} layoutOnly structureRows={source.rows} />
+                    <RackLocationReview rows={afterRows(result, layoutRows)} zoneLabel={result.label} fullDataset={soldDataset} layoutOnly structureRows={structureRows(result)} />
                   </div>
                 </div>
               </div>
