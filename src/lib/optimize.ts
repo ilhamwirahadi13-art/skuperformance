@@ -11,13 +11,53 @@ export const SHELF_PRIORITY = [3, 2, 4, 1];
 
 export interface SkuInfo { sku: string; name: string; brand: string; soldQty: number; skuClass: SkuClass }
 export interface Slot { location_type: LocationType; zone: string; side: string; rack: number; shelving: number; item_position: number | null; key: string }
-export interface Move { sku: string; name: string; brand: string; skuClass: SkuClass; soldQty: number; from: string; to: string; fromRack: number; toRack: number; toShelving: number; moved: boolean; reason: string }
+export interface Move { sku: string; name: string; brand: string; skuClass: SkuClass; soldQty: number; from: string; to: string; fromRack: number; toRack: number; toShelving: number; moved: boolean; reason: string; fromSlot: Slot; toSlot: Slot }
 export interface AisleResult {
   key: string; label: string; brands: string[]; mode: 'manual' | 'auto';
   rackOptions: number[]; fastRacks: number[];
-  slots: Slot[]; moves: Move[]; unassigned: SkuInfo[];
+  /** Slot After (struktur Layout Gudang + setting manual); currentSlots = struktur Layout Gudang saat ini. */
+  slots: Slot[]; currentSlots: Slot[]; moves: Move[]; unassigned: SkuInfo[];
   shortage: number; shortageSuggestion: string; conflicts: string[];
   counts: Record<SkuClass, number>; usedSlots: number; distanceBefore: number; distanceAfter: number;
+}
+
+/** Setting manual struktur rak (simulasi): kunci rak → jumlah urutan item per ambalan; indeks 0 = ambalan 1. */
+export type StructureOverrides = Record<string, number[]>;
+
+/** Kunci fisik rak; Promotion Display (L) berbagi rak dengan Display (D). */
+export const structureUnitKey = (row: Pick<WarehouseRow, 'location_type' | 'zone' | 'side' | 'rack'>) =>
+  `${(row.location_type ?? 'D') === 'L' ? 'D' : row.location_type ?? 'D'}|${row.zone}|${row.side}|${row.rack}`;
+
+/** Struktur rak saat ini dari Layout Gudang: jumlah urutan item per ambalan (indeks 0 = ambalan 1). */
+export function rackStructure(rows: WarehouseRow[], unit: string): number[] {
+  const rackRows = rows.filter(row => structureUnitKey(row) === unit);
+  const levels = Math.max(0, ...rackRows.map(row => row.shelving));
+  return Array.from({ length: levels }, (_, index) => {
+    const shelf = rackRows.filter(row => row.shelving === index + 1);
+    const distinct = new Set(shelf.map(row => row.item_position ?? null)).size;
+    return Math.max(distinct, ...shelf.map(row => row.item_position ?? 0));
+  });
+}
+
+/** Terapkan setting manual: rak yang diatur diganti slotnya sesuai jumlah ambalan & urutan; rak lain tidak berubah. */
+export function applyStructure(slots: Slot[], overrides: StructureOverrides = {}): Slot[] {
+  if (!Object.keys(overrides).length) return slots;
+  const result: Slot[] = [];
+  const done = new Set<string>();
+  for (const slot of slots) {
+    const unit = structureUnitKey(slot);
+    const plan = overrides[unit];
+    if (!plan) { result.push(slot); continue; }
+    if (done.has(unit)) continue;
+    done.add(unit);
+    plan.forEach((count, index) => {
+      for (let position = 1; position <= count; position++) {
+        const generated = { ...slot, shelving: index + 1, item_position: position };
+        result.push({ ...generated, key: slotKey(generated) });
+      }
+    });
+  }
+  return result;
 }
 
 /** Klasifikasi SKU dari data Ringkasan memakai Pareto ABC yang sudah ada: A=Fast, B=Medium, C=Slow, stok 0/tidak tercatat=No Stock. */
