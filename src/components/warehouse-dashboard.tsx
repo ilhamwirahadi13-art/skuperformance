@@ -36,7 +36,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
     if (isRelocation) return () => { cancelled = true; };
     (async () => {
       try {
-        const shared = await fetchSharedRows(view);
+        const shared = await fetchSharedRows(scope);
         if (!cancelled) { setRows(shared); setFileName(shared.length ? 'Database bersama' : 'Kosong'); }
         // Pemulihan satu arah: database bersama kosong tetapi perangkat ini masih menyimpan
         // salinan data (mis. data hilang karena kecelakaan) — tulis salinan itu kembali ke database.
@@ -45,7 +45,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
             const saved = JSON.parse(localStorage.getItem(config.cacheKey) ?? 'null');
             if (saved?.rows?.length) {
               if (!cancelled) { setRows(saved.rows); setFileName(saved.name); }
-              const restored = await mergeIntoShared(saved.rows, view);
+              const restored = await mergeIntoShared(saved.rows, scope);
               if (!cancelled && restored.rows.length) {
                 persist(restored.rows, saved.name);
                 toast.info(`${config.label}: data dipulihkan otomatis dari perangkat ini (${restored.added + restored.accumulated} baris).`);
@@ -68,21 +68,21 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
   }
   async function handleLoaded(data: WarehouseRow[], name: string) {
     try {
-      const merged = await mergeIntoShared(data, view);
+      const merged = await mergeIntoShared(data, scope);
       persist(merged.rows, fileName === 'Kosong' ? name : `${fileName} + ${name}`);
       toast.info(`${config.label}: ${merged.added} lokasi baru, ${merged.accumulated} kuantitas diakumulasikan. Data tab lain tidak berubah.`);
     } catch { toast.error('Gagal menyimpan ke database bersama. Coba lagi.'); }
   }
   async function handleReset() {
     try {
-      await resetShared(config.initialRows, view);
+      await resetShared(config.initialRows, scope);
       localStorage.removeItem(config.cacheKey);
       setRows(config.initialRows); setFileName(config.initialName); setPage(1); setSelected(null);
     } catch { toast.error('Gagal mengatur ulang data tab ini.'); }
   }
   async function handleClear() {
     try {
-      await clearShared(view);
+      await clearShared(scope);
       localStorage.removeItem(config.cacheKey);
       setRows([]); setFileName('Kosong'); setPage(1); setSelected(null);
       toast.success(`Semua data ${config.label} dihapus. Data tab lain tidak berubah.`);
