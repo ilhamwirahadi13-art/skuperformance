@@ -58,7 +58,7 @@ const rackDistance = (rack: number, fastRacks: number[]) => (fastRacks.length ? 
 
 /** Urutan slot untuk Fast/Medium: rak Fast dulu, lalu terdekat, ambalan 3>2>4>1, urutan slot. */
 const byFastPriority = (fastRacks: number[]) => (a: Slot, b: Slot) =>
-  rackDistance(a.rack, fastRacks) - rackDistance(b.rack, fastRacks) || shelfRank(a.shelving) - shelfRank(b.shelving) || (a.item_position ?? 999) - (b.item_position ?? 999) || a.key.localeCompare(b.key);
+  shelfRank(a.shelving) - shelfRank(b.shelving) || rackDistance(a.rack, fastRacks) - rackDistance(b.rack, fastRacks) || (a.item_position ?? 999) - (b.item_position ?? 999) || a.key.localeCompare(b.key);
 
 /** Pilih rak Fast Moving otomatis untuk lorong multi-brand: rak bernomor terbesar, cukup untuk menampung seluruh SKU Fast. */
 export function pickAutoFastRacks(slots: Slot[], fastCount: number): number[] {

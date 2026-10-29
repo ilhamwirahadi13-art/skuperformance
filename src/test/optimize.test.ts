@@ -120,7 +120,7 @@ describe('optimizeAisle', () => {
     expect(result.mode).toBe('auto');
     expect(result.fastRacks).toEqual([5, 6, 9, 10]);
     // Tiap merek tetap di raknya sendiri; No Stock di slot paling belakang merek tersebut.
-    expect(result.moves.find(move => move.sku === 'Z1')!.toRack).toBe(1);
+    expect(result.moves.find(move => move.sku === 'Z1')!.toShelving).toBe(1);
     for (const move of result.moves.filter(item => item.brand === 'Kahf')) expect([5, 6, 10]).toContain(move.toRack);
   });
 
