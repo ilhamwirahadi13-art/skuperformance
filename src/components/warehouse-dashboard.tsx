@@ -1,12 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowRightLeft, BarChart3, Boxes, ChartNoAxesCombined, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Layers, LayoutDashboard, Search, Target, Trophy, ArrowUpRight, X } from 'lucide-react';
+import { BarChart3, Boxes, ChartNoAxesCombined, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Layers, LayoutDashboard, Search, Target, Trophy, ArrowUpRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ParetoChart } from '@/components/pareto-chart';
 import { RackReviewSection } from '@/components/rack-review';
-import { RelocationSection } from '@/components/relocation';
 import { BulkImport } from '@/components/bulk-import';
 import { rankSkus, summary, number, percent, shortName, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
 import { reviewRacks } from '@/lib/racks';
@@ -22,21 +21,18 @@ function downloadCsv(items: RankedSku[]) {
   link.href = url; link.download = 'peringkat-sku-wardah.csv'; link.click(); URL.revokeObjectURL(url);
 }
 
-export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'layout' | 'relocation' }) {
+export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'layout' }) {
   const isLayout = view === 'layout';
-  const isRelocation = view === 'relocation';
-  const scope = isRelocation ? 'summary' : view;
-  const config = inventoryConfig(scope);
+  const config = inventoryConfig(view);
   const [rows, setRows] = useState(config.initialRows);
   const [fileName, setFileName] = useState(config.initialName);
   useEffect(() => {
     let cancelled = false;
     setRows(config.initialRows); setFileName(config.initialName);
     setBrand('all'); setZone('all'); setLocation('all'); setPage(1); setSelected(null);
-    if (isRelocation) return () => { cancelled = true; };
     (async () => {
       try {
-        const shared = await fetchSharedRows(scope);
+        const shared = await fetchSharedRows(view);
         if (!cancelled) { setRows(shared); setFileName(shared.length ? 'Database bersama' : 'Kosong'); }
         // Pemulihan satu arah: database bersama kosong tetapi perangkat ini masih menyimpan
         // salinan data (mis. data hilang karena kecelakaan) — tulis salinan itu kembali ke database.
@@ -45,7 +41,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
             const saved = JSON.parse(localStorage.getItem(config.cacheKey) ?? 'null');
             if (saved?.rows?.length) {
               if (!cancelled) { setRows(saved.rows); setFileName(saved.name); }
-              const restored = await mergeIntoShared(saved.rows, scope);
+              const restored = await mergeIntoShared(saved.rows, view);
               if (!cancelled && restored.rows.length) {
                 persist(restored.rows, saved.name);
                 toast.info(`${config.label}: data dipulihkan otomatis dari perangkat ini (${restored.added + restored.accumulated} baris).`);
@@ -68,21 +64,21 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
   }
   async function handleLoaded(data: WarehouseRow[], name: string) {
     try {
-      const merged = await mergeIntoShared(data, scope);
+      const merged = await mergeIntoShared(data, view);
       persist(merged.rows, fileName === 'Kosong' ? name : `${fileName} + ${name}`);
       toast.info(`${config.label}: ${merged.added} lokasi baru, ${merged.accumulated} kuantitas diakumulasikan. Data tab lain tidak berubah.`);
     } catch { toast.error('Gagal menyimpan ke database bersama. Coba lagi.'); }
   }
   async function handleReset() {
     try {
-      await resetShared(config.initialRows, scope);
+      await resetShared(config.initialRows, view);
       localStorage.removeItem(config.cacheKey);
       setRows(config.initialRows); setFileName(config.initialName); setPage(1); setSelected(null);
     } catch { toast.error('Gagal mengatur ulang data tab ini.'); }
   }
   async function handleClear() {
     try {
-      await clearShared(scope);
+      await clearShared(view);
       localStorage.removeItem(config.cacheKey);
       setRows([]); setFileName('Kosong'); setPage(1); setSelected(null);
       toast.success(`Semua data ${config.label} dihapus. Data tab lain tidak berubah.`);
@@ -132,7 +128,6 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
         <div className="nav-label">RUANG ANALISIS</div>
         <Button variant="ghost" className={`nav-item ${view === 'summary' ? 'active' : ''}`} asChild><Link to="/"><LayoutDashboard />Ringkasan</Link></Button>
         <Button variant="ghost" className={`nav-item ${isLayout ? 'active' : ''}`} asChild><Link to="/layout-gudang"><Boxes />Layout Gudang</Link></Button>
-        <Button variant="ghost" className={`nav-item ${isRelocation ? 'active' : ''}`} asChild><Link to="/rekomendasi-perpindahan"><ArrowRightLeft />Rekomendasi</Link></Button>
         {view === 'summary' && <>
         <Button variant="ghost" className="nav-item" onClick={() => document.getElementById('pareto')?.scrollIntoView({ behavior: 'smooth' })}><BarChart3 />Analisis Pareto</Button>
         <Button variant="ghost" className="nav-item" onClick={() => document.getElementById('racks')?.scrollIntoView({ behavior: 'smooth' })}><Boxes />Review per rak</Button>
@@ -141,15 +136,13 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
         <div className="sidebar-bottom"><div className="dataset-mini"><div className="flex items-center gap-2 font-medium"><FileSpreadsheet size={15} />Data gudang Wardah</div><div className="mt-2 text-muted-foreground">{number(rows.length)} baris · {number(ranked.length)} SKU unik</div><div className="mt-3 source-label"><span className="status-dot" />Data tersedia</div></div><div className="flex items-center gap-3 px-2"><span className="avatar">WA</span><div className="text-xs"><div className="font-medium">Wardah Analytics</div><div className="mt-1 text-muted-foreground">Analisis kuantitas</div></div></div></div>
       </aside>
       <div className="workspace">
-        <header className="topbar"><div className="breadcrumb"><span className="text-muted-foreground">Workspace</span><ChevronRight size={12} /><span>{isLayout ? 'Layout Gudang' : isRelocation ? 'Rekomendasi perpindahan' : 'Dasbor kuantitas'}</span></div><div className="flex items-center gap-3"><span className="source-label hidden sm:inline-flex"><span className="status-dot" />Dataset Excel</span><span className="avatar">WA</span></div></header>
+        <header className="topbar"><div className="breadcrumb"><span className="text-muted-foreground">Workspace</span><ChevronRight size={12} /><span>{isLayout ? 'Layout Gudang' : 'Dasbor kuantitas'}</span></div><div className="flex items-center gap-3"><span className="source-label hidden sm:inline-flex"><span className="status-dot" />Dataset Excel</span><span className="avatar">WA</span></div></header>
         <main className="main-content">
           <nav aria-label="Tab gudang" className="mb-6 flex gap-2 border-b border-border pb-3">
             <Button variant={view === 'summary' ? 'secondary' : 'ghost'} size="sm" asChild><Link to="/" aria-current={view === 'summary' ? 'page' : undefined}><LayoutDashboard />Ringkasan</Link></Button>
             <Button variant={isLayout ? 'secondary' : 'ghost'} size="sm" asChild><Link to="/layout-gudang" aria-current={isLayout ? 'page' : undefined}><Boxes />Layout Gudang</Link></Button>
-            <Button variant={isRelocation ? 'secondary' : 'ghost'} size="sm" asChild><Link to="/rekomendasi-perpindahan" aria-current={isRelocation ? 'page' : undefined}><ArrowRightLeft />Rekomendasi</Link></Button>
           </nav>
-          {isRelocation && <RelocationSection />}
-          {!isRelocation && <>
+          {<>
           <div className="filters border-b border-border mb-6" aria-label="Filter gudang">
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-2"><p className="text-xs font-medium">Lokasi</p><Select value={location} onValueChange={changeLocation}><SelectTrigger className="w-48 bg-card text-xs" aria-label="Lokasi gudang"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua lokasi</SelectItem><SelectItem value="D">Display</SelectItem><SelectItem value="S">Storage</SelectItem>{hasPromotionStorage && <SelectItem value="Y">Promotion Storage</SelectItem>}{hasPromotionDisplay && <SelectItem value="L">Promotion Display</SelectItem>}</SelectContent></Select></div>
