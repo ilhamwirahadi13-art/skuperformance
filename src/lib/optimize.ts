@@ -119,19 +119,23 @@ export interface AisleInput { key: string; label: string; rows: WarehouseRow[]; 
   /** Rak Fast Moving pilihan pengguna per merek (lorong multi-brand). */
   brandFastRacks?: Record<string, number[]> | undefined;
   /** Rencana rak per kelas untuk merek tertentu (Fast, Medium, Slow + No Stock); urutan rak = urutan pengisian. */
-  brandClassRacks?: Record<string, ClassRackPlan> | undefined }
+  brandClassRacks?: Record<string, ClassRackPlan> | undefined;
+  /** Setting manual jumlah ambalan & urutan item per rak (hanya simulasi After). */
+  structure?: StructureOverrides | undefined }
 
 export interface ClassRackPlan { fast: number[]; medium: number[]; slow: number[] }
 
 /** Optimasi satu lorong. Hasil berupa simulasi: tidak menulis ke data aktual. */
-export function optimizeAisle({ key, label, rows, classes, manualFastRacks, brandFastRacks = {}, brandClassRacks = {} }: AisleInput): AisleResult {
-  const slots = buildSlots(rows);
+export function optimizeAisle({ key, label, rows, classes, manualFastRacks, brandFastRacks = {}, brandClassRacks = {}, structure = {} }: AisleInput): AisleResult {
+  const currentSlots = buildSlots(rows);
+  const slots = applyStructure(currentSlots, structure);
+  const overridden = (slot: Slot) => Boolean(structure[structureUnitKey(slot)]);
   const rackOptions = [...new Set(slots.map(slot => slot.rack))].sort((a, b) => a - b);
   const brands = [...new Set(rows.map(row => row.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
   // SKU unik di lorong ini beserta slotnya saat ini.
   const current = new Map<string, Slot>();
-  for (const row of rows) if (!current.has(row.sku)) current.set(row.sku, slots.find(slot => slotKey(slot) === slotKey(row))!);
+  for (const row of rows) if (!current.has(row.sku)) current.set(row.sku, currentSlots.find(slot => slotKey(slot) === slotKey(row))!);
   const infos = [...current.keys()].map(sku => classes.get(sku) ?? { sku, name: sku, brand: '-', soldQty: 0, skuClass: 'nostock' as SkuClass });
 
   const counts: Record<SkuClass, number> = { fast: 0, medium: 0, slow: 0, nostock: 0 };
