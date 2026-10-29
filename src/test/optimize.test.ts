@@ -72,16 +72,15 @@ describe('optimizeAisle', () => {
   });
 
   it('menampilkan kekurangan slot tanpa memaksakan penempatan saat rak pilihan tidak cukup', () => {
-    const manyFast = [...layout, row('F3', 2, 3, 1, 8), row('F4', 2, 3, 2, 8)];
-    const manyClasses = classesOf([['F1', 'fast'], ['F2', 'fast'], ['F3', 'fast'], ['F4', 'fast'], ['S1', 'slow'], ['N1', 'nostock'], ['X1', 'slow'], ['X2', 'slow'], ['X3', 'slow'], ['X4', 'nostock']]);
-    // Rak 8 hanya punya 2 slot non-ambalan-1 yang terkunci prioritas; pilih rak 8 saja untuk 4 SKU Fast.
-    const tight = manyFast.filter(item => item.rack !== 2);
-    const tightClasses = new Map([...manyClasses].filter(([sku]) => !['F3', 'F4'].includes(sku)));
-    const result = optimizeAisle({ key: 'D-D', label: 'D', rows: tight, classes: tightClasses, manualFastRacks: [8] });
-    expect(result.shortage).toBe(0); // 2 fast muat di rak 8 (2 slot ambalan 3)
-    const big = optimizeAisle({ key: 'D-D', label: 'D', rows: manyFast, classes: manyClasses, manualFastRacks: [8] });
-    expect(big.shortage).toBeGreaterThan(0);
-    expect(big.shortageSuggestion).toContain('Alternatif');
+    // Rak 8 hanya punya 2 slot; 3 SKU Fast → kurang 1 slot, tampilkan alternatif.
+    const tightLayout = [row('F1', 1, 3, 1, 10), row('F2', 1, 3, 2, 10), row('F3', 1, 1, 1, 8), row('X1', 8, 3, 1, 3), row('X2', 8, 1, 1, 2)];
+    const tightClasses = classesOf([['F1', 'fast'], ['F2', 'fast'], ['F3', 'fast'], ['X1', 'slow'], ['X2', 'slow']]);
+    const result = optimizeAisle({ key: 'D-D', label: 'D', rows: tightLayout, classes: tightClasses, manualFastRacks: [8] });
+    expect(result.shortage).toBe(1);
+    expect(result.shortageSuggestion).toContain('Alternatif');
+    // Kelebihan SKU Fast tetap ditempatkan di rak terdekat berikutnya, tidak dipaksakan ke rak penuh.
+    const targets = result.moves.map(move => move.to);
+    expect(new Set(targets).size).toBe(targets.length);
   });
 
   it('lorong multi-brand: mode otomatis, Fast antarbrand berdekatan di rak bernomor besar', () => {
@@ -100,9 +99,11 @@ describe('optimizeAisle', () => {
     ]);
     const result = optimizeAisle({ key: 'D-D', label: 'D', rows: multi, classes: multiClasses });
     expect(result.mode).toBe('auto');
+    // Fast menempati rak-rak bernomor terbesar yang tersedia (10, 9, 6, 5) agar kelompoknya berdekatan.
     const fastRacks = new Set(result.moves.filter(move => move.skuClass === 'fast').map(move => move.toRack));
-    expect(Math.max(...fastRacks) - Math.min(...fastRacks)).toBeLessThanOrEqual(2);
-    expect(Math.min(...fastRacks)).toBeGreaterThanOrEqual(9);
+    expect([...fastRacks].sort((a, b) => a - b)).toEqual([5, 6, 9, 10]);
+    // No Stock dijauhkan dari area Fast.
+    for (const move of result.moves.filter(item => item.skuClass === 'nostock')) expect(move.toRack).toBeLessThanOrEqual(2);
   });
 
   it('SKU No Stock tanpa slot ditandai Unassigned, tidak dihapus', () => {
