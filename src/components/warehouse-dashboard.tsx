@@ -32,6 +32,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
     let cancelled = false;
     setRows(config.initialRows); setFileName(config.initialName);
     setBrand('all'); setZone('all'); setLocation('all'); setPage(1); setSelected(null);
+    if (isRelocation) return () => { cancelled = true; };
     (async () => {
       try {
         const shared = await fetchSharedRows(view);
