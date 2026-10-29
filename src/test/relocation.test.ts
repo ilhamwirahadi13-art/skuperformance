@@ -36,7 +36,8 @@ describe('Rekomendasi perpindahan SKU', () => {
     expect(slot('SKU-C')?.group).toBe('Terendah');
     expect(slot('SKU-C')?.shelving).toBe(1);
     expect(slot('SKU-D')?.group).toBe('Terendah');
-    expect(slot('SKU-D')?.shelving).toBe(1);
+    // Ambalan 1 sudah terisi SKU-C, jadi SKU-D meluber ke ambalan berikutnya dari bawah.
+    expect(slot('SKU-D')?.shelving).toBe(2);
   });
 
   it('satu posisi item hanya diisi satu SKU', () => {
