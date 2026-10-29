@@ -238,6 +238,8 @@ describe('rencana rak per kelas (Wardah: Fast 4-6, Medium 3,2,1, Slow & No Stock
     for (const sku of ['K1', 'K2', 'K3', 'K4', 'K5']) expect([4, 5, 6, 7, 8, 9, 10]).toContain(rackOf(sku));
     // Slow diisi lebih dulu dari No Stock mulai rak 7.
     expect(['K4', 'K5'].map(rackOf).sort()).toEqual([7, 8]);
-    expect(['K1', 'K2', 'K3'].map(rackOf).sort((a, b) => a - b)).toEqual([9, 10, 6]. sort((a, b) => a - b).length === 3 ? ['K1', 'K2', 'K3'].map(rackOf).sort((a, b) => a - b) : []);
+    // Rak 7-10 hanya 4 slot: 1 No Stock meluber ke rak kosong terdekat (rak 6) dan dicatat sebagai konflik.
+    expect(['K1', 'K2', 'K3'].map(rackOf).sort((a, b) => a - b)).toEqual([6, 9, 10]);
+    expect(result.conflicts.some(text => text.includes('Slow Moving & No Stock'))).toBe(true);
   });
 });
