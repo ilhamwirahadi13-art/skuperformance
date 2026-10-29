@@ -148,6 +148,8 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
             <Button variant={isLayout ? 'secondary' : 'ghost'} size="sm" asChild><Link to="/layout-gudang" aria-current={isLayout ? 'page' : undefined}><Boxes />Layout Gudang</Link></Button>
             <Button variant={isRelocation ? 'secondary' : 'ghost'} size="sm" asChild><Link to="/rekomendasi-perpindahan" aria-current={isRelocation ? 'page' : undefined}><ArrowRightLeft />Rekomendasi</Link></Button>
           </nav>
+          {isRelocation && <RelocationSection />}
+          {!isRelocation && <>
           <div className="filters border-b border-border mb-6" aria-label="Filter gudang">
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-2"><p className="text-xs font-medium">Lokasi</p><Select value={location} onValueChange={changeLocation}><SelectTrigger className="w-48 bg-card text-xs" aria-label="Lokasi gudang"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua lokasi</SelectItem><SelectItem value="D">Display</SelectItem><SelectItem value="S">Storage</SelectItem>{hasPromotionStorage && <SelectItem value="Y">Promotion Storage</SelectItem>}{hasPromotionDisplay && <SelectItem value="L">Promotion Display</SelectItem>}</SelectContent></Select></div>
@@ -172,6 +174,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
           <div className="table-footer"><span>{filtered.length ? `${number((page - 1) * 10 + 1)}–${number(Math.min(page * 10, filtered.length))}` : '0'} dari {number(filtered.length)} SKU</span><div className="flex items-center gap-3"><Button variant="outline" size="icon" aria-label="Halaman sebelumnya" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft /></Button><span>Halaman {page} dari {pageCount}</span><Button variant="outline" size="icon" aria-label="Halaman berikutnya" disabled={page >= pageCount} onClick={() => { setPage(page + 1); setSelected(null); }}><ChevronRight /></Button></div></div>
           </section>}
           {!isLayout && <div className="data-note"><Info size={13} className="mt-0.5 shrink-0" /><p>Sumber: {fileName}. Kuantitas mengikuti kolom qty; SKU berulang dijumlahkan antar lokasi. Kelas A hingga melewati 80% kumulatif, B hingga melewati 95%, C sisanya. Tidak tersedia periode, harga, atau omzet.</p></div>}
+          </>}
         </main>
       </div>
     </div>
