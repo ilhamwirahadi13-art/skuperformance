@@ -142,7 +142,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
             <Button variant={view === 'summary' ? 'secondary' : 'ghost'} size="sm" asChild><Link to="/" aria-current={view === 'summary' ? 'page' : undefined}><LayoutDashboard />Ringkasan</Link></Button>
             <Button variant={isLayout ? 'secondary' : 'ghost'} size="sm" asChild><Link to="/layout-gudang" aria-current={isLayout ? 'page' : undefined}><Boxes />Layout Gudang</Link></Button>
           </nav>
-          <>
+          {<>
           <div className="filters border-b border-border mb-6" aria-label="Filter gudang">
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-2"><p className="text-xs font-medium">Lokasi</p><Select value={location} onValueChange={changeLocation}><SelectTrigger className="w-48 bg-card text-xs" aria-label="Lokasi gudang"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua lokasi</SelectItem><SelectItem value="D">Display</SelectItem><SelectItem value="S">Storage</SelectItem>{hasPromotionStorage && <SelectItem value="Y">Promotion Storage</SelectItem>}{hasPromotionDisplay && <SelectItem value="L">Promotion Display</SelectItem>}</SelectContent></Select></div>
