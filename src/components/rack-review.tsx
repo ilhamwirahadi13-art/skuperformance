@@ -30,6 +30,36 @@ function RackSkuPopover({ rack, location, children }: { rack: RackReview; locati
   </Popover>;
 }
 
+// Heatmap urutan item: baris = tingkatan rak (shelving), kolom = urutan item (angka terakhir koordinat).
+// Klik sel memunculkan SKU yang menempati posisi itu; nomor posisi yang kosong tetap tampil sebagai celah.
+function ItemSequenceHeatmap({ rack, location }: { rack: RackReview; location: string }) {
+  const shelves = useMemo(() => rackShelfItems(rack.rows), [rack.rows]);
+  const maxColumn = Math.max(0, ...shelves.flatMap(shelf => shelf.items.map(item => item.column)));
+  const maxCell = Math.max(0, ...shelves.flatMap(shelf => shelf.items.map(item => item.qty)));
+  if (!maxColumn) return null;
+  return <div className="table-scroll"><table className="heatmap-table"><caption className="sr-only">Heatmap urutan item per tingkatan rak</caption><thead><tr><th>Tingkat / Urutan item</th>{Array.from({ length: maxColumn }, (_, i) => <th key={i}>{i + 1}</th>)}</tr></thead><tbody>{shelves.map(shelf => <tr key={shelf.level}><th>Tingkat {shelf.level}</th>{Array.from({ length: maxColumn }, (_, i) => {
+    const column = i + 1;
+    const cell = shelf.items.find(item => item.column === column);
+    const label = cell?.position === null ? 'posisi tidak diketahui' : `urutan item ${cell?.position ?? column}`;
+    return <td key={column}>{cell ? <Popover>
+      <PopoverTrigger asChild><Button variant="ghost" className={`heat-cell heat-${heatLevel(cell.qty, maxCell)}`} aria-label={`Tingkat ${shelf.level} ${label}: ${number(cell.qty)} unit`}>{number(cell.qty)}</Button></PopoverTrigger>
+      <PopoverContent className="w-72 p-0" align="center" side="top">
+        <div className="border-b border-border px-3 py-2">
+          <p className="text-xs font-semibold">{location} · Zona {rack.zone} · Sisi {rack.side} · Rak {rack.rack} · Tingkat {shelf.level} · {cell.position === null ? 'Posisi tidak diketahui' : `Item ${cell.position}`}</p>
+          <p className="text-xs text-muted-foreground">{number(cell.qty)} unit · {cell.products.length} SKU</p>
+        </div>
+        <ul className="max-h-56 overflow-y-auto p-1">
+          {cell.products.map(product => <li key={product.sku} className="flex items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-secondary">
+            <span className="min-w-0"><span className="block truncate" title={product.name}>{shortName(product.name)}</span><span className="sku-code">{product.sku}</span></span>
+            <span className="shrink-0 text-right font-semibold text-primary">{number(product.qty)}</span>
+          </li>)}
+          {!cell.products.length && <li className="px-2 py-3 text-center text-xs text-muted-foreground">Belum ada SKU di posisi ini.</li>}
+        </ul>
+      </PopoverContent>
+    </Popover> : <span className="text-muted-foreground">—</span>}</td>;
+  })}</tr>)}</tbody></table></div>;
+}
+
 // Tata letak Promotion Storage: zona N & P dalam satu lorong, tiap baris 7 rak dipecah 3 (kiri) + 4 (kanan), mengular.
 function PromotionAisleMap({ rows, racks, side, location, maxRack, selectedKey, onSelect }: {
   rows: PromotionAisleRow[]; racks: RackReview[]; side: string; location: string; maxRack: number; selectedKey: string | undefined; onSelect: (key: string) => void;
