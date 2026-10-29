@@ -11,10 +11,15 @@ import { fetchSharedRows } from '@/lib/sync';
 
 const GROUP_BADGE: Record<string, string> = { Tertinggi: 'a', Menengah: 'b', Terendah: 'c' };
 
+// Koordinat tujuan lengkap hasil rekomendasi, misal DDR-1.3.1 — semua tampilan mengikuti ke mana SKU berpindah.
+function slotCoordinate(rack: RackRelocation, slot: { shelving: number; itemPosition: number }) {
+  return `${rack.location_type}${rack.zone}${rack.side}-${rack.rack}.${slot.shelving}.${slot.itemPosition}`;
+}
+
 function downloadRecommendations(relocations: RackRelocation[]) {
-  const header = ['Rak', 'Ambalan', 'Urutan Item', 'Barcode', 'Nama Produk', 'Kelompok', 'Sell Out (Ringkasan)', 'Stok Layout'];
+  const header = ['Koordinat Baru', 'Rak', 'Ambalan', 'Urutan Item', 'Barcode', 'Nama Produk', 'Kelompok', 'Sell Out (Ringkasan)', 'Stok Layout'];
   const lines = relocations.flatMap(rack => rack.slots.map(slot => [
-    `${rack.location_type}${rack.zone}${rack.side}-${rack.rack}`, slot.shelving, slot.itemPosition,
+    slotCoordinate(rack, slot), `${rack.location_type}${rack.zone}${rack.side}-${rack.rack}`, slot.shelving, slot.itemPosition,
     slot.sku, slot.name, slot.group, slot.sellOutQty, slot.layoutQty,
   ]));
   const csv = [header, ...lines].map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
@@ -50,9 +55,9 @@ function RackRecommendationTable({ rack, location, groupFilter, search }: { rack
   const visible = slots.slice((currentPage - 1) * 15, currentPage * 15);
   return <>
     <p className="mb-3 text-xs text-muted-foreground">{location} · Zona {rack.zone} · Sisi {rack.side} · Rak {rack.rack} — kapasitas {number(rack.capacity)} posisi item · {rack.slots.length} SKU ditempatkan · {rack.takeOut.length} take out</p>
-    <div className="table-scroll"><table className="sku-table"><thead><tr><th>Ambalan</th><th>Urutan item</th><th>Produk / SKU</th><th>Kelompok</th><th className="number-cell">Sell out</th><th className="number-cell">Stok layout</th></tr></thead><tbody>
-      {visible.map(slot => <tr key={`${slot.sku}-${slot.shelving}-${slot.itemPosition}`}><td className="whitespace-nowrap font-semibold">Ambalan {slot.shelving}</td><td className="whitespace-nowrap">{slot.itemPosition}</td><td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td><td><span className={`abc-badge ${GROUP_BADGE[slot.group]}`}>{slot.group}</span>{slot.noSellOut && <span className="ml-2 text-xs text-muted-foreground">tanpa sell out</span>}</td><td className="number-cell font-semibold">{number(slot.sellOutQty)}</td><td className="number-cell">{number(slot.layoutQty)}</td></tr>)}
-      {!visible.length && <tr><td colSpan={6} className="py-8 text-center text-muted-foreground">Tidak ada SKU yang sesuai.</td></tr>}
+    <div className="table-scroll"><table className="sku-table"><thead><tr><th>Koordinat baru</th><th>Ambalan</th><th>Urutan item</th><th>Produk / SKU</th><th>Kelompok</th><th className="number-cell">Sell out</th><th className="number-cell">Stok layout</th></tr></thead><tbody>
+      {visible.map(slot => <tr key={`${slot.sku}-${slot.shelving}-${slot.itemPosition}`}><td className="whitespace-nowrap font-semibold text-primary">{slotCoordinate(rack, slot)}</td><td className="whitespace-nowrap font-semibold">Ambalan {slot.shelving}</td><td className="whitespace-nowrap">{slot.itemPosition}</td><td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td><td><span className={`abc-badge ${GROUP_BADGE[slot.group]}`}>{slot.group}</span>{slot.noSellOut && <span className="ml-2 text-xs text-muted-foreground">tanpa sell out</span>}</td><td className="number-cell font-semibold">{number(slot.sellOutQty)}</td><td className="number-cell">{number(slot.layoutQty)}</td></tr>)}
+      {!visible.length && <tr><td colSpan={7} className="py-8 text-center text-muted-foreground">Tidak ada SKU yang sesuai.</td></tr>}
     </tbody></table></div>
     <div className="table-footer"><span>{slots.length} SKU</span><div className="flex items-center gap-3"><Button variant="outline" size="icon" aria-label="Halaman sebelumnya" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft /></Button><span>Halaman {currentPage} dari {pageCount}</span><Button variant="outline" size="icon" aria-label="Halaman berikutnya" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}><ChevronRight /></Button></div></div>
     {rack.takeOut.length > 0 && <div className="mt-5">
