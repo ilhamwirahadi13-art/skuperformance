@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Download, PackageX, Search } from 'lucide-re
 
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { locationLabel, number, shortName, type WarehouseRow } from '@/lib/warehouse';
+import { locationLabel, number, shortName, type LocationType, type WarehouseRow } from '@/lib/warehouse';
 import { rackReviewGroups } from '@/lib/racks';
 import { RackLocationReview } from '@/components/rack-review';
 import { buildRelocations, relocationStats, type RackRelocation } from '@/lib/relocation';
@@ -86,7 +86,7 @@ export function RelocationSection() {
   // dengan heatmap yang sama persis seperti Ringkasan/Layout Gudang.
   const recommendedRows = useMemo<WarehouseRow[]>(() => relocations.flatMap(rack => rack.slots.map(slot => ({
     sku: slot.sku, name: slot.name, brand: slot.brand,
-    location_type: rack.location_type as WarehouseRow['location_type'],
+    location_type: (rack.location_type ?? 'D') as LocationType,
     zone: rack.zone, side: rack.side, rack: rack.rack,
     shelving: slot.shelving, item_position: slot.itemPosition, qty: slot.sellOutQty,
   }))), [relocations]);
