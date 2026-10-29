@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { mergeRows, rankSkus, rows, summary } from '@/lib/warehouse';
+import { coordinateLabel, mergeRows, rankSkus, rows, summary } from '@/lib/warehouse';
+
+describe('Heatmap download coordinates', () => {
+  const base = { sku: 'A', name: 'A', brand: 'Wardah', zone: 'D', side: 'R', rack: 4, shelving: 3, qty: 10 };
+  it('builds the full coordinate with the item position as the last number', () => {
+    expect(coordinateLabel({ ...base, item_position: 1 })).toBe('DDR-4.3.1');
+    expect(coordinateLabel({ ...base, location_type: 'L', item_position: 7 })).toBe('LDR-4.3.7');
+  });
+  it('omits the final number when the item position is unknown', () => {
+    expect(coordinateLabel(base)).toBe('DDR-4.3');
+    expect(coordinateLabel({ ...base, item_position: null })).toBe('DDR-4.3');
+  });
+});
 
 describe('Uploaded warehouse quantities', () => {
   it('keeps identical SKUs at different item positions separate and accumulates only the same position', () => {
