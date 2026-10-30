@@ -1,68 +1,98 @@
 import { describe, expect, it } from 'vitest';
-import { applyManualPlacements, capacityReport, normalizeRackConfig, RACK_AREA_M2, rackId, slotCapacity, type RackConfig } from '@/lib/rack-capacity';
+import { applyManualPlacements, capacityReport, DEFAULT_RACK_CONFIG, layoutShelfCounts, normalizeRackConfig, RACK_AREA_M2, rackId, shelfClearance, slotCapacity, type RackConfig } from '@/lib/rack-capacity';
 import { locationKey } from '@/lib/warehouse';
-import type { KoliSlot } from '@/lib/koli-plan';
+import type { KoliSlot, ShelfArea } from '@/lib/koli-plan';
 
-const koli = (sku: string, shelving: number, count: number, item_position = 1, rack = 1): KoliSlot => ({
-  sku, name: sku, brand: 'WARDAH', location_type: 'D', zone: 'A', side: 'L', rack, shelving, item_position, qty: 1,
+const koli = (sku: string, shelving: number, count: number, item_position = 1, rack = 1, area: ShelfArea | null = null): KoliSlot => ({
+  sku, name: sku, brand: 'WARDAH', location_type: 'D', zone: 'A', side: 'L', rack, shelving, item_position, qty: 1, area,
   coordinate: `DAL-${rack}.${shelving}.${item_position}`, sellOut: count * 24, pcsPerKoli: 24, koli: count, keranjang: 0, status: 'Koli',
 });
 const size = (sku: string, length_cm: number, width_cm: number, height_cm: number) => ({ sku, name: sku, brand: 'WARDAH', length_cm, width_cm, height_cm });
-const config = (extra: Partial<RackConfig> = {}): RackConfig => normalizeRackConfig({ clearance: { 'Non-Conveyor': { 1: 35, 2: 35, 3: 35 }, Conveyor: { 2: 35 } }, ...extra });
+const conveyor = (extra: Partial<RackConfig> = {}): RackConfig => normalizeRackConfig({ ...DEFAULT_RACK_CONFIG, racks: { [rackId(koli('X', 1, 1))]: { type: 'Conveyor' } }, ...extra });
+const layout4 = layoutShelfCounts([1, 2, 3, 4].map(shelving => koli('L', shelving, 1)));
 
 describe('master rack configuration', () => {
   it('rak dasar 190 × 60 cm = 1,14 m²', () => {
     expect(RACK_AREA_M2).toBeCloseTo(1.14, 10);
   });
 
+  it('Non-Conveyor: 3 ambalan 52 cm, 4 ambalan 37 cm, 5 ambalan 27 cm', () => {
+    const at = (shelves: number) => shelfClearance(koli('A', 1, 1), normalizeRackConfig({ racks: { [rackId(koli('A', 1, 1))]: { type: 'Non-Conveyor', shelves } } }), new Map());
+    expect([at(3), at(4), at(5)]).toEqual([52, 37, 27]);
+  });
+
+  it('Non-Conveyor tanpa pengaturan memakai jumlah ambalan dari layout', () => {
+    expect(shelfClearance(koli('A', 2, 1), DEFAULT_RACK_CONFIG, layout4)).toBe(37);
+  });
+
+  it('Conveyor: A1 27, A2 Depan 20, A2 Belakang 40, A3 27, A4 27 cm', () => {
+    const c = conveyor();
+    expect([shelfClearance(koli('A', 1, 1), c, layout4), shelfClearance(koli('A', 2, 1), c, layout4, 'Depan'), shelfClearance(koli('A', 2, 1), c, layout4, 'Belakang'), shelfClearance(koli('A', 3, 1), c, layout4), shelfClearance(koli('A', 4, 1), c, layout4)]).toEqual([27, 20, 40, 27, 27]);
+  });
+
+  it('aturan kedua tipe tidak tercampur: Non-Conveyor Ambalan 2 tidak punya area Depan/Belakang', () => {
+    const result = slotCapacity(koli('A', 2, 4), size('A', 30, 20, 15), DEFAULT_RACK_CONFIG, layout4);
+    expect(result.rackType).toBe('Non-Conveyor');
+    expect(result.clearanceCm).toBe(37);
+    expect(result.front).toBeUndefined();
+  });
+
   it('tidak mengasumsikan kapasitas bila ukuran koli belum diisi', () => {
-    const result = slotCapacity(koli('A', 1, 3), undefined, config());
+    const result = slotCapacity(koli('A', 1, 3), undefined, DEFAULT_RACK_CONFIG, layout4);
     expect(result.status).toBe('Ukuran koli belum diisi');
     expect(result.capacityKoli).toBeNull();
   });
 
-  it('tidak menghitung bila jarak bersih ambalan belum diisi', () => {
-    expect(slotCapacity(koli('A', 4, 3), size('A', 30, 20, 20), config()).status).toBe('Jarak bersih belum diisi');
-  });
-
   it('memutar koli bila menghemat panjang rak', () => {
-    // 20 × 50 × 30 cm, 6 koli: tanpa putar 6 lajur × 20 = 120 cm; diputar 50 × 20 → 3 baris ke dalam → 2 lajur × 50 = 100 cm.
-    const result = slotCapacity(koli('A', 1, 6), size('A', 20, 50, 30), config());
+    // 20 × 50 × 30 cm, 6 koli, jarak bersih 37: diputar 50 × 20 → 3 baris ke dalam → 2 lajur × 50 = 100 cm.
+    const result = slotCapacity(koli('A', 1, 6), size('A', 20, 50, 30), DEFAULT_RACK_CONFIG, layout4);
     expect(result.widthCm).toBe(100);
     expect(result.orientation).toEqual({ along: 50, deep: 20, high: 30 });
     expect(result.capacityKoli).toBe(9);
     expect(result.status).toBe('Layak');
   });
 
-  it('koli lebih tinggi dari jarak bersih hanya muat bila boleh dibalik', () => {
-    const big = size('A', 30, 30, 40);
-    expect(slotCapacity(koli('A', 1, 1), big, config()).status).toBe('Tidak muat');
-    const tipped = slotCapacity(koli('A', 1, 1), big, config({ allowTipping: true }));
-    expect(tipped.status).toBe('Layak');
-    expect(tipped.orientation?.high).toBe(30);
+  it('Conveyor Ambalan 2: Depan maksimal 1 koli, sisanya di Belakang sesuai dimensi koli', () => {
+    const result = slotCapacity(koli('A', 2, 4), size('A', 30, 20, 15), conveyor(), layout4);
+    expect(result.rackType).toBe('Conveyor');
+    expect(result.front).toMatchObject({ koli: 1, clearanceCm: 20, depthCm: 20 });
+    // Belakang 40 cm × (60 − 20) cm: 2 ke dalam × 2 tumpuk per lajur → 3 koli = 2 lajur × 30 cm.
+    expect(result.back).toMatchObject({ koli: 3, clearanceCm: 40, depthCm: 40, widthCm: 60 });
+    expect(result.status).toBe('Layak');
   });
 
-  it('Conveyor Ambalan 2: depan maksimal 1 koli, sisanya di belakang sesuai ruang', () => {
-    const slot = koli('A', 2, 4);
-    const result = slotCapacity(slot, size('A', 30, 20, 30), config({ conveyorFrontDepthCm: 25, conveyorRacks: [rackId(slot)] }));
-    expect(result.rackType).toBe('Conveyor');
-    expect(result.front).toEqual({ koli: 1, depthCm: 25 });
-    expect(result.back).toEqual({ koli: 3, depthCm: 35 });
-    expect(result.capacityKoli).toBe(10);
+  it('Conveyor Ambalan 2 Depan lebih dari 1 koli melebihi kapasitas', () => {
+    const result = slotCapacity(koli('A', 2, 2, 1, 1, 'Depan'), size('A', 30, 20, 15), conveyor(), layout4);
+    expect(result.status).toBe('Melebihi kapasitas');
+    expect(result.capacityKoli).toBe(1);
+  });
+
+  it('koli lebih tinggi dari Depan 20 cm masuk Belakang semuanya', () => {
+    const result = slotCapacity(koli('A', 2, 2), size('A', 30, 20, 30), conveyor(), layout4);
+    expect(result.front?.koli).toBe(0);
+    expect(result.back?.koli).toBe(2);
   });
 
   it('ambalan yang terpakai lebih dari 190 cm tidak layak', () => {
     const slots = [koli('A', 1, 3, 1), koli('B', 1, 3, 2)];
-    const { shelfCaps } = capacityReport(slots, [size('A', 40, 60, 30), size('B', 40, 60, 30)], config());
+    const { shelfCaps } = capacityReport(slots, [size('A', 40, 60, 30), size('B', 40, 60, 30)], DEFAULT_RACK_CONFIG, layout4);
     const shelf = [...shelfCaps.values()][0]!;
     expect(shelf.usedCm).toBe(240);
     expect(shelf.remainingCm).toBe(0);
     expect(shelf.status).toBe('Tidak layak');
   });
 
+  it('Conveyor Ambalan 2 menghitung area Depan dan Belakang terpisah', () => {
+    const slots = [koli('A', 2, 1, 1, 1, 'Depan'), koli('B', 2, 2, 2, 1, 'Belakang')];
+    const { shelfCaps } = capacityReport(slots, [size('A', 30, 20, 15), size('B', 30, 20, 15)], conveyor(), layout4);
+    const shelf = [...shelfCaps.values()][0]!;
+    expect(shelf.areas?.depan.usedCm).toBe(30);
+    expect(shelf.areas?.belakang.usedCm).toBe(30);
+  });
+
   it('penempatan manual memindah SKU dan menukar penghuni slot tujuan', () => {
     const a = koli('A', 1, 2, 1), b = koli('B', 3, 5, 2);
-    const { slots } = applyManualPlacements([a, b], [{ originKey: locationKey(a), side: 'L', rack: 1, shelving: 3, item_position: 2, koli: 4 }]);
+    const { slots } = applyManualPlacements([a, b], [{ originKey: locationKey(a), sku: 'A', rackType: 'Non-Conveyor', location_type: 'D', aisle: 'A', side: 'L', rack: 1, shelving: 3, area: null, item_position: 2, koli: 4 }]);
     expect(slots.find(s => s.sku === 'A')).toMatchObject({ shelving: 3, item_position: 2, koli: 4, manual: true });
     expect(slots.find(s => s.sku === 'B')).toMatchObject({ shelving: 1, item_position: 1 });
   });
