@@ -170,7 +170,7 @@ export type ManualPlacement = { originKey: string; side: string; rack: number; s
 const slotOrigin = (slot: KoliSlot) => slot.originKey ?? locationKey(slot);
 
 export function applyManualPlacements(slots: KoliSlot[], placements: ManualPlacement[]): { slots: KoliSlot[]; errors: string[] } {
-  let out = [...slots];
+  const out = [...slots];
   const errors: string[] = [];
   for (const placement of placements) {
     const index = out.findIndex(slot => slotOrigin(slot) === placement.originKey);
@@ -184,14 +184,13 @@ export function applyManualPlacements(slots: KoliSlot[], placements: ManualPlace
     const koli = placement.koli ?? source.koli;
     const moved = { ...source, zone, side: placement.side, rack: placement.rack, shelving: placement.shelving, item_position: placement.item_position };
     const status = placement.koli == null ? source.status : koli > 0 ? 'Koli' as const : 'Keranjang' as const;
-    out[index] = { ...moved, coordinate: coordinateLabel(moved), koli: status === 'Koli' ? koli : 0, keranjang: status === 'Keranjang' ? 1 : source.keranjang && status === source.status ? source.keranjang : 0, status, manual: true, from: source.from ?? source.coordinate, originKey: slotOrigin(source) };
+    out[index] = { ...moved, coordinate: coordinateLabel(moved), koli: status === 'Koli' ? koli : 0, keranjang: status === 'Keranjang' ? 1 : 0, status, manual: true, from: source.from ?? source.coordinate, originKey: slotOrigin(source) };
     if (occupantIndex !== -1) {
       const occupant = out[occupantIndex]!;
       const back = { ...occupant, zone: source.zone, side: source.side, rack: source.rack, shelving: source.shelving, item_position: source.item_position ?? null };
       out[occupantIndex] = { ...back, coordinate: coordinateLabel(back), from: occupant.from ?? occupant.coordinate, originKey: slotOrigin(occupant) };
     }
   }
-  out = out.map(slot => slot);
   return { slots: out, errors };
 }
 
