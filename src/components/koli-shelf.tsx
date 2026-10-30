@@ -4,8 +4,10 @@ import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { KoliHeatmap } from '@/components/koli-heatmap';
-import { koliAisleKey, koliPerShelf, physicalShelfKey, planKoli, separateKoli, shelfKind, type KoliSlot } from '@/lib/koli-plan';
+import { arrangeBySize, koliAisleKey, koliPerShelf, physicalShelfKey, planKoli, separateKoli, shelfKind, type KoliSlot } from '@/lib/koli-plan';
 import { fetchPackSizes } from '@/lib/pack-sync';
+import { fetchKoliSizes } from '@/lib/koli-size-sync';
+import type { KoliSize } from '@/lib/koli-sizes';
 import type { PackSize } from '@/lib/pack-sizes';
 import { fetchSharedRows } from '@/lib/sync';
 import { locationKey, number, shortName, type WarehouseRow } from '@/lib/warehouse';
@@ -36,6 +38,7 @@ function exportCsv(slots: KoliSlot[]) {
 export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; fullDataset: WarehouseRow[] }) {
   const [summaryRows, setSummaryRows] = useState<WarehouseRow[]>([]);
   const [packs, setPacks] = useState<PackSize[]>([]);
+  const [sizes, setSizes] = useState<KoliSize[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -45,8 +48,8 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchSharedRows('summary'), fetchPackSizes()])
-      .then(([summary, packSizes]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setState('ready'); } })
+    Promise.all([fetchSharedRows('summary'), fetchPackSizes(), fetchKoliSizes().catch(() => [] as KoliSize[])])
+      .then(([summary, packSizes, koliSizes]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setSizes(koliSizes); setState('ready'); } })
       .catch(() => { if (!cancelled) setState('error'); });
     return () => { cancelled = true; };
   }, []);
@@ -56,7 +59,8 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   // Simulasi pemisahan dihitung dari seluruh layout; tidak menulis data apa pun.
   const separation = useMemo(() => separateKoli(allSlots), [allSlots]);
   // Selalu tampilkan penempatan yang sudah dipisah: tidak ada ambalan campur koli & keranjang.
-  const shownSlots = separation.after;
+  // Lalu SKU koli dengan ukuran koli terbesar ditaruh di ambalan 3 > 2 > 4 > 1 (hanya antar slot koli).
+  const shownSlots = useMemo(() => arrangeBySize(separation.after, sizes), [separation, sizes]);
   const scopeKeys = useMemo(() => new Set(rows.map(locationKey)), [rows]);
   const scopedSlots = useMemo(() => shownSlots.filter(slot => scopeKeys.has(slot.originKey ?? locationKey(slot))), [shownSlots, scopeKeys]);
   const scopedAisles = useMemo(() => new Set(scopedSlots.map(koliAisleKey)), [scopedSlots]);
@@ -87,6 +91,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
     koli: scopedSlots.reduce((sum, slot) => sum + slot.koli, 0),
     keranjang: scopedSlots.reduce((sum, slot) => sum + slot.keranjang, 0),
     missing: new Set(scopedSlots.filter(slot => slot.status === 'Tanpa isi koli').map(slot => slot.sku)).size,
+    noSize: new Set(scopedSlots.filter(slot => slot.status === 'Koli' && slot.volume == null).map(slot => slot.sku)).size,
     shelves: new Set(scopedSlots.filter(slot => slot.koli || slot.keranjang).map(slot => [slot.location_type, slot.zone, slot.side, slot.rack, slot.shelving].join('|'))).size,
   }), [scopedSlots]);
 
@@ -116,9 +121,10 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
           ].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><metric.icon size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
         </div>
         {totals.missing > 0 && <p className="mb-4 text-xs text-muted-foreground">{number(totals.missing)} SKU belum punya pcs per koli — lengkapi di tab <Link to="/pcs-per-koli" className="font-medium text-primary underline">Pcs per Koli</Link>.</p>}
+        <p className="mb-4 text-xs text-muted-foreground">Ukuran koli: koli terbesar ditaruh di ambalan 3, lalu 2, 4, dan 1 terakhir (hanya antar ambalan koli).{sizes.length ? ` ${number(totals.noSize)} SKU koli belum punya ukuran dan tetap di tempatnya` : ' Belum ada data ukuran koli'} — lengkapi di tab <Link to="/ukuran-koli" className="font-medium text-primary underline">Ukuran Koli</Link>.</p>
 
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="abc-badge">Koli & keranjang terpisah per ambalan</span>
+          <span className="abc-badge">Koli & keranjang terpisah · koli besar di ambalan 3 &gt; 2 &gt; 4 &gt; 1</span>
           <p className="text-xs text-muted-foreground">{`Simulasi: satu ambalan hanya koli atau hanya keranjang · ${number(moves.length)} SKU pindah · data aktual tidak berubah`}</p>
         </div>
         {conflicts.length > 0 && <div className="mb-3 space-y-1 text-xs text-destructive">{conflicts.map(text => <p key={text}>{text}</p>)}{unplaced.length > 0 && <p>SKU dikeluarkan: {unplaced.map(slot => `${slot.sku} (${slot.status}, dari ${slot.from})`).join(', ')}</p>}</div>}
@@ -132,7 +138,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
               {<td className="text-xs text-muted-foreground">{slot.from !== slot.coordinate ? slot.from : 'tetap'}</td>}
               <td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td>
               <td className="number-cell font-semibold">{slot.koli ? `${number(slot.koli)} koli` : slot.keranjang ? '1 keranjang' : '—'}</td>
-              <td><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span></td>
+              <td className="whitespace-nowrap"><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span>{slot.sizeClass && <span className="ml-1 text-xs text-muted-foreground">Koli {slot.sizeClass.toLowerCase()}</span>}</td>
             </tr>)}</tbody>
           </table></div>
         </div>}
@@ -143,7 +149,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
             <tbody>{moves.map(slot => <tr key={`${slot.from}-${slot.sku}`}>
               <td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td>
               <td className="whitespace-nowrap text-xs"><span className="text-muted-foreground">{slot.from}</span> <ArrowRight size={12} className="inline" /> <span className="font-semibold">{slot.coordinate}</span></td>
-              <td><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span></td>
+              <td className="whitespace-nowrap"><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span>{slot.sizeClass && <span className="ml-1 text-xs text-muted-foreground">Koli {slot.sizeClass.toLowerCase()}</span>}</td>
             </tr>)}</tbody>
           </table></div> : <p className="text-xs text-muted-foreground">Tidak ada SKU yang perlu dipindah.</p>}
         </div>}
@@ -178,7 +184,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
                       <td className="number-cell">{number(slot.sellOut)}</td>
                       <td className="number-cell">{slot.pcsPerKoli ? number(slot.pcsPerKoli) : '—'}</td>
                       <td className="number-cell font-semibold">{slot.koli ? `${number(slot.koli)} koli` : slot.keranjang ? '1 keranjang' : '—'}</td>
-                      <td><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span></td>
+                      <td className="whitespace-nowrap"><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span>{slot.sizeClass && <span className="ml-1 text-xs text-muted-foreground">Koli {slot.sizeClass.toLowerCase()}</span>}</td>
                     </tr>)}</tbody>
                   </table>
                 </td></tr>}

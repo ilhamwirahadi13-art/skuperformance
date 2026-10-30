@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { koliPerShelf, planKoli, separateKoli } from '@/lib/koli-plan';
+import { arrangeBySize, koliPerShelf, planKoli, separateKoli } from '@/lib/koli-plan';
 import type { WarehouseRow } from '@/lib/warehouse';
 
 const slot = (sku: string, rack: number, shelving: number, qty: number, item_position = 1): WarehouseRow =>
@@ -66,5 +66,31 @@ describe('koli dan keranjang tidak tercampur', () => {
     // The SKU that doesn't fit is taken off the shelf, so the shelf is never mixed.
     expect(result.unplaced.map(row => row.sku)).toEqual(['B']);
     expect([...result.shelfKinds.values()]).toEqual(['Koli']);
+  });
+});
+
+describe('ukuran koli menentukan ambalan', () => {
+  const size = (sku: string, length_cm: number) => ({ sku, name: sku, brand: 'WARDAH', length_cm, width_cm: 10, height_cm: 10 });
+  const plan = (layout: WarehouseRow[], sales: [string, number][]) =>
+    planKoli(layout, sales.map(([sku, qty]) => sold(sku, qty)), layout.map(row => pack(row.sku, 24)));
+
+  it('the largest koli fill ambalan 3 first, then 2, then 4, then 1', () => {
+    const layout = [slot('S1', 1, 1, 1), slot('S2', 1, 2, 1), slot('S3', 1, 3, 1), slot('S4', 1, 4, 1)];
+    const slots = separateKoli(plan(layout, [['S1', 48], ['S2', 48], ['S3', 48], ['S4', 48]])).after;
+    // S1 is the biggest koli, S3 the smallest.
+    const result = arrangeBySize(slots, [size('S1', 80), size('S2', 60), size('S3', 20), size('S4', 40)]);
+    const shelfOf = (sku: string) => result.find(row => row.sku === sku)?.shelving;
+    expect([shelfOf('S1'), shelfOf('S2'), shelfOf('S4'), shelfOf('S3')]).toEqual([3, 2, 4, 1]);
+    expect(result.find(row => row.sku === 'S1')?.from).toBe('DAL-1.1.1');
+  });
+
+  it('keranjang SKUs and koli without a size stay put, so no shelf mixes', () => {
+    const layout = [slot('K1', 1, 3, 1, 1), slot('B1', 1, 2, 1, 1), slot('K2', 1, 4, 1, 1), slot('K3', 1, 1, 1, 1)];
+    const slots = separateKoli(plan(layout, [['K1', 48], ['B1', 5], ['K2', 48], ['K3', 48]])).after;
+    const result = arrangeBySize(slots, [size('K1', 10), size('K3', 90), size('B1', 99)]);
+    expect(result.find(row => row.sku === 'B1')?.shelving).toBe(2);
+    expect(result.find(row => row.sku === 'K2')?.shelving).toBe(4);
+    expect(result.find(row => row.sku === 'K3')?.shelving).toBe(3);
+    expect(result.find(row => row.sku === 'K1')?.shelving).toBe(1);
   });
 });

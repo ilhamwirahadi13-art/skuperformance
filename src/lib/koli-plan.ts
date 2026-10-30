@@ -1,8 +1,9 @@
 import { coordinateLabel, locationKey, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import type { PackSize } from '@/lib/pack-sizes';
+import { koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/koli-sizes';
 
 export type KoliStatus = 'Koli' | 'Keranjang' | 'Tanpa isi koli' | 'Tanpa sell out';
-export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string };
+export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null };
 export type KoliShelf = { key: string; label: string; location_type: string; zone: string; side: string; rack: number; shelving: number; koli: number; keranjang: number; sellOut: number; slots: KoliSlot[] };
 
 /**
@@ -148,4 +149,39 @@ export function separateKoli(slots: KoliSlot[]): KoliSeparation {
     for (const key of shelves.keys()) shelfKinds.set(key, shelfKind(positions.filter(p => p.shelf === key && !left.has(p)).map(p => p.occupant)));
   }
   return { after, moves, shelfKinds, conflicts, unplaced };
+}
+
+/** Shelf priority for koli size: the largest koli fill ambalan 3 first, then 2, then 4, then 1. */
+export const SIZE_SHELF_PRIORITY = [3, 2, 4, 1];
+const shelfRank = (shelving: number) => { const index = SIZE_SHELF_PRIORITY.indexOf(shelving); return index === -1 ? SIZE_SHELF_PRIORITY.length + shelving : index; };
+
+/**
+ * Simulation after separation: within each aisle and location type, Koli SKUs that have a recorded
+ * koli size swap among the existing Koli slots so the largest koli sit on ambalan 3 > 2 > 4 > 1
+ * (nearest rack first). Keranjang SKUs, SKUs without a size and slot structure stay unchanged, and
+ * because Koli SKUs only trade Koli slots no shelf ever mixes koli and keranjang.
+ */
+export function arrangeBySize(slots: KoliSlot[], sizes: KoliSize[]): KoliSlot[] {
+  const volume = new Map(sizes.map(size => [size.sku, koliVolume(size)]));
+  const classes = sizeClasses(sizes);
+  const tag = (slot: KoliSlot): KoliSlot => ({ ...slot, volume: volume.get(slot.sku) ?? null, sizeClass: classes.get(slot.sku) ?? null });
+  const pools = new Map<string, number[]>();
+  slots.forEach((slot, index) => {
+    if (slot.status !== 'Koli' || !volume.has(slot.sku)) return;
+    pools.set(koliAisleKey(slot), [...(pools.get(koliAisleKey(slot)) ?? []), index]);
+  });
+  const out = slots.map(tag);
+  for (const indices of pools.values()) {
+    const places = [...indices].sort((a, b) => {
+      const x = slots[a]!, y = slots[b]!;
+      return shelfRank(x.shelving) - shelfRank(y.shelving) || x.rack - y.rack || x.side.localeCompare(y.side) || x.zone.localeCompare(y.zone) || (x.item_position ?? 999) - (y.item_position ?? 999);
+    });
+    const occupants = [...indices].map(index => slots[index]!).sort((a, b) => volume.get(b.sku)! - volume.get(a.sku)! || a.sku.localeCompare(b.sku));
+    places.forEach((place, n) => {
+      const target = slots[place]!, sku = occupants[n]!;
+      const moved = { ...sku, location_type: target.location_type ?? 'D', zone: target.zone, side: target.side, rack: target.rack, shelving: target.shelving, item_position: target.item_position ?? null };
+      out[place] = tag({ ...moved, coordinate: coordinateLabel(moved), from: sku.from ?? sku.coordinate, originKey: sku.originKey ?? locationKey(sku) });
+    });
+  }
+  return out;
 }
