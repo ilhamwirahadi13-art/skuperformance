@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { koliAisleKey, physicalShelfKey, type KoliSlot } from '@/lib/koli-plan';
-import { formatCm, formatM2, RACK_LENGTH_CM, type ManualPlacement, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
+import { CONVEYOR_FRONT_MAX_KOLI, formatCm, formatM2, RACK_LENGTH_CM, rackTypeOf, type ManualPlacement, type RackConfig, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
+import { zoneAisle } from '@/lib/warehouse';
 import { locationKey, number, shortName } from '@/lib/warehouse';
 
 export type CapacityEval = (placements: ManualPlacement[]) => { slots: KoliSlot[]; slotCaps: Map<KoliSlot, SlotCapacity>; shelfCaps: Map<string, ShelfCapacity> };
@@ -14,13 +15,17 @@ const statusTone = (status: string) => status === 'Layak' ? 'a' : status === 'Ti
 export function ShelfCapacityLine({ cap }: { cap: ShelfCapacity }) {
   return <p className="text-xs">
     <span className={`abc-badge ${statusTone(cap.status)} mr-2`}>{cap.status}</span>
-    {cap.rackType} · jarak bersih {cap.clearanceCm ? formatCm(cap.clearanceCm) : 'belum diisi'} · terpakai <b>{formatCm(cap.usedCm)}</b> dari {formatCm(RACK_LENGTH_CM)} ({formatM2(cap.usedAreaM2)} dari {formatM2(cap.areaM2)}) · sisa <b>{formatCm(cap.remainingCm)}</b> ({formatM2(cap.remainingAreaM2)})
+    {cap.rackType}{cap.rackType === 'Non-Conveyor' && cap.shelves ? ` ${cap.shelves} ambalan` : ''} · {cap.areas
+      ? <>Depan (jarak bersih {cap.areas.depan.clearanceCm ? formatCm(cap.areas.depan.clearanceCm) : '—'}, maks {CONVEYOR_FRONT_MAX_KOLI} koli/SKU): terpakai <b>{formatCm(cap.areas.depan.usedCm)}</b>, sisa <b>{formatCm(cap.areas.depan.remainingCm)}</b> · Belakang (jarak bersih {cap.areas.belakang.clearanceCm ? formatCm(cap.areas.belakang.clearanceCm) : '—'}): terpakai <b>{formatCm(cap.areas.belakang.usedCm)}</b>, sisa <b>{formatCm(cap.areas.belakang.remainingCm)}</b> dari {formatCm(RACK_LENGTH_CM)}</>
+      : <>jarak bersih {cap.clearanceCm ? formatCm(cap.clearanceCm) : 'belum diisi'} · terpakai <b>{formatCm(cap.usedCm)}</b> dari {formatCm(RACK_LENGTH_CM)} ({formatM2(cap.usedAreaM2)} dari {formatM2(cap.areaM2)}) · sisa <b>{formatCm(cap.remainingCm)}</b> ({formatM2(cap.remainingAreaM2)})</>}
     {cap.pending > 0 && ` · ${number(cap.pending)} SKU koli belum bisa dihitung`}
   </p>;
 }
 
 /** Penempatan SKU & koli manual (simulasi) dengan cek kapasitas ambalan tujuan sebelum diterapkan. */
-export function ManualPlacementPanel({ slots, placements, onChange, evaluate }: { slots: KoliSlot[]; placements: ManualPlacement[]; onChange: (placements: ManualPlacement[]) => void; evaluate: CapacityEval }) {
+export function ManualPlacementPanel({ slots, placements, config, onApply, onRemove, onClear, evaluate }: {
+  slots: KoliSlot[]; placements: ManualPlacement[]; config: RackConfig; onApply: (placement: ManualPlacement) => void; onRemove: (originKey: string) => void; onClear: () => void; evaluate: CapacityEval;
+}) {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<KoliSlot | null>(null);
   const [side, setSide] = useState('');
@@ -28,6 +33,7 @@ export function ManualPlacementPanel({ slots, placements, onChange, evaluate }: 
   const [shelving, setShelving] = useState('');
   const [position, setPosition] = useState('');
   const [koli, setKoli] = useState('');
+  const [area, setArea] = useState<'auto' | 'Depan' | 'Belakang'>('auto');
 
   const origin = (slot: KoliSlot) => slot.originKey ?? locationKey(slot);
   const matches = useMemo(() => {
@@ -44,11 +50,13 @@ export function ManualPlacementPanel({ slots, placements, onChange, evaluate }: 
 
   const pick = (slot: KoliSlot) => {
     setPicked(slot); setQuery('');
-    setSide(slot.side); setRack(String(slot.rack)); setShelving(String(slot.shelving)); setPosition(String(slot.item_position ?? 1)); setKoli(String(slot.koli));
+    setSide(slot.side); setRack(String(slot.rack)); setShelving(String(slot.shelving)); setPosition(String(slot.item_position ?? 1)); setKoli(String(slot.koli)); setArea(slot.area ?? 'auto');
   };
   const koliValue = koli.trim() === '' ? null : Number(koli);
+  const targetType = current && rack ? rackTypeOf({ location_type: current.location_type, zone: current.zone, side, rack: Number(rack) }, config) : 'Non-Conveyor';
+  const split = targetType === 'Conveyor' && Number(shelving) === 2;
   const draft: ManualPlacement | null = current && side && rack && shelving && Number.isInteger(Number(position)) && Number(position) >= 1 && (koliValue == null || (Number.isInteger(koliValue) && koliValue >= 0))
-    ? { originKey: origin(current), side, rack: Number(rack), shelving: Number(shelving), item_position: Number(position), koli: koliValue === current.koli && current.status === 'Koli' ? null : koliValue }
+    ? { originKey: origin(current), sku: current.sku, rackType: targetType, location_type: current.location_type ?? 'D', aisle: zoneAisle(current.zone), side, rack: Number(rack), shelving: Number(shelving), area: split && area !== 'auto' ? area : null, item_position: Number(position), koli: koliValue === current.koli && current.status === 'Koli' ? null : koliValue }
     : null;
   const preview = useMemo(() => {
     if (!draft) return null;
@@ -56,9 +64,9 @@ export function ManualPlacementPanel({ slots, placements, onChange, evaluate }: 
     const moved = result.slots.find(slot => origin(slot) === draft.originKey);
     if (!moved) return null;
     return { slot: moved, slotCap: result.slotCaps.get(moved)!, shelfCap: result.shelfCaps.get(physicalShelfKey(moved))! };
-  }, [draft?.originKey, draft?.side, draft?.rack, draft?.shelving, draft?.item_position, draft?.koli, placements, evaluate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [draft?.originKey, draft?.side, draft?.rack, draft?.shelving, draft?.item_position, draft?.koli, draft?.area, draft?.rackType, placements, evaluate]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const apply = () => { if (!draft) return; onChange([...placements.filter(p => p.originKey !== draft.originKey), draft]); setPicked(null); };
+  const apply = () => { if (!draft) return; onApply(draft); setPicked(null); };
   const label = (p: ManualPlacement) => slots.find(slot => origin(slot) === p.originKey);
 
   return (
