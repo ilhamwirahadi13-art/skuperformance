@@ -255,7 +255,7 @@ button, input { font: inherit; }
 
 /* Visual rak koli / keranjang (seperti rak fisik): A1 di bawah, urutan item dari kiri. */
 .kr-wrap { margin: 8px 0 16px; }
-.kr-rack { display: flex; align-items: stretch; min-width: max-content; padding: 10px 0 0; }
+.kr-rack { display: flex; align-items: stretch; width: max-content; min-width: 320px; padding: 10px 0 0; }
 .kr-post { width: 14px; flex: none; border-radius: 2px; border: 1px solid var(--rack-post-dark); background: radial-gradient(circle, var(--rack-post-dark) 1.6px, transparent 2px) 0 0 / 7px 9px, var(--rack-post); }
 .kr-levels { display: flex; flex-direction: column; gap: 14px; flex: 1; }
 .kr-level { position: relative; padding: 0 6px 0 34px; }
