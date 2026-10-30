@@ -142,11 +142,7 @@ export function separateKoli(slots: KoliSlot[]): KoliSeparation {
       after.push({ ...moved, coordinate, from: sku.coordinate, originKey: locationKey(sku) });
       if (target !== sku) moves.push({ sku: sku.sku, name: sku.name, brand: sku.brand, status: sku.status, from: sku.coordinate, to: coordinate });
     }
-    for (const [key, list] of shelves) {
-      const holds = positions.filter(p => p.shelf === key).map(p => p.occupant);
-      shelfKinds.set(key, shelfKind(holds) === 'Netral' ? kind.get(key) ?? 'Netral' : shelfKind(holds));
-      void list;
-    }
+    for (const key of shelves.keys()) shelfKinds.set(key, shelfKind(positions.filter(p => p.shelf === key).map(p => p.occupant)));
   }
   return { after, moves, shelfKinds, conflicts };
 }
