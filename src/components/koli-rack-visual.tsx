@@ -22,7 +22,7 @@ function ItemPopover({ slot, children }: { slot: KoliSlot; children: React.React
   return <Popover>
     <PopoverTrigger asChild>{children}</PopoverTrigger>
     <PopoverContent className="w-72" side="top" align="center">
-      <p className="text-sm font-semibold leading-snug">{slot.name || slot.sku}</p>
+      <p className="line-clamp-3 text-sm font-semibold leading-snug" title={slot.name}>{slot.name || slot.sku}</p>
       <p className="sku-code mb-2">{slot.sku} · {slot.coordinate}</p>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted-foreground">Keterangan</dt><dd className="font-semibold">{slot.status}</dd>
