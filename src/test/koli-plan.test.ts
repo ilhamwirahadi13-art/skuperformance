@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { koliPerShelf, planKoli } from '@/lib/koli-plan';
+import { koliPerShelf, planKoli, separateKoli } from '@/lib/koli-plan';
 import type { WarehouseRow } from '@/lib/warehouse';
 
 const slot = (sku: string, rack: number, shelving: number, qty: number, item_position = 1): WarehouseRow =>
@@ -32,5 +32,36 @@ describe('koli per ambalan', () => {
   it('totals koli and keranjang per shelving', () => {
     const shelves = koliPerShelf(planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 1, 2), slot('C', 1, 2, 1)], [sold('A', 48), sold('B', 5), sold('C', 30)], [pack('A', 24), pack('B', 24), pack('C', 12)]));
     expect(shelves.map(shelf => [shelf.label, shelf.koli, shelf.keranjang])).toEqual([['DAL-1.2', 3, 0], ['DAL-1.3', 2, 1]]);
+  });
+});
+
+describe('koli dan keranjang tidak tercampur', () => {
+  const plan = (layout: WarehouseRow[], sales: [string, number][]) =>
+    planKoli(layout, sales.map(([sku, qty]) => sold(sku, qty)), layout.map(row => pack(row.sku, 24)));
+
+  it('every shelf ends up holding only koli or only keranjang SKUs', () => {
+    // Ambalan 3: koli A, keranjang B, koli C · Ambalan 2: keranjang D, keranjang E, koli F
+    const layout = [slot('A', 1, 3, 1, 1), slot('B', 1, 3, 1, 2), slot('C', 1, 3, 1, 3), slot('D', 1, 2, 1, 1), slot('E', 1, 2, 1, 2), slot('F', 1, 2, 1, 3)];
+    const result = separateKoli(plan(layout, [['A', 48], ['B', 5], ['C', 30], ['D', 5], ['E', 3], ['F', 60]]));
+    expect([...result.shelfKinds.values()].sort()).toEqual(['Keranjang', 'Koli']);
+    const shelf3 = result.after.filter(row => row.shelving === 3).map(row => row.status);
+    expect(new Set(shelf3)).toEqual(new Set(['Koli']));
+    expect(result.moves.map(move => move.sku).sort()).toEqual(['B', 'F']);
+    expect(result.after).toHaveLength(6);
+  });
+
+  it('SKUs without koli data give their slot to a misplaced SKU', () => {
+    // Ambalan 3: koli A, tanpa sell out N · Ambalan 2: keranjang B, koli C (minoritas)
+    const layout = [slot('A', 1, 3, 1, 1), slot('N', 1, 3, 1, 2), slot('B', 1, 2, 1, 1), slot('C', 1, 2, 1, 2), slot('D', 1, 2, 1, 3)];
+    const result = separateKoli(plan(layout, [['A', 48], ['B', 5], ['C', 30], ['D', 2]]));
+    expect(result.after.find(row => row.sku === 'C')?.shelving).toBe(3);
+    expect(result.after.find(row => row.sku === 'N')?.shelving).toBe(2);
+    expect(result.conflicts).toEqual([]);
+  });
+
+  it('reports SKUs that cannot fit on a shelf of their kind', () => {
+    const layout = [slot('A', 1, 3, 1, 1), slot('B', 1, 3, 1, 2)];
+    const result = separateKoli(plan(layout, [['A', 48], ['B', 5]]));
+    expect(result.conflicts).toHaveLength(1);
   });
 });

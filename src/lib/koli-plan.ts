@@ -1,8 +1,8 @@
-import { coordinateLabel, locationKey, type WarehouseRow } from '@/lib/warehouse';
+import { coordinateLabel, locationKey, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import type { PackSize } from '@/lib/pack-sizes';
 
 export type KoliStatus = 'Koli' | 'Keranjang' | 'Tanpa isi koli' | 'Tanpa sell out';
-export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus };
+export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string };
 export type KoliShelf = { key: string; label: string; location_type: string; zone: string; side: string; rack: number; shelving: number; koli: number; keranjang: number; sellOut: number; slots: KoliSlot[] };
 
 /**
@@ -55,4 +55,94 @@ export function koliPerShelf(slots: KoliSlot[]): KoliShelf[] {
   return [...map.values()]
     .map(shelf => ({ ...shelf, slots: shelf.slots.sort((a, b) => (a.item_position ?? 999) - (b.item_position ?? 999) || a.sku.localeCompare(b.sku)) }))
     .sort((a, b) => a.location_type.localeCompare(b.location_type) || a.zone.localeCompare(b.zone) || a.side.localeCompare(b.side) || a.rack - b.rack || a.shelving - b.shelving);
+}
+
+export type ShelfKind = 'Koli' | 'Keranjang' | 'Netral' | 'Campur';
+export type KoliMove = { sku: string; name: string; brand: string; status: KoliStatus; from: string; to: string };
+export type KoliSeparation = { after: KoliSlot[]; moves: KoliMove[]; shelfKinds: Map<string, ShelfKind>; conflicts: string[] };
+
+/** One physical shelf: zones sharing a leading letter are one aisle, so their racks share heatmap cells. */
+export const physicalShelfKey = (row: WarehouseRow) => [row.location_type ?? 'D', zoneAisle(row.zone), row.side, row.rack, row.shelving].join('|');
+export const koliAisleKey = (row: WarehouseRow) => [row.location_type ?? 'D', zoneAisle(row.zone)].join('|');
+
+const category = (slot: KoliSlot) => slot.status === 'Koli' ? 'Koli' : slot.status === 'Keranjang' ? 'Keranjang' : null;
+
+/** Kind of a shelf from what it holds: Campur when koli and keranjang SKUs share it. */
+export function shelfKind(slots: KoliSlot[]): ShelfKind {
+  const koli = slots.some(slot => slot.status === 'Koli');
+  const keranjang = slots.some(slot => slot.status === 'Keranjang');
+  return koli && keranjang ? 'Campur' : koli ? 'Koli' : keranjang ? 'Keranjang' : 'Netral';
+}
+
+/**
+ * Simulation: every shelf holds only Koli SKUs or only Keranjang SKUs.
+ * Works per aisle and location type; slot structure never changes, SKUs only swap slots.
+ * A shelf keeps the kind most of its SKUs already have (ties → Koli); empty shelves are
+ * converted only when a kind lacks capacity. SKUs on the wrong kind of shelf first swap with
+ * each other, then with SKUs that have no koli data/sell out, always the nearest slot first.
+ */
+export function separateKoli(slots: KoliSlot[]): KoliSeparation {
+  const after: KoliSlot[] = [];
+  const moves: KoliMove[] = [];
+  const conflicts: string[] = [];
+  const shelfKinds = new Map<string, ShelfKind>();
+  const aisles = new Map<string, KoliSlot[]>();
+  for (const slot of slots) aisles.set(koliAisleKey(slot), [...(aisles.get(koliAisleKey(slot)) ?? []), slot]);
+
+  for (const [aisle, members] of aisles) {
+    const shelves = new Map<string, KoliSlot[]>();
+    for (const slot of members) shelves.set(physicalShelfKey(slot), [...(shelves.get(physicalShelfKey(slot)) ?? []), slot]);
+    const kind = new Map<string, 'Koli' | 'Keranjang' | 'Netral'>();
+    for (const [key, list] of shelves) {
+      const k = list.filter(slot => slot.status === 'Koli').length, b = list.filter(slot => slot.status === 'Keranjang').length;
+      kind.set(key, k === 0 && b === 0 ? 'Netral' : k >= b ? 'Koli' : 'Keranjang');
+    }
+    const need = { Koli: members.filter(slot => slot.status === 'Koli').length, Keranjang: members.filter(slot => slot.status === 'Keranjang').length };
+    const cap = (type: string) => [...shelves].filter(([key]) => kind.get(key) === type).reduce((sum, [, list]) => sum + list.length, 0);
+    for (const [type, other] of [['Koli', 'Keranjang'], ['Keranjang', 'Koli']] as const) {
+      while (cap(type) < need[type]) {
+        const count = (list: KoliSlot[]) => list.filter(slot => slot.status === type).length;
+        const netral = [...shelves].filter(([key]) => kind.get(key) === 'Netral').sort((a, b) => b[1].length - a[1].length)[0];
+        const spare = cap(other) - need[other];
+        const borrowed = [...shelves].filter(([key, list]) => kind.get(key) === other && list.length <= spare)
+          .sort((a, b) => count(b[1]) - count(a[1]) || a[1].length - b[1].length)[0];
+        const pick = netral ?? borrowed;
+        if (!pick) break;
+        kind.set(pick[0], type);
+      }
+    }
+
+    // Positions keep their place; occupants swap.
+    const positions = members.map(slot => ({ slot, shelf: physicalShelfKey(slot), occupant: slot }));
+    const wrong = (p: (typeof positions)[number]) => { const c = category(p.occupant); return c !== null && kind.get(p.shelf) !== c; };
+    const distance = (a: KoliSlot, b: KoliSlot) => Math.abs(a.rack - b.rack) * 10 + (a.side === b.side ? 0 : 5) + Math.abs(a.shelving - b.shelving) + Math.abs((a.item_position ?? 0) - (b.item_position ?? 0)) / 100;
+    const swap = (moverType: 'Koli' | 'Keranjang', partner: (p: (typeof positions)[number]) => boolean) => {
+      for (const p of positions) {
+        if (!wrong(p) || category(p.occupant) !== moverType) continue;
+        let best: (typeof positions)[number] | undefined, bestDistance = Infinity;
+        for (const q of positions) {
+          if (q === p || kind.get(q.shelf) !== moverType || !partner(q)) continue;
+          const d = distance(p.slot, q.slot);
+          if (d < bestDistance) { best = q; bestDistance = d; }
+        }
+        if (best) [p.occupant, best.occupant] = [best.occupant, p.occupant];
+      }
+    };
+    swap('Koli', q => wrong(q) && category(q.occupant) === 'Keranjang');
+    swap('Keranjang', q => wrong(q) && category(q.occupant) === 'Koli');
+    swap('Koli', q => category(q.occupant) === null);
+    swap('Keranjang', q => category(q.occupant) === null);
+    const left = positions.filter(wrong);
+    if (left.length) conflicts.push(`${aisle.replace('|', ' · Zona ')}: ${left.length} SKU tidak muat di ambalan sejenis, tetap di tempat.`);
+
+    for (const p of positions) {
+      const target = p.slot, sku = p.occupant;
+      const moved = { ...sku, location_type: target.location_type ?? 'D', zone: target.zone, side: target.side, rack: target.rack, shelving: target.shelving, item_position: target.item_position ?? null };
+      const coordinate = coordinateLabel(moved);
+      after.push({ ...moved, coordinate, from: sku.coordinate, originKey: locationKey(sku) });
+      if (target !== sku) moves.push({ sku: sku.sku, name: sku.name, brand: sku.brand, status: sku.status, from: sku.coordinate, to: coordinate });
+    }
+    for (const key of shelves.keys()) shelfKinds.set(key, shelfKind(positions.filter(p => p.shelf === key).map(p => p.occupant)));
+  }
+  return { after, moves, shelfKinds, conflicts };
 }

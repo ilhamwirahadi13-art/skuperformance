@@ -104,6 +104,10 @@
   --heat-3: oklch(0.74 0.14 55);
   --heat-4: oklch(0.55 0.17 30);
   --heat-foreground: oklch(0.3 0.06 45);
+  --koli-1: oklch(0.93 0.04 174);
+  --koli-2: oklch(0.8 0.08 174);
+  --koli-3: oklch(0.6 0.1 174);
+  --koli-foreground: oklch(0.3 0.06 174);
   --font-sans: 'DM Sans', sans-serif;
 }
 
@@ -226,3 +230,15 @@ button, input { font: inherit; }
 
 /* Tampilan 3D lorong rak */
 .rack-map-gap { width: 1.5rem; border: none; background: transparent; }
+
+/* Heatmap koli / keranjang: teal = koli, amber = keranjang, merah = campur. */
+.kk-cell { width: 100%; min-width: 0; height: 44px; border-radius: 4px; padding: 3px; font-size: 10px; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.kk-cell[aria-pressed=true] { outline: 2px solid var(--foreground); outline-offset: -3px; }
+.kk-netral { background: var(--heat-0); color: var(--muted-foreground); }
+.kk-koli-1 { background: var(--koli-1); color: var(--koli-foreground); }
+.kk-koli-2 { background: var(--koli-2); color: var(--koli-foreground); }
+.kk-koli-3 { background: var(--koli-3); color: var(--primary-foreground); }
+.kk-keranjang-1 { background: var(--heat-1); color: var(--heat-foreground); }
+.kk-keranjang-2 { background: var(--heat-2); color: var(--heat-foreground); }
+.kk-keranjang-3 { background: var(--heat-3); color: var(--heat-foreground); }
+.kk-campur { background: var(--destructive); color: var(--destructive-foreground); }
