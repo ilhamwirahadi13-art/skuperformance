@@ -22,4 +22,8 @@ describe("App routing", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     expect(router.matchRoutes('/pcs-per-koli').at(-1)?.routeId).toBe('/pcs-per-koli');
   });
+  it("matches the ukuran koli tab as its own content route", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes('/ukuran-koli').at(-1)?.routeId).toBe('/ukuran-koli');
+  });
 });

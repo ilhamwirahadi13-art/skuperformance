@@ -4,8 +4,10 @@ import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { KoliHeatmap } from '@/components/koli-heatmap';
-import { koliAisleKey, koliPerShelf, physicalShelfKey, planKoli, separateKoli, shelfKind, type KoliSlot } from '@/lib/koli-plan';
+import { arrangeBySize, koliAisleKey, koliPerShelf, physicalShelfKey, planKoli, separateKoli, shelfKind, type KoliSlot } from '@/lib/koli-plan';
 import { fetchPackSizes } from '@/lib/pack-sync';
+import { fetchKoliSizes } from '@/lib/koli-size-sync';
+import type { KoliSize } from '@/lib/koli-sizes';
 import type { PackSize } from '@/lib/pack-sizes';
 import { fetchSharedRows } from '@/lib/sync';
 import { locationKey, number, shortName, type WarehouseRow } from '@/lib/warehouse';
@@ -36,6 +38,7 @@ function exportCsv(slots: KoliSlot[]) {
 export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; fullDataset: WarehouseRow[] }) {
   const [summaryRows, setSummaryRows] = useState<WarehouseRow[]>([]);
   const [packs, setPacks] = useState<PackSize[]>([]);
+  const [sizes, setSizes] = useState<KoliSize[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -45,8 +48,8 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchSharedRows('summary'), fetchPackSizes()])
-      .then(([summary, packSizes]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setState('ready'); } })
+    Promise.all([fetchSharedRows('summary'), fetchPackSizes(), fetchKoliSizes().catch(() => [] as KoliSize[])])
+      .then(([summary, packSizes, koliSizes]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setSizes(koliSizes); setState('ready'); } })
       .catch(() => { if (!cancelled) setState('error'); });
     return () => { cancelled = true; };
   }, []);
@@ -56,7 +59,8 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   // Simulasi pemisahan dihitung dari seluruh layout; tidak menulis data apa pun.
   const separation = useMemo(() => separateKoli(allSlots), [allSlots]);
   // Selalu tampilkan penempatan yang sudah dipisah: tidak ada ambalan campur koli & keranjang.
-  const shownSlots = separation.after;
+  // Lalu SKU koli dengan ukuran koli terbesar ditaruh di ambalan 3 > 2 > 4 > 1 (hanya antar slot koli).
+  const shownSlots = useMemo(() => arrangeBySize(separation.after, sizes), [separation, sizes]);
   const scopeKeys = useMemo(() => new Set(rows.map(locationKey)), [rows]);
   const scopedSlots = useMemo(() => shownSlots.filter(slot => scopeKeys.has(slot.originKey ?? locationKey(slot))), [shownSlots, scopeKeys]);
   const scopedAisles = useMemo(() => new Set(scopedSlots.map(koliAisleKey)), [scopedSlots]);

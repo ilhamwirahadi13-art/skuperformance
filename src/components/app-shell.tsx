@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Boxes, ChartNoAxesCombined, ChevronRight, LayoutDashboard, Package } from 'lucide-react';
+import { Boxes, ChartNoAxesCombined, ChevronRight, LayoutDashboard, Package, Ruler } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-export type AppTab = 'summary' | 'layout' | 'koli';
+export type AppTab = 'summary' | 'layout' | 'koli' | 'ukuran';
 
 const tabs = [
   { id: 'summary', to: '/', label: 'Ringkasan', crumb: 'Dasbor kuantitas', icon: LayoutDashboard },
   { id: 'layout', to: '/layout-gudang', label: 'Layout Gudang', crumb: 'Layout Gudang', icon: Boxes },
   { id: 'koli', to: '/pcs-per-koli', label: 'Pcs per Koli', crumb: 'Pcs per Koli', icon: Package },
+  { id: 'ukuran', to: '/ukuran-koli', label: 'Ukuran Koli', crumb: 'Ukuran Koli', icon: Ruler },
 ] as const;
 
 /** Shared sidebar, top bar and tab navigation for every page. */
