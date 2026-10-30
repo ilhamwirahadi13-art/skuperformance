@@ -38,7 +38,7 @@ function ItemPopover({ slot, cap, children }: { slot: KoliSlot; cap?: SlotCapaci
         <dt className="text-muted-foreground">Sell out</dt><dd>{number(slot.sellOut)} pcs</dd>
         <dt className="text-muted-foreground">Pcs per koli</dt><dd>{slot.pcsPerKoli ? number(slot.pcsPerKoli) : '—'}</dd>
         {slot.from && slot.from !== slot.coordinate && <><dt className="text-muted-foreground">Dari</dt><dd>{slot.from}</dd></>}
-        {slot.manual && <><dt className="text-muted-foreground">Penempatan</dt><dd>Manual</dd></>}
+        {slot.manual && <><dt className="text-muted-foreground">Penempatan</dt><dd>Manual{slot.area ? ` · ${slot.area}` : ''}</dd></>}
       </dl>
       {cap && cap.status !== 'Tidak dihitung' && <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2 text-xs">
         <dt className="text-muted-foreground">Kapasitas</dt><dd className="font-semibold">{cap.status}</dd>
@@ -46,7 +46,8 @@ function ItemPopover({ slot, cap, children }: { slot: KoliSlot; cap?: SlotCapaci
         <dt className="text-muted-foreground">Jarak bersih</dt><dd>{cap.clearanceCm ? formatCm(cap.clearanceCm) : 'belum diisi'}</dd>
         {cap.capacityKoli != null && <><dt className="text-muted-foreground">Maks di ambalan</dt><dd>{number(cap.capacityKoli)} koli</dd>
           <dt className="text-muted-foreground">Panjang dipakai</dt><dd>{formatCm(cap.widthCm)} / {formatCm(RACK_LENGTH_CM)}</dd></>}
-        {cap.front && <><dt className="text-muted-foreground">Depan / belakang</dt><dd>{cap.front.koli} / {number(cap.back?.koli ?? 0)} koli</dd></>}
+        {cap.front && <><dt className="text-muted-foreground">Depan</dt><dd>{cap.front.koli} koli · {formatCm(cap.front.clearanceCm)} tinggi · {formatCm(cap.front.depthCm)} dalam</dd></>}
+        {cap.back && <><dt className="text-muted-foreground">Belakang</dt><dd>{number(cap.back.koli)} koli · {formatCm(cap.back.clearanceCm)} tinggi · {formatCm(cap.back.depthCm)} dalam</dd></>}
         {cap.orientation && <><dt className="text-muted-foreground">Orientasi</dt><dd>{orientationLabel(cap.orientation)}</dd></>}
         {cap.note && <dd className="col-span-2 text-muted-foreground">{cap.note}</dd>}
       </dl>}
@@ -57,7 +58,9 @@ function ItemPopover({ slot, cap, children }: { slot: KoliSlot; cap?: SlotCapaci
 /** Satu gambar rak: tiang, balok dan papan per ambalan (A1 di bawah) dengan koli/keranjang per urutan item. */
 function CapacityBar({ cap, compact }: { cap: ShelfCapacity | undefined; compact?: boolean | undefined }) {
   if (!cap || cap.status === 'Tidak dihitung') return null;
-  const text = `${cap.status} · terpakai ${formatCm(cap.usedCm)} / ${formatCm(cap.lengthCm)} · sisa ${formatCm(cap.remainingCm)}`;
+  const text = cap.areas
+    ? `${cap.status} · Depan ${formatCm(cap.areas.depan.usedCm)} · Belakang ${formatCm(cap.areas.belakang.usedCm)} / ${formatCm(cap.lengthCm)}`
+    : `${cap.status} · terpakai ${formatCm(cap.usedCm)} / ${formatCm(cap.lengthCm)} · sisa ${formatCm(cap.remainingCm)}`;
   return <div className="kr-cap" data-status={cap.status} title={text}>
     <div className="kr-cap-track"><div className="kr-cap-fill" style={{ width: `${Math.min(100, cap.usedCm / cap.lengthCm * 100)}%` }} /></div>
     {!compact && <span className="kr-cap-text">{text}</span>}

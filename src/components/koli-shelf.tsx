@@ -9,8 +9,9 @@ import { arrangeBySize, koliAisleKey, koliPerShelf, physicalShelfKey, planKoli, 
 import { fetchPackSizes } from '@/lib/pack-sync';
 import { RackConfigPanel } from '@/components/rack-config-panel';
 import { ManualPlacementPanel, ShelfCapacityLine } from '@/components/manual-placement';
-import { applyManualPlacements, capacityReport, DEFAULT_RACK_CONFIG, formatCm, rackTypeOf, type ManualPlacement, type RackConfig, type SlotCapacity } from '@/lib/rack-capacity';
-import { fetchRackConfig } from '@/lib/rack-config-sync';
+import { toast } from 'sonner';
+import { applyManualPlacements, capacityReport, layoutShelfCounts, DEFAULT_RACK_CONFIG, formatCm, rackTypeOf, type ManualPlacement, type RackConfig, type SlotCapacity } from '@/lib/rack-capacity';
+import { clearManualPlacements, deleteManualPlacement, fetchManualPlacements, fetchRackConfig, saveManualPlacement } from '@/lib/rack-config-sync';
 import { fetchKoliSizes } from '@/lib/koli-size-sync';
 import type { KoliSize } from '@/lib/koli-sizes';
 import type { PackSize } from '@/lib/pack-sizes';
@@ -28,8 +29,6 @@ function exportMovesCsv(slots: KoliSlot[]) {
   link.href = url; link.download = 'perpindahan-koli-keranjang.csv'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
-
-const MANUAL_KEY = 'koli-manual-placements';
 
 function exportCsv(slots: KoliSlot[], caps: Map<KoliSlot, SlotCapacity>) {
   const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out (pcs)', 'Pcs per koli', 'Jumlah', 'Keterangan', 'Tipe rak', 'Jarak bersih (cm)', 'Panjang rak dipakai (cm)', 'Kapasitas maks (koli)', 'Status kapasitas'],
@@ -55,13 +54,19 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   const [view, setView] = useState<'gambar' | 'tabel'>('gambar');
   const [config, setConfig] = useState<RackConfig>(DEFAULT_RACK_CONFIG);
   const [placements, setPlacements] = useState<ManualPlacement[]>([]);
-  useEffect(() => { try { const saved = JSON.parse(localStorage.getItem(MANUAL_KEY) ?? '[]'); if (Array.isArray(saved)) setPlacements(saved); } catch { /* cache rusak diabaikan */ } }, []);
-  const changePlacements = (next: ManualPlacement[]) => { setPlacements(next); localStorage.setItem(MANUAL_KEY, JSON.stringify(next)); };
+  const applyPlacement = async (placement: ManualPlacement) => {
+    try { await saveManualPlacement(placement); setPlacements(list => [...list.filter(p => p.originKey !== placement.originKey), placement]); toast.success('Penempatan manual tersimpan'); }
+    catch { toast.error('Penempatan manual gagal disimpan. Coba lagi.'); }
+  };
+  const removePlacement = async (originKey: string) => {
+    try { await deleteManualPlacement(originKey); setPlacements(list => list.filter(p => p.originKey !== originKey)); }
+    catch { toast.error('Penempatan manual gagal dihapus. Coba lagi.'); }
+  };
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchSharedRows('summary'), fetchPackSizes(), fetchKoliSizes().catch(() => [] as KoliSize[]), fetchRackConfig()])
-      .then(([summary, packSizes, koliSizes, rackConfig]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setSizes(koliSizes); setConfig(rackConfig); setState('ready'); } })
+    Promise.all([fetchSharedRows('summary'), fetchPackSizes(), fetchKoliSizes().catch(() => [] as KoliSize[]), fetchRackConfig(), fetchManualPlacements().catch(() => [] as ManualPlacement[])])
+      .then(([summary, packSizes, koliSizes, rackConfig, manualPlacements]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setSizes(koliSizes); setConfig(rackConfig); setPlacements(manualPlacements); setState('ready'); } })
       .catch(() => { if (!cancelled) setState('error'); });
     return () => { cancelled = true; };
   }, []);
@@ -76,9 +81,11 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   // Penempatan manual (simulasi) diterapkan terakhir; kapasitas dihitung dari Master Rack Configuration.
   const manual = useMemo(() => applyManualPlacements(arranged, placements), [arranged, placements]);
   const shownSlots = manual.slots;
-  const report = useMemo(() => capacityReport(shownSlots, sizes, config), [shownSlots, sizes, config]);
-  const evaluate = useCallback((next: ManualPlacement[]) => { const result = applyManualPlacements(arranged, next); return { slots: result.slots, ...capacityReport(result.slots, sizes, config) }; }, [arranged, sizes, config]);
-  const conveyorRacks = useMemo(() => new Set(config.conveyorRacks), [config]);
+  // Jumlah ambalan per rak dibaca dari Layout Gudang (struktur layout tidak diubah).
+  const layoutShelves = useMemo(() => layoutShelfCounts(fullDataset), [fullDataset]);
+  const report = useMemo(() => capacityReport(shownSlots, sizes, config, layoutShelves), [shownSlots, sizes, config, layoutShelves]);
+  const evaluate = useCallback((next: ManualPlacement[]) => { const result = applyManualPlacements(arranged, next); return { slots: result.slots, ...capacityReport(result.slots, sizes, config, layoutShelves) }; }, [arranged, sizes, config, layoutShelves]);
+  const conveyorRacks = useMemo(() => new Set(Object.entries(config.racks).filter(([, setting]) => setting.type === 'Conveyor').map(([id]) => id)), [config]);
   const scopeKeys = useMemo(() => new Set(rows.map(locationKey)), [rows]);
   const scopedSlots = useMemo(() => shownSlots.filter(slot => scopeKeys.has(slot.originKey ?? locationKey(slot))), [shownSlots, scopeKeys]);
   const scopedAisles = useMemo(() => new Set(scopedSlots.map(koliAisleKey)), [scopedSlots]);
@@ -147,7 +154,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
         {totals.missing > 0 && <p className="mb-4 text-xs text-muted-foreground">{number(totals.missing)} SKU belum punya pcs per koli — lengkapi di tab <Link to="/pcs-per-koli" className="font-medium text-primary underline">Pcs per Koli</Link>.</p>}
         <p className="mb-4 text-xs text-muted-foreground">Ukuran koli: koli terbesar ditaruh di ambalan 3, lalu 2, 4, dan 1 terakhir (hanya antar ambalan koli).{sizes.length ? ` ${number(totals.noSize)} SKU koli belum punya ukuran dan tetap di tempatnya` : ' Belum ada data ukuran koli'} — lengkapi di tab <Link to="/ukuran-koli" className="font-medium text-primary underline">Ukuran Koli</Link>.</p>
 
-        <RackConfigPanel config={config} slots={allSlots} onSaved={setConfig} />
+        <RackConfigPanel config={config} slots={allSlots} layoutShelves={layoutShelves} onSaved={setConfig} />
         <p className="mb-4 text-xs text-muted-foreground">Kapasitas ambalan (panjang 190 cm × lebar 60 cm, tinggi = jarak bersih): <b>{number(capacityTotals.layak)}</b> layak · <b className={capacityTotals.tidak ? 'text-destructive' : ''}>{number(capacityTotals.tidak)}</b> tidak layak · <b>{number(capacityTotals.belum)}</b> belum lengkap (ukuran koli atau jarak bersih belum diisi). Keranjang tidak dihitung karena ukurannya belum ada.</p>
         {manual.errors.length > 0 && <p className="mb-3 text-xs text-destructive">{manual.errors.join(' · ')}</p>}
 
@@ -186,7 +193,8 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
             </tr>)}</tbody>
           </table></div>
         </div>}
-        <ManualPlacementPanel slots={aisleSlots} placements={placements} onChange={changePlacements} evaluate={evaluate} />
+        <ManualPlacementPanel slots={aisleSlots} placements={placements} config={config} onApply={applyPlacement} onRemove={removePlacement} evaluate={evaluate}
+          onClear={async () => { const keys = placements.map(p => p.originKey); try { await clearManualPlacements(keys); setPlacements([]); } catch { toast.error('Penempatan manual gagal dihapus. Coba lagi.'); } }} />
         {<div className="mb-6 mt-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Perpindahan SKU ({number(moves.length)})</h3><Button variant="outline" size="sm" disabled={!moves.length} onClick={() => exportMovesCsv(moves)}><Download />Unduh perpindahan</Button></div>
           {moves.length ? <div className="table-scroll max-h-80 overflow-y-auto"><table className="sku-table">
