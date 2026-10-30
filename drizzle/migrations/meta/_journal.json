@@ -50,6 +50,13 @@
       "when": 1793330885899,
       "tag": "0006_create_sku_pack_sizes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793341231935,
+      "tag": "0007_create_sku_koli_sizes",
+      "breakpoints": true
     }
   ]
 }
