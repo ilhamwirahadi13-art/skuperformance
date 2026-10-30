@@ -32,11 +32,12 @@ export function KoliHeatmap({ slots, aisles, selected, onSelect }: { slots: Koli
       const maxKoli = Math.max(0, ...[...cells.values()].map(cell => cell.koli));
       const maxKeranjang = Math.max(0, ...[...cells.values()].map(cell => cell.keranjang));
       const mixed = [...cells.values()].filter(cell => cell.kind === 'Campur').length;
-      return { aisle, title: `${locationLabel({ location_type: (sample.location_type ?? 'D') as LocationType })} · Zona ${zoneAisle(sample.zone)}`, cells, racks, lines, maxKoli, maxKeranjang, mixed };
-    });
+      const active = [...cells.values()].some(cell => cell.kind !== 'Netral');
+      return { active, aisle, title: `${locationLabel({ location_type: (sample.location_type ?? 'D') as LocationType })} · Zona ${zoneAisle(sample.zone)}`, cells, racks, lines, maxKoli, maxKeranjang, mixed };
+    }).filter(group => group.active);
   }, [slots, aisles]);
 
-  if (!groups.length) return <p className="py-6 text-sm text-muted-foreground">Tidak ada lorong untuk pilihan ini.</p>;
+  if (!groups.length) return <p className="py-6 text-sm text-muted-foreground">Belum ada SKU koli atau keranjang di lorong pilihan ini.</p>;
   return (
     <div className="space-y-6">
       {groups.map(group => (
