@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergePackSizes, parsePackRecords, toKoli } from '@/lib/pack-sizes';
+import { mergePackSizes, parsePackRecords } from '@/lib/pack-sizes';
 
 describe('pcs per koli', () => {
   it('reads template columns and keeps the last row of a duplicated SKU', () => {
@@ -26,7 +26,4 @@ describe('pcs per koli', () => {
     expect([result.added, result.updated]).toEqual([1, 1]);
   });
 
-  it('converts stock to whole koli plus leftover pcs', () => {
-    expect(toKoli(100, 24)).toEqual({ koli: 4, sisa: 4 });
-  });
 });

@@ -5,7 +5,7 @@ import { AppShell } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { mergePackSizes, packTemplateHeaders, parsePackRecords, type PackSize } from '@/lib/pack-sizes';
+import { packTemplateHeaders, parsePackRecords, type PackSize } from '@/lib/pack-sizes';
 import { PACK_CACHE_KEY, clearPackSizes, deletePackSize, fetchPackSizes, savePackSizes } from '@/lib/pack-sync';
 import { number } from '@/lib/warehouse';
 
@@ -179,4 +179,3 @@ export function PackSizePage() {
   );
 }
 
-export { mergePackSizes };

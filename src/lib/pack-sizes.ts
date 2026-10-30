@@ -35,8 +35,3 @@ export function mergePackSizes(existing: PackSize[], incoming: PackSize[]) {
   return { rows: [...map.values()].sort((a, b) => a.sku.localeCompare(b.sku)), added, updated };
 }
 
-/** Whole koli and leftover pieces for a stock quantity. */
-export function toKoli(qty: number, pcsPerKoli: number) {
-  if (!(pcsPerKoli > 0)) return { koli: 0, sisa: qty };
-  return { koli: Math.floor(qty / pcsPerKoli), sisa: qty % pcsPerKoli };
-}

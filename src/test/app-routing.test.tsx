@@ -18,4 +18,8 @@ describe("App routing", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     expect(router.matchRoutes('/layout-gudang').at(-1)?.routeId).toBe('/layout-gudang');
   });
+  it("matches the pcs per koli tab as its own content route", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes('/pcs-per-koli').at(-1)?.routeId).toBe('/pcs-per-koli');
+  });
 });

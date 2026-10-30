@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LayoutGudangRouteImport } from './routes/layout-gudang'
+import { Route as PcsPerKoliRouteImport } from './routes/pcs-per-koli'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +23,40 @@ const LayoutGudangRoute = LayoutGudangRouteImport.update({
   path: '/layout-gudang',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PcsPerKoliRoute = PcsPerKoliRouteImport.update({
+  id: '/pcs-per-koli',
+  path: '/pcs-per-koli',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/layout-gudang': typeof LayoutGudangRoute
+  '/pcs-per-koli': typeof PcsPerKoliRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/layout-gudang': typeof LayoutGudangRoute
+  '/pcs-per-koli': typeof PcsPerKoliRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/layout-gudang': typeof LayoutGudangRoute
+  '/pcs-per-koli': typeof PcsPerKoliRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/layout-gudang'
+  fullPaths: '/' | '/layout-gudang' | '/pcs-per-koli'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/layout-gudang'
-  id: '__root__' | '/' | '/layout-gudang'
+  to: '/' | '/layout-gudang' | '/pcs-per-koli'
+  id: '__root__' | '/' | '/layout-gudang' | '/pcs-per-koli'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LayoutGudangRoute: typeof LayoutGudangRoute
+  PcsPerKoliRoute: typeof PcsPerKoliRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +75,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutGudangRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pcs-per-koli': {
+      id: '/pcs-per-koli'
+      path: '/pcs-per-koli'
+      fullPath: '/pcs-per-koli'
+      preLoaderRoute: typeof PcsPerKoliRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LayoutGudangRoute: LayoutGudangRoute,
+  PcsPerKoliRoute: PcsPerKoliRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
