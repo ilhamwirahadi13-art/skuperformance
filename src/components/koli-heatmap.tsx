@@ -61,7 +61,7 @@ export function KoliHeatmap({ slots, aisles, selected, onSelect }: { slots: Koli
           </div>
         </div>
       ))}
-      <div className="heat-legend flex-wrap"><i className="kk-koli-2" /><span>Koli saja</span><i className="kk-keranjang-2" /><span>Keranjang saja</span><i className="kk-campur" /><span>Campur</span><i className="kk-netral" /><span>Tanpa koli/keranjang</span><span className="ml-auto">Warna lebih tua = jumlah lebih banyak</span></div>
+      <div className="heat-legend flex-wrap"><i className="kk-koli-2" /><span>Koli saja</span><i className="kk-keranjang-2" /><span>Keranjang saja</span><i className="kk-netral" /><span>Tanpa koli/keranjang</span><span className="ml-auto">Warna lebih tua = jumlah lebih banyak</span></div>
     </div>
   );
 }
