@@ -53,7 +53,7 @@ export function ManualPlacementPanel({ slots, placements, config, onApply, onRem
     setSide(slot.side); setRack(String(slot.rack)); setShelving(String(slot.shelving)); setPosition(String(slot.item_position ?? 1)); setKoli(String(slot.koli)); setArea(slot.area ?? 'auto');
   };
   const koliValue = koli.trim() === '' ? null : Number(koli);
-  const targetType = current && rack ? rackTypeOf({ location_type: current.location_type, zone: current.zone, side, rack: Number(rack) }, config) : 'Non-Conveyor';
+  const targetType = current && rack ? rackTypeOf({ location_type: current.location_type ?? 'D', zone: current.zone, side, rack: Number(rack) }, config) : 'Non-Conveyor';
   const split = targetType === 'Conveyor' && Number(shelving) === 2;
   const draft: ManualPlacement | null = current && side && rack && shelving && Number.isInteger(Number(position)) && Number(position) >= 1 && (koliValue == null || (Number.isInteger(koliValue) && koliValue >= 0))
     ? { originKey: origin(current), sku: current.sku, rackType: targetType, location_type: current.location_type ?? 'D', aisle: zoneAisle(current.zone), side, rack: Number(rack), shelving: Number(shelving), area: split && area !== 'auto' ? area : null, item_position: Number(position), koli: koliValue === current.koli && current.status === 'Koli' ? null : koliValue }
