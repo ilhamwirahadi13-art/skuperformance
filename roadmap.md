@@ -23,3 +23,4 @@
 - [x] Add Pcs per Koli tab: own shared table per SKU, template, bulk upload (replace per SKU), manual add/edit, search, brand filter, CSV export, delete.
 - [x] Koli per ambalan on Layout Gudang: Ringkasan sell-out ÷ pcs per koli, split by layout stock, <1 koli = Keranjang, round up, CSV.
 - [x] Koli/keranjang separation simulation + heatmap (Saat ini vs Setelah dipisah), move list CSV.
+- [ ] Ukuran Koli tab: koli size per SKU decides where the SKU sits in the layout (awaiting user's rules).
