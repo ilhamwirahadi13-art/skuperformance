@@ -32,6 +32,51 @@ export type Database = {
         }
         Relationships: []
       }
+      rack_manual_placements: {
+        Row: {
+          aisle: string
+          area: string | null
+          item_position: number
+          koli: number | null
+          location_type: string
+          origin_key: string
+          rack: number
+          rack_type: string
+          shelving: number
+          side: string
+          sku: string
+          updated_at: string
+        }
+        Insert: {
+          aisle: string
+          area?: string | null
+          item_position: number
+          koli?: number | null
+          location_type: string
+          origin_key: string
+          rack: number
+          rack_type: string
+          shelving: number
+          side: string
+          sku: string
+          updated_at?: string
+        }
+        Update: {
+          aisle?: string
+          area?: string | null
+          item_position?: number
+          koli?: number | null
+          location_type?: string
+          origin_key?: string
+          rack?: number
+          rack_type?: string
+          shelving?: number
+          side?: string
+          sku?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sku_koli_sizes: {
         Row: {
           brand: string
