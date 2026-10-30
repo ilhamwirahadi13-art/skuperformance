@@ -24,3 +24,4 @@
 - [x] Koli per ambalan on Layout Gudang: Ringkasan sell-out ÷ pcs per koli, split by layout stock, <1 koli = Keranjang, round up, CSV.
 - [x] Koli/keranjang separation simulation + heatmap (Saat ini vs Setelah dipisah), move list CSV.
 - [x] Ukuran Koli tab (P×L×T cm per SKU, template, upload, Besar/Sedang/Kecil) + Layout Gudang simulation: largest koli on ambalan 3 > 2 > 4 > 1, only among koli slots.
+- [x] Koli per ambalan: clicking a heatmap cell shows a physical rack drawing with koli boxes and baskets per item position; click shows name and qty.
