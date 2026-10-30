@@ -1,7 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { BarChart3, Boxes, ChartNoAxesCombined, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Layers, LayoutDashboard, Search, Target, Trophy, ArrowUpRight, X } from 'lucide-react';
+import { BarChart3, Boxes, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Layers, LayoutDashboard, Search, Target, Trophy, ArrowUpRight, X } from 'lucide-react';
+import { AppShell } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ParetoChart } from '@/components/pareto-chart';
@@ -123,26 +123,15 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
   const leader = ranked[0];
   const layoutRacks = useMemo(() => reviewRacks(scopedRows, rows), [scopedRows, rows]);
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <a href="#" className="brand"><span className="brand-mark"><ChartNoAxesCombined size={22} /></span>sku<span className="text-primary">scope</span></a>
-        <div className="nav-label">RUANG ANALISIS</div>
-        <Button variant="ghost" className={`nav-item ${view === 'summary' ? 'active' : ''}`} asChild><Link to="/"><LayoutDashboard />Ringkasan</Link></Button>
-        <Button variant="ghost" className={`nav-item ${isLayout ? 'active' : ''}`} asChild><Link to="/layout-gudang"><Boxes />Layout Gudang</Link></Button>
-        {view === 'summary' && <>
+    <AppShell
+      active={view}
+      sidebarExtra={view === 'summary' && <>
         <Button variant="ghost" className="nav-item" onClick={() => document.getElementById('pareto')?.scrollIntoView({ behavior: 'smooth' })}><BarChart3 />Analisis Pareto</Button>
         <Button variant="ghost" className="nav-item" onClick={() => document.getElementById('racks')?.scrollIntoView({ behavior: 'smooth' })}><Boxes />Review per rak</Button>
         <Button variant="ghost" className="nav-item" onClick={() => document.getElementById('ranking')?.scrollIntoView({ behavior: 'smooth' })}><Layers />Peringkat SKU</Button>
-        </>}
-        <div className="sidebar-bottom"><div className="dataset-mini"><div className="flex items-center gap-2 font-medium"><FileSpreadsheet size={15} />Data gudang Wardah</div><div className="mt-2 text-muted-foreground">{number(rows.length)} baris · {number(ranked.length)} SKU unik</div><div className="mt-3 source-label"><span className="status-dot" />Data tersedia</div></div><div className="flex items-center gap-3 px-2"><span className="avatar">WA</span><div className="text-xs"><div className="font-medium">Wardah Analytics</div><div className="mt-1 text-muted-foreground">Analisis kuantitas</div></div></div></div>
-      </aside>
-      <div className="workspace">
-        <header className="topbar"><div className="breadcrumb"><span className="text-muted-foreground">Workspace</span><ChevronRight size={12} /><span>{isLayout ? 'Layout Gudang' : 'Dasbor kuantitas'}</span></div><div className="flex items-center gap-3"><span className="source-label hidden sm:inline-flex"><span className="status-dot" />Dataset Excel</span><span className="avatar">WA</span></div></header>
-        <main className="main-content">
-          <nav aria-label="Tab gudang" className="mb-6 flex gap-2 border-b border-border pb-3">
-            <Button variant={view === 'summary' ? 'secondary' : 'ghost'} size="sm" asChild><Link to="/" aria-current={view === 'summary' ? 'page' : undefined}><LayoutDashboard />Ringkasan</Link></Button>
-            <Button variant={isLayout ? 'secondary' : 'ghost'} size="sm" asChild><Link to="/layout-gudang" aria-current={isLayout ? 'page' : undefined}><Boxes />Layout Gudang</Link></Button>
-          </nav>
+      </>}
+      sidebarBottom={<div className="dataset-mini"><div className="flex items-center gap-2 font-medium"><FileSpreadsheet size={15} />Data gudang Wardah</div><div className="mt-2 text-muted-foreground">{number(rows.length)} baris · {number(ranked.length)} SKU unik</div><div className="mt-3 source-label"><span className="status-dot" />Data tersedia</div></div>}
+    >
           {<>
           <div className="filters border-b border-border mb-6" aria-label="Filter gudang">
             <div className="flex flex-wrap items-end gap-3">
@@ -170,8 +159,6 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
           </section>}
           {!isLayout && <div className="data-note"><Info size={13} className="mt-0.5 shrink-0" /><p>Sumber: {fileName}. Kuantitas mengikuti kolom qty; SKU berulang dijumlahkan antar lokasi. Kelas A hingga melewati 80% kumulatif, B hingga melewati 95%, C sisanya. Tidak tersedia periode, harga, atau omzet.</p></div>}
           </>}
-        </main>
-      </div>
-    </div>
+    </AppShell>
   );
 }
