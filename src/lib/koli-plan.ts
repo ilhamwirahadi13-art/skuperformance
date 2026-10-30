@@ -59,7 +59,7 @@ export function koliPerShelf(slots: KoliSlot[]): KoliShelf[] {
 
 export type ShelfKind = 'Koli' | 'Keranjang' | 'Netral' | 'Campur';
 export type KoliMove = { sku: string; name: string; brand: string; status: KoliStatus; from: string; to: string };
-export type KoliSeparation = { after: KoliSlot[]; moves: KoliMove[]; shelfKinds: Map<string, ShelfKind>; conflicts: string[] };
+export type KoliSeparation = { after: KoliSlot[]; moves: KoliMove[]; shelfKinds: Map<string, ShelfKind>; conflicts: string[]; unplaced: KoliSlot[] };
 
 /** One physical shelf: zones sharing a leading letter are one aisle, so their racks share heatmap cells. */
 export const physicalShelfKey = (row: WarehouseRow) => [row.location_type ?? 'D', zoneAisle(row.zone), row.side, row.rack, row.shelving].join('|');
@@ -83,6 +83,7 @@ export function shelfKind(slots: KoliSlot[]): ShelfKind {
  */
 export function separateKoli(slots: KoliSlot[]): KoliSeparation {
   const after: KoliSlot[] = [];
+  const unplaced: KoliSlot[] = [];
   const moves: KoliMove[] = [];
   const conflicts: string[] = [];
   const shelfKinds = new Map<string, ShelfKind>();
@@ -132,17 +133,19 @@ export function separateKoli(slots: KoliSlot[]): KoliSeparation {
     swap('Keranjang', q => wrong(q) && category(q.occupant) === 'Koli');
     swap('Koli', q => category(q.occupant) === null);
     swap('Keranjang', q => category(q.occupant) === null);
-    const left = positions.filter(wrong);
-    if (left.length) conflicts.push(`${aisle.replace('|', ' · Zona ')}: ${left.length} SKU tidak muat di ambalan sejenis, tetap di tempat.`);
+    // Never leave a mixed shelf: SKUs that still don't fit are taken off the shelf and listed.
+    const left = new Set(positions.filter(wrong));
+    if (left.size) conflicts.push(`${aisle.replace('|', ' · Zona ')}: ${left.size} SKU tidak muat di ambalan sejenis — dikeluarkan dari ambalan agar tidak campur, perlu ambalan tambahan.`);
 
     for (const p of positions) {
       const target = p.slot, sku = p.occupant;
+      if (left.has(p)) { unplaced.push({ ...sku, from: sku.coordinate, originKey: locationKey(sku) }); continue; }
       const moved = { ...sku, location_type: target.location_type ?? 'D', zone: target.zone, side: target.side, rack: target.rack, shelving: target.shelving, item_position: target.item_position ?? null };
       const coordinate = coordinateLabel(moved);
       after.push({ ...moved, coordinate, from: sku.coordinate, originKey: locationKey(sku) });
       if (target !== sku) moves.push({ sku: sku.sku, name: sku.name, brand: sku.brand, status: sku.status, from: sku.coordinate, to: coordinate });
     }
-    for (const key of shelves.keys()) shelfKinds.set(key, shelfKind(positions.filter(p => p.shelf === key).map(p => p.occupant)));
+    for (const key of shelves.keys()) shelfKinds.set(key, shelfKind(positions.filter(p => p.shelf === key && !left.has(p)).map(p => p.occupant)));
   }
-  return { after, moves, shelfKinds, conflicts };
+  return { after, moves, shelfKinds, conflicts, unplaced };
 }
