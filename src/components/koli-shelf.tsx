@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Download, Layers, Package, Search, ShoppingBasket } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
@@ -7,6 +7,10 @@ import { KoliHeatmap } from '@/components/koli-heatmap';
 import { KoliRackAisles, KoliRackVisual } from '@/components/koli-rack-visual';
 import { arrangeBySize, koliAisleKey, koliPerShelf, physicalShelfKey, planKoli, separateKoli, shelfKind, type KoliSlot } from '@/lib/koli-plan';
 import { fetchPackSizes } from '@/lib/pack-sync';
+import { RackConfigPanel } from '@/components/rack-config-panel';
+import { ManualPlacementPanel, ShelfCapacityLine } from '@/components/manual-placement';
+import { applyManualPlacements, capacityReport, DEFAULT_RACK_CONFIG, formatCm, rackTypeOf, type ManualPlacement, type RackConfig, type SlotCapacity } from '@/lib/rack-capacity';
+import { fetchRackConfig } from '@/lib/rack-config-sync';
 import { fetchKoliSizes } from '@/lib/koli-size-sync';
 import type { KoliSize } from '@/lib/koli-sizes';
 import type { PackSize } from '@/lib/pack-sizes';
@@ -25,9 +29,11 @@ function exportMovesCsv(slots: KoliSlot[]) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-function exportCsv(slots: KoliSlot[]) {
-  const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out (pcs)', 'Pcs per koli', 'Jumlah', 'Keterangan'],
-    ...slots.map(slot => [slot.sku, slot.name, slot.coordinate, slot.sellOut, slot.pcsPerKoli ?? '', slot.koli || slot.keranjang || '', slot.status])];
+const MANUAL_KEY = 'koli-manual-placements';
+
+function exportCsv(slots: KoliSlot[], caps: Map<KoliSlot, SlotCapacity>) {
+  const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out (pcs)', 'Pcs per koli', 'Jumlah', 'Keterangan', 'Tipe rak', 'Jarak bersih (cm)', 'Panjang rak dipakai (cm)', 'Kapasitas maks (koli)', 'Status kapasitas'],
+    ...slots.map(slot => { const cap = caps.get(slot); return [slot.sku, slot.name, slot.coordinate, slot.sellOut, slot.pcsPerKoli ?? '', slot.koli || slot.keranjang || '', slot.status, cap?.rackType ?? '', cap?.clearanceCm ?? '', cap && cap.widthCm ? String(cap.widthCm).replace('.', ',') : '', cap?.capacityKoli ?? '', cap?.status ?? '']; })];
   const csv = lines.map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
@@ -47,11 +53,15 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   const [open, setOpen] = useState<string | null>(null);
   const [cell, setCell] = useState<string | null>(null);
   const [view, setView] = useState<'gambar' | 'tabel'>('gambar');
+  const [config, setConfig] = useState<RackConfig>(DEFAULT_RACK_CONFIG);
+  const [placements, setPlacements] = useState<ManualPlacement[]>([]);
+  useEffect(() => { try { const saved = JSON.parse(localStorage.getItem(MANUAL_KEY) ?? '[]'); if (Array.isArray(saved)) setPlacements(saved); } catch { /* cache rusak diabaikan */ } }, []);
+  const changePlacements = (next: ManualPlacement[]) => { setPlacements(next); localStorage.setItem(MANUAL_KEY, JSON.stringify(next)); };
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchSharedRows('summary'), fetchPackSizes(), fetchKoliSizes().catch(() => [] as KoliSize[])])
-      .then(([summary, packSizes, koliSizes]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setSizes(koliSizes); setState('ready'); } })
+    Promise.all([fetchSharedRows('summary'), fetchPackSizes(), fetchKoliSizes().catch(() => [] as KoliSize[]), fetchRackConfig()])
+      .then(([summary, packSizes, koliSizes, rackConfig]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setSizes(koliSizes); setConfig(rackConfig); setState('ready'); } })
       .catch(() => { if (!cancelled) setState('error'); });
     return () => { cancelled = true; };
   }, []);
@@ -62,7 +72,13 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   const separation = useMemo(() => separateKoli(allSlots), [allSlots]);
   // Selalu tampilkan penempatan yang sudah dipisah: tidak ada ambalan campur koli & keranjang.
   // Lalu SKU koli dengan ukuran koli terbesar ditaruh di ambalan 3 > 2 > 4 > 1 (hanya antar slot koli).
-  const shownSlots = useMemo(() => arrangeBySize(separation.after, sizes), [separation, sizes]);
+  const arranged = useMemo(() => arrangeBySize(separation.after, sizes), [separation, sizes]);
+  // Penempatan manual (simulasi) diterapkan terakhir; kapasitas dihitung dari Master Rack Configuration.
+  const manual = useMemo(() => applyManualPlacements(arranged, placements), [arranged, placements]);
+  const shownSlots = manual.slots;
+  const report = useMemo(() => capacityReport(shownSlots, sizes, config), [shownSlots, sizes, config]);
+  const evaluate = useCallback((next: ManualPlacement[]) => { const result = applyManualPlacements(arranged, next); return { slots: result.slots, ...capacityReport(result.slots, sizes, config) }; }, [arranged, sizes, config]);
+  const conveyorRacks = useMemo(() => new Set(config.conveyorRacks), [config]);
   const scopeKeys = useMemo(() => new Set(rows.map(locationKey)), [rows]);
   const scopedSlots = useMemo(() => shownSlots.filter(slot => scopeKeys.has(slot.originKey ?? locationKey(slot))), [shownSlots, scopeKeys]);
   const scopedAisles = useMemo(() => new Set(scopedSlots.map(koliAisleKey)), [scopedSlots]);
@@ -97,6 +113,12 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
     shelves: new Set(scopedSlots.filter(slot => slot.koli || slot.keranjang).map(slot => [slot.location_type, slot.zone, slot.side, slot.rack, slot.shelving].join('|'))).size,
   }), [scopedSlots]);
 
+  const capacityTotals = useMemo(() => {
+    const keys = new Set(scopedSlots.map(physicalShelfKey));
+    const caps = [...keys].map(key => report.shelfCaps.get(key)).filter(cap => cap && cap.status !== 'Tidak dihitung');
+    return { layak: caps.filter(cap => cap!.status === 'Layak').length, tidak: caps.filter(cap => cap!.status === 'Tidak layak').length, belum: caps.filter(cap => cap!.status === 'Belum lengkap').length };
+  }, [scopedSlots, report]);
+
   const pageCount = Math.max(1, Math.ceil(filteredShelves.length / PAGE));
   const current = Math.min(page, pageCount);
   const visible = filteredShelves.slice((current - 1) * PAGE, current * PAGE);
@@ -108,7 +130,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
           <h2 className="section-title flex items-center gap-2"><Package size={18} className="text-primary" />Koli per ambalan</h2>
           <p className="section-caption">Sell out Ringkasan ÷ pcs per koli · kurang dari 1 koli masuk keranjang · sisa pcs dibulatkan ke atas</p>
         </div>
-        <Button variant="outline" size="sm" disabled={!filteredShelves.length} onClick={() => exportCsv(filteredShelves.flatMap(shelf => shelf.slots))}><Download />Unduh CSV</Button>
+        <Button variant="outline" size="sm" disabled={!filteredShelves.length} onClick={() => exportCsv(filteredShelves.flatMap(shelf => shelf.slots), report.slotCaps)}><Download />Unduh CSV</Button>
       </div>
 
       {state === 'error' && <p className="py-6 text-sm text-destructive">Data Ringkasan atau pcs per koli gagal dimuat. Muat ulang halaman.</p>}
@@ -125,6 +147,10 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
         {totals.missing > 0 && <p className="mb-4 text-xs text-muted-foreground">{number(totals.missing)} SKU belum punya pcs per koli — lengkapi di tab <Link to="/pcs-per-koli" className="font-medium text-primary underline">Pcs per Koli</Link>.</p>}
         <p className="mb-4 text-xs text-muted-foreground">Ukuran koli: koli terbesar ditaruh di ambalan 3, lalu 2, 4, dan 1 terakhir (hanya antar ambalan koli).{sizes.length ? ` ${number(totals.noSize)} SKU koli belum punya ukuran dan tetap di tempatnya` : ' Belum ada data ukuran koli'} — lengkapi di tab <Link to="/ukuran-koli" className="font-medium text-primary underline">Ukuran Koli</Link>.</p>
 
+        <RackConfigPanel config={config} slots={allSlots} onSaved={setConfig} />
+        <p className="mb-4 text-xs text-muted-foreground">Kapasitas ambalan (panjang 190 cm × lebar 60 cm, tinggi = jarak bersih): <b>{number(capacityTotals.layak)}</b> layak · <b className={capacityTotals.tidak ? 'text-destructive' : ''}>{number(capacityTotals.tidak)}</b> tidak layak · <b>{number(capacityTotals.belum)}</b> belum lengkap (ukuran koli atau jarak bersih belum diisi). Keranjang tidak dihitung karena ukurannya belum ada.</p>
+        {manual.errors.length > 0 && <p className="mb-3 text-xs text-destructive">{manual.errors.join(' · ')}</p>}
+
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <span className="abc-badge">Koli & keranjang terpisah · koli besar di ambalan 3 &gt; 2 &gt; 4 &gt; 1</span>
           <p className="text-xs text-muted-foreground">{`Simulasi: satu ambalan hanya koli atau hanya keranjang · ${number(moves.length)} SKU pindah · data aktual tidak berubah`}</p>
@@ -135,25 +161,32 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
           <Button size="sm" variant={view === 'tabel' ? 'default' : 'outline'} aria-pressed={view === 'tabel'} onClick={() => setView('tabel')}><Layers />Tabel</Button>
         </div>
         {view === 'gambar'
-          ? <KoliRackAisles slots={aisleSlots} aisles={scopedAisles} selected={cell} onSelect={setCell} />
+          ? <KoliRackAisles slots={aisleSlots} aisles={scopedAisles} selected={cell} onSelect={setCell} capacity={report} conveyorRacks={conveyorRacks} />
           : <>
             <p className="mb-2 text-xs text-muted-foreground">Klik kotak heatmap untuk melihat gambar rak beserta koli dan keranjangnya.</p>
             <KoliHeatmap slots={aisleSlots} aisles={scopedAisles} selected={cell} onSelect={setCell} />
-            {cell && (() => { const [type, aisle, side, rack, shelving] = cell.split('|'); return <KoliRackVisual slots={aisleSlots} aisle={`${type}|${aisle}`} side={side!} rack={Number(rack)} highlightShelf={Number(shelving)} />; })()}
+            {cell && (() => { const [type, aisle, side, rack, shelving] = cell.split('|'); return <KoliRackVisual slots={aisleSlots} aisle={`${type}|${aisle}`} side={side!} rack={Number(rack)} highlightShelf={Number(shelving)} capacity={report} rackType={rackTypeOf({ location_type: type!, zone: aisle!, side: side!, rack: Number(rack) }, config)} />; })()}
           </>}
         {cell && <div className="mb-6 mt-2 border-l-2 border-primary bg-secondary p-4">
-          <p className="mb-2 text-sm font-semibold">Isi ambalan terpilih · {cellSlots.length} SKU</p>
+          <p className="mb-1 text-sm font-semibold">Isi ambalan terpilih · {cellSlots.length} SKU</p>
+          {report.shelfCaps.get(cell) && <div className="mb-2"><ShelfCapacityLine cap={report.shelfCaps.get(cell)!} /></div>}
           <div className="table-scroll"><table className="sku-table">
-            <thead><tr><th>Koordinat</th><th>Dari</th><th>Produk / SKU</th><th className="number-cell">Jumlah</th><th>Keterangan</th></tr></thead>
+            <thead><tr><th>Koordinat</th><th>Dari</th><th>Produk / SKU</th><th className="number-cell">Jumlah</th><th>Keterangan</th><th className="number-cell">Panjang dipakai</th><th className="number-cell">Maks koli</th><th>Kapasitas</th></tr></thead>
             <tbody>{cellSlots.map(slot => <tr key={`${slot.coordinate}-${slot.sku}`}>
               <td className="font-medium">{slot.coordinate}</td>
               {<td className="text-xs text-muted-foreground">{slot.from !== slot.coordinate ? slot.from : 'tetap'}</td>}
               <td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td>
               <td className="number-cell font-semibold">{slot.koli ? `${number(slot.koli)} koli` : slot.keranjang ? '1 keranjang' : '—'}</td>
-              <td className="whitespace-nowrap"><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span>{slot.sizeClass && <span className="ml-1 text-xs text-muted-foreground">Koli {slot.sizeClass.toLowerCase()}</span>}</td>
+              <td className="whitespace-nowrap"><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span>{slot.sizeClass && <span className="ml-1 text-xs text-muted-foreground">Koli {slot.sizeClass.toLowerCase()}</span>}{slot.manual && <span className="ml-1 text-xs text-primary">manual</span>}</td>
+              {(() => { const cap = report.slotCaps.get(slot); return <>
+                <td className="number-cell">{cap?.widthCm ? formatCm(cap.widthCm) : '—'}</td>
+                <td className="number-cell">{cap?.capacityKoli != null ? number(cap.capacityKoli) : '—'}</td>
+                <td className="whitespace-nowrap text-xs" title={cap?.note}>{cap?.status ?? '—'}</td>
+              </>; })()}
             </tr>)}</tbody>
           </table></div>
         </div>}
+        <ManualPlacementPanel slots={aisleSlots} placements={placements} onChange={changePlacements} evaluate={evaluate} />
         {<div className="mb-6 mt-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Perpindahan SKU ({number(moves.length)})</h3><Button variant="outline" size="sm" disabled={!moves.length} onClick={() => exportMovesCsv(moves)}><Download />Unduh perpindahan</Button></div>
           {moves.length ? <div className="table-scroll max-h-80 overflow-y-auto"><table className="sku-table">
@@ -176,7 +209,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
 
         <div className="table-scroll">
           <table className="sku-table">
-            <thead><tr><th>Ambalan</th><th className="number-cell">SKU</th><th className="number-cell">Sell out (pcs)</th><th className="number-cell">Koli</th><th className="number-cell">Keranjang</th><th><span className="sr-only">Rincian</span></th></tr></thead>
+            <thead><tr><th>Ambalan</th><th className="number-cell">SKU</th><th className="number-cell">Sell out (pcs)</th><th className="number-cell">Koli</th><th className="number-cell">Keranjang</th><th className="number-cell">Terpakai</th><th className="number-cell">Sisa</th><th>Kapasitas</th><th><span className="sr-only">Rincian</span></th></tr></thead>
             <tbody>
               {visible.map(shelf => <Fragment key={shelf.key}>
                 <tr data-selected={open === shelf.key} className="cursor-pointer" onClick={() => setOpen(open === shelf.key ? null : shelf.key)}>
@@ -185,9 +218,12 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
                   <td className="number-cell">{number(shelf.slots.reduce((sum, slot) => sum + slot.sellOut, 0))}</td>
                   <td className="number-cell font-semibold">{number(shelf.slots.reduce((sum, slot) => sum + slot.koli, 0))}</td>
                   <td className="number-cell font-semibold">{number(shelf.slots.reduce((sum, slot) => sum + slot.keranjang, 0))}</td>
+                  {(() => { const cap = report.shelfCaps.get(physicalShelfKey(shelf.slots[0]!)); return cap && cap.status !== 'Tidak dihitung' ? <>
+                    <td className="number-cell">{formatCm(cap.usedCm)}</td><td className="number-cell">{formatCm(cap.remainingCm)}</td><td className={`whitespace-nowrap text-xs ${cap.status === 'Tidak layak' ? 'font-semibold text-destructive' : ''}`}>{cap.status}</td>
+                  </> : <><td className="number-cell">—</td><td className="number-cell">—</td><td className="text-xs text-muted-foreground">—</td></>; })()}
                   <td><Button variant="ghost" size="icon" aria-label={`Rincian ambalan ${shelf.label}`} aria-expanded={open === shelf.key}>{open === shelf.key ? <ChevronDown /> : <ChevronRight />}</Button></td>
                 </tr>
-                {open === shelf.key && <tr><td colSpan={6} className="bg-secondary">
+                {open === shelf.key && <tr><td colSpan={9} className="bg-secondary">
                   <table className="sku-table">
                     <thead><tr><th>Koordinat</th><th>Produk / SKU</th><th className="number-cell">Sell out</th><th className="number-cell">Pcs/koli</th><th className="number-cell">Jumlah</th><th>Keterangan</th></tr></thead>
                     <tbody>{shelf.slots.map(slot => <tr key={`${slot.coordinate}-${slot.sku}`}>
@@ -201,7 +237,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
                   </table>
                 </td></tr>}
               </Fragment>)}
-              {!visible.length && <tr><td colSpan={6} className="py-10 text-center text-muted-foreground">{!packs.length ? 'Belum ada data pcs per koli. Isi dulu di tab Pcs per Koli.' : 'Tidak ada ambalan yang sesuai.'}</td></tr>}
+              {!visible.length && <tr><td colSpan={9} className="py-10 text-center text-muted-foreground">{!packs.length ? 'Belum ada data pcs per koli. Isi dulu di tab Pcs per Koli.' : 'Tidak ada ambalan yang sesuai.'}</td></tr>}
             </tbody>
           </table>
         </div>

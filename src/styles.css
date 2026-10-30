@@ -299,3 +299,14 @@ button, input { font: inherit; }
 .kr-level-button:hover, .kr-level-button[aria-pressed=true] { background: var(--secondary); color: var(--foreground); }
 .kr-koli[data-level="1"] { filter: brightness(1.15) saturate(.85); }
 .kr-koli[data-level="3"] { filter: brightness(.82) saturate(1.15); }
+
+/* Kapasitas ambalan (Master Rack Configuration): panjang rak terpakai di bawah papan. */
+.kr-cap { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.kr-cap-track { flex: 1; height: 4px; min-width: 20px; border-radius: 999px; background: var(--muted); overflow: hidden; }
+.kr-cap-fill { height: 100%; background: var(--success, var(--primary)); }
+.kr-cap[data-status="Tidak layak"] .kr-cap-fill { width: 100% !important; background: var(--destructive); }
+.kr-cap[data-status="Belum lengkap"] .kr-cap-fill { background: var(--rack-beam); }
+.kr-cap-text { font-size: 10px; color: var(--muted-foreground); white-space: nowrap; }
+.kr-cap[data-status="Tidak layak"] .kr-cap-text { color: var(--destructive); font-weight: 600; }
+.kr-conveyor { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px; background: var(--rack-post); color: var(--card); font-size: 9px; font-weight: 700; line-height: 1.5; }
+.kr-legend-cap { height: 4px !important; border-radius: 999px; background: var(--primary); }
