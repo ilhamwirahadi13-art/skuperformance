@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { KoliHeatmap } from '@/components/koli-heatmap';
-import { KoliRackVisual } from '@/components/koli-rack-visual';
+import { KoliRackAisles, KoliRackVisual } from '@/components/koli-rack-visual';
 import { arrangeBySize, koliAisleKey, koliPerShelf, physicalShelfKey, planKoli, separateKoli, shelfKind, type KoliSlot } from '@/lib/koli-plan';
 import { fetchPackSizes } from '@/lib/pack-sync';
 import { fetchKoliSizes } from '@/lib/koli-size-sync';
@@ -46,6 +46,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const [cell, setCell] = useState<string | null>(null);
+  const [view, setView] = useState<'gambar' | 'tabel'>('gambar');
 
   useEffect(() => {
     let cancelled = false;
@@ -129,9 +130,17 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
           <p className="text-xs text-muted-foreground">{`Simulasi: satu ambalan hanya koli atau hanya keranjang · ${number(moves.length)} SKU pindah · data aktual tidak berubah`}</p>
         </div>
         {conflicts.length > 0 && <div className="mb-3 space-y-1 text-xs text-destructive">{conflicts.map(text => <p key={text}>{text}</p>)}{unplaced.length > 0 && <p>SKU dikeluarkan: {unplaced.map(slot => `${slot.sku} (${slot.status}, dari ${slot.from})`).join(', ')}</p>}</div>}
-        <p className="mb-2 text-xs text-muted-foreground">Klik kotak heatmap untuk melihat gambar rak beserta koli dan keranjangnya.</p>
-        <KoliHeatmap slots={aisleSlots} aisles={scopedAisles} selected={cell} onSelect={setCell} />
-        {cell && (() => { const [type, aisle, side, rack, shelving] = cell.split('|'); return <KoliRackVisual slots={aisleSlots} aisle={`${type}|${aisle}`} side={side!} rack={Number(rack)} highlightShelf={Number(shelving)} />; })()}
+        <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Tampilan heatmap koli">
+          <Button size="sm" variant={view === 'gambar' ? 'default' : 'outline'} aria-pressed={view === 'gambar'} onClick={() => setView('gambar')}><Package />Gambar rak</Button>
+          <Button size="sm" variant={view === 'tabel' ? 'default' : 'outline'} aria-pressed={view === 'tabel'} onClick={() => setView('tabel')}><Layers />Tabel</Button>
+        </div>
+        {view === 'gambar'
+          ? <KoliRackAisles slots={aisleSlots} aisles={scopedAisles} selected={cell} onSelect={setCell} />
+          : <>
+            <p className="mb-2 text-xs text-muted-foreground">Klik kotak heatmap untuk melihat gambar rak beserta koli dan keranjangnya.</p>
+            <KoliHeatmap slots={aisleSlots} aisles={scopedAisles} selected={cell} onSelect={setCell} />
+            {cell && (() => { const [type, aisle, side, rack, shelving] = cell.split('|'); return <KoliRackVisual slots={aisleSlots} aisle={`${type}|${aisle}`} side={side!} rack={Number(rack)} highlightShelf={Number(shelving)} />; })()}
+          </>}
         {cell && <div className="mb-6 mt-2 border-l-2 border-primary bg-secondary p-4">
           <p className="mb-2 text-sm font-semibold">Isi ambalan terpilih · {cellSlots.length} SKU</p>
           <div className="table-scroll"><table className="sku-table">
