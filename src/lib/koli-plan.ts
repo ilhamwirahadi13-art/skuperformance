@@ -137,7 +137,7 @@ export function separateKoli(slots: KoliSlot[]): KoliSeparation {
 
     for (const p of positions) {
       const target = p.slot, sku = p.occupant;
-      const moved = { ...sku, location_type: target.location_type, zone: target.zone, side: target.side, rack: target.rack, shelving: target.shelving, item_position: target.item_position ?? null };
+      const moved = { ...sku, location_type: target.location_type ?? 'D', zone: target.zone, side: target.side, rack: target.rack, shelving: target.shelving, item_position: target.item_position ?? null };
       const coordinate = coordinateLabel(moved);
       after.push({ ...moved, coordinate, from: sku.coordinate, originKey: locationKey(sku) });
       if (target !== sku) moves.push({ sku: sku.sku, name: sku.name, brand: sku.brand, status: sku.status, from: sku.coordinate, to: coordinate });
