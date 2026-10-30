@@ -22,3 +22,4 @@
 - [x] Add Smart Rack Optimization panel on Layout Gudang: ABC-based SKU classes (Fast/Medium/Slow/No Stock), manual fast-rack pick for single-brand aisles, auto proximity for multi-brand, shelf priority 3>2>4>1, Before/After heatmaps, move table with reasons, Unassigned—No Stock list, simulation status workflow (no writes to real data), tests.
 - [x] Add Pcs per Koli tab: own shared table per SKU, template, bulk upload (replace per SKU), manual add/edit, search, brand filter, CSV export, delete.
 - [x] Koli per ambalan on Layout Gudang: Ringkasan sell-out ÷ pcs per koli, split by layout stock, <1 koli = Keranjang, round up, CSV.
+- [x] Koli/keranjang separation simulation + heatmap (Saat ini vs Setelah dipisah), move list CSV.
