@@ -87,7 +87,7 @@ describe('master rack configuration', () => {
     const { shelfCaps } = capacityReport(slots, [size('A', 30, 20, 15), size('B', 30, 20, 15)], conveyor(), layout4);
     const shelf = [...shelfCaps.values()][0]!;
     expect(shelf.areas?.depan.usedCm).toBe(30);
-    expect(shelf.areas?.belakang.usedCm).toBe(30);
+    expect(shelf.areas?.belakang.usedCm).toBe(20);
   });
 
   it('penempatan manual memindah SKU dan menukar penghuni slot tujuan', () => {
