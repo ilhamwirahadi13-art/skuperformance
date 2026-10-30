@@ -108,6 +108,16 @@
   --koli-2: oklch(0.8 0.08 174);
   --koli-3: oklch(0.6 0.1 174);
   --koli-foreground: oklch(0.3 0.06 174);
+  /* Gambar rak fisik: tiang teal, balok oranye, papan kayu, koli kardus, keranjang plastik. */
+  --rack-post: oklch(0.62 0.1 200);
+  --rack-post-dark: oklch(0.42 0.08 200);
+  --rack-beam: oklch(0.66 0.19 42);
+  --rack-board: oklch(0.48 0.07 55);
+  --carton: oklch(0.6 0.07 65);
+  --carton-dark: oklch(0.42 0.06 60);
+  --carton-tape: oklch(0.5 0.05 140);
+  --basket: oklch(0.6 0.13 250);
+  --basket-dark: oklch(0.42 0.12 255);
   --font-sans: 'DM Sans', sans-serif;
 }
 
