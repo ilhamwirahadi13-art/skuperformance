@@ -154,7 +154,11 @@ export function conveyorShelf2Capacity(koli: number, size: SizeDims, config: Rac
   const frontH = config.conveyorClearance['2-depan'], backH = config.conveyorClearance['2-belakang'];
   if (!frontH || !backH) return { ...base('Conveyor', frontH), status: 'Jarak bersih belum diisi', note: 'Jarak bersih Conveyor Ambalan 2 Depan/Belakang belum diisi' };
   const frontSpace = (depthCm: number) => ({ lengthCm: RACK_LENGTH_CM, depthCm, heightCm: frontH, maxPerLane: CONVEYOR_FRONT_MAX_KOLI });
-  const front = placeKoli(1, size, frontSpace(config.conveyorFrontDepthCm ?? RACK_DEPTH_CM), config.allowTipping);
+  // Tanpa pengaturan kedalaman: koli depan dihadapkan dengan sisi terdangkal agar Belakang mendapat ruang terbesar.
+  const shallow = orientations(size, config.allowTipping).filter(o => o.high <= frontH + 1e-9 && o.deep <= RACK_DEPTH_CM && o.along <= RACK_LENGTH_CM).sort((a, b) => a.deep - b.deep || a.along - b.along)[0];
+  const front = config.conveyorFrontDepthCm != null
+    ? placeKoli(1, size, frontSpace(config.conveyorFrontDepthCm), config.allowTipping)
+    : shallow ? { orientation: shallow, perLane: 1, lanes: 1, widthCm: shallow.along, capacityKoli: CONVEYOR_FRONT_MAX_KOLI } : null;
   const frontDepth = config.conveyorFrontDepthCm ?? front?.orientation.deep ?? Math.min(...orientations(size, config.allowTipping).map(o => o.deep));
   const backDepth = RACK_DEPTH_CM - frontDepth;
   const frontKoli = area === 'Belakang' || !front ? 0 : area === 'Depan' ? koli : Math.min(CONVEYOR_FRONT_MAX_KOLI, koli);
