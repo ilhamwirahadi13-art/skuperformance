@@ -129,8 +129,8 @@ export function RackConfigPanel({ config, slots, layoutShelves, onSaved }: { con
                     <Select value={settingValue(draft.racks[id])} onValueChange={value => setRack(id, value)}>
                       <SelectTrigger className="h-8 bg-card text-xs" aria-label={`Tipe rak ${rack} sisi ${side}`}><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="auto">Non-Conveyor · {layout ?? '?'} ambalan (layout)</SelectItem>
-                        {NON_CONVEYOR_SHELF_COUNTS.map(count => <SelectItem key={count} value={`nc-${count}`}>Non-Conveyor · {count} ambalan</SelectItem>)}
+                        <SelectItem value="auto">Sesuai layout · NC {layout ?? '?'} amb.</SelectItem>
+                        {NON_CONVEYOR_SHELF_COUNTS.map(count => <SelectItem key={count} value={`nc-${count}`}>Non-Conveyor · {count} amb.</SelectItem>)}
                         <SelectItem value="conveyor">Conveyor</SelectItem>
                       </SelectContent>
                     </Select>
