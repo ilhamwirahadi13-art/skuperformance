@@ -43,6 +43,13 @@
       "when": 1793084655567,
       "tag": "0005_allow_promotion_display",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793330885899,
+      "tag": "0006_create_sku_pack_sizes",
+      "breakpoints": true
     }
   ]
 }
