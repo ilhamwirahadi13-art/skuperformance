@@ -276,3 +276,26 @@ button, input { font: inherit; }
 .kr-legend-koli { background: var(--carton); border: 1px solid var(--carton-dark); }
 .kr-legend-keranjang { background: var(--basket); border: 1px solid var(--basket-dark); }
 .kr-legend-netral { background: var(--muted); border: 1px dashed var(--muted-foreground); }
+
+/* Heatmap gambar rak: rak berjajar per sisi, ukuran ringkas. */
+.kr-row { display: flex; align-items: flex-end; gap: 14px; min-width: max-content; padding-bottom: 4px; }
+.kr-rack-cell { flex: none; }
+.kr-rack-title { margin: 0 0 2px; font-size: 11px; font-weight: 700; text-align: center; }
+.kr-compact { min-width: 0; padding-top: 4px; }
+.kr-compact .kr-post { width: 8px; background-size: 4px 6px, auto; }
+.kr-compact .kr-levels { gap: 6px; }
+.kr-compact .kr-level { padding: 0 3px 0 22px; }
+.kr-compact .kr-level-label { left: 2px; bottom: 9px; font-size: 9px; }
+.kr-compact .kr-items { gap: 3px; padding: 0 2px; min-height: 36px; }
+.kr-compact .kr-spot { width: 26px; }
+.kr-compact .kr-item, .kr-compact .kr-empty { width: 24px; }
+.kr-compact .kr-koli { height: 28px; }
+.kr-compact .kr-keranjang { height: 18px; border-top-width: 3px; }
+.kr-compact .kr-netral { height: 14px; }
+.kr-compact .kr-board { height: 7px; }
+.kr-compact .kr-qty { min-width: 0; padding: 0 3px; font-size: 9px; }
+.kr-compact .kr-pos { font-size: 8px; }
+.kr-level-button { padding: 1px 3px; border-radius: 3px; cursor: pointer; background: transparent; }
+.kr-level-button:hover, .kr-level-button[aria-pressed=true] { background: var(--secondary); color: var(--foreground); }
+.kr-koli[data-level="1"] { filter: brightness(1.15) saturate(.85); }
+.kr-koli[data-level="3"] { filter: brightness(.82) saturate(1.15); }
