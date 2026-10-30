@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { koliAisleKey, type KoliSlot } from '@/lib/koli-plan';
-import { formatCm, formatM2, RACK_AREA_M2, RACK_DEPTH_CM, RACK_LENGTH_CM, RACK_TYPES, rackId, type RackConfig } from '@/lib/rack-capacity';
+import { formatCm, formatM2, normalizeRackConfig, RACK_AREA_M2, RACK_DEPTH_CM, RACK_LENGTH_CM, RACK_TYPES, rackId, type RackConfig } from '@/lib/rack-capacity';
 import { saveRackConfig } from '@/lib/rack-config-sync';
 import { locationLabel, zoneAisle, type LocationType } from '@/lib/warehouse';
 
@@ -25,7 +25,7 @@ export function RackConfigPanel({ config, slots, onSaved }: { config: RackConfig
   const [draft, setDraft] = useState(config);
   const [saving, setSaving] = useState(false);
   useEffect(() => setDraft(config), [config]);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(config);
+  const dirty = JSON.stringify(normalizeRackConfig(draft)) !== JSON.stringify(config);
 
   const shelvings = useMemo(() => [...new Set([1, 2, 3, 4, ...slots.map(slot => slot.shelving)])].sort((a, b) => a - b), [slots]);
   const aisles = useMemo(() => {
