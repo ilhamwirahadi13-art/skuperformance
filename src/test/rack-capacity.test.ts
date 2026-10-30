@@ -56,8 +56,8 @@ describe('master rack configuration', () => {
     const result = slotCapacity(koli('A', 2, 4), size('A', 30, 20, 15), conveyor(), layout4);
     expect(result.rackType).toBe('Conveyor');
     expect(result.front).toMatchObject({ koli: 1, clearanceCm: 20, depthCm: 20 });
-    // Belakang 40 cm × (60 − 20) cm: 2 ke dalam × 2 tumpuk per lajur → 3 koli = 2 lajur × 30 cm.
-    expect(result.back).toMatchObject({ koli: 3, clearanceCm: 40, depthCm: 40, widthCm: 60 });
+    // Belakang 40 cm × (60 − 20) cm: 2 ke dalam × 2 tumpuk per lajur → 3 koli muat dalam 1 lajur × 30 cm.
+    expect(result.back).toMatchObject({ koli: 3, clearanceCm: 40, depthCm: 40, widthCm: 30 });
     expect(result.status).toBe('Layak');
   });
 
