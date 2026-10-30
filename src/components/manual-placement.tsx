@@ -72,7 +72,7 @@ export function ManualPlacementPanel({ slots, placements, config, onApply, onRem
   return (
     <div className="mb-6 border border-border bg-card p-4">
       <p className="mb-1 flex items-center gap-2 text-sm font-semibold"><Hand size={16} className="text-primary" />Penempatan manual SKU & koli</p>
-      <p className="mb-3 text-xs text-muted-foreground">Pilih SKU, tentukan rak, ambalan, urutan dan jumlah koli. SKU yang sudah ada di urutan tujuan bertukar tempat. Simulasi — data aktual tidak berubah.</p>
+      <p className="mb-3 text-xs text-muted-foreground">Pilih SKU, tentukan rak, ambalan, area, urutan dan jumlah koli. SKU yang sudah ada di posisi tujuan bertukar tempat. Disimpan per tipe rak, rak, ambalan dan posisi untuk semua pengguna; stok dan data master SKU tidak berubah.</p>
       <label className="search-box mb-2"><Search size={15} className="shrink-0 text-muted-foreground" /><input aria-label="Cari SKU untuk penempatan manual" placeholder="Cari barcode, koordinat atau nama…" value={query} onChange={e => setQuery(e.target.value)} /></label>
       {matches.length > 0 && <div className="mb-3 max-h-56 overflow-y-auto border border-border">{matches.map(slot => (
         <button key={origin(slot)} type="button" className="flex w-full items-center justify-between gap-2 border-b border-border px-3 py-2 text-left text-xs hover:bg-secondary" onClick={() => pick(slot)}>
@@ -86,13 +86,16 @@ export function ManualPlacementPanel({ slots, placements, config, onApply, onRem
           <label className="text-xs">Sisi<Select value={side} onValueChange={value => { setSide(value); setRack(''); setShelving(''); }}><SelectTrigger className="h-8 w-20 bg-card text-xs" aria-label="Sisi tujuan"><SelectValue /></SelectTrigger><SelectContent>{sides.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></label>
           <label className="text-xs">Rak<Select value={rack} onValueChange={value => { setRack(value); setShelving(''); }}><SelectTrigger className="h-8 w-20 bg-card text-xs" aria-label="Rak tujuan"><SelectValue placeholder="—" /></SelectTrigger><SelectContent>{racks.map(value => <SelectItem key={value} value={String(value)}>{value}</SelectItem>)}</SelectContent></Select></label>
           <label className="text-xs">Ambalan<Select value={shelving} onValueChange={setShelving}><SelectTrigger className="h-8 w-20 bg-card text-xs" aria-label="Ambalan tujuan"><SelectValue placeholder="—" /></SelectTrigger><SelectContent>{shelves.map(value => <SelectItem key={value} value={String(value)}>{value}</SelectItem>)}</SelectContent></Select></label>
+          {split && <label className="text-xs">Area<Select value={area} onValueChange={value => setArea(value as typeof area)}><SelectTrigger className="h-8 w-44 bg-card text-xs" aria-label="Area ambalan 2 Conveyor"><SelectValue /></SelectTrigger><SelectContent>
+            <SelectItem value="auto">Otomatis (1 depan + sisa belakang)</SelectItem><SelectItem value="Depan">Depan (maks {CONVEYOR_FRONT_MAX_KOLI} koli)</SelectItem><SelectItem value="Belakang">Belakang</SelectItem>
+          </SelectContent></Select></label>}
           <label className="text-xs">Urutan<Input className="h-8 w-20" type="number" min={1} max={maxPosition + 1} aria-label="Urutan tujuan" value={position} onChange={e => setPosition(e.target.value)} /></label>
           <label className="text-xs">Jumlah koli<Input className="h-8 w-24" type="number" min={0} aria-label="Jumlah koli" value={koli} onChange={e => setKoli(e.target.value)} /></label>
           <Button size="sm" disabled={!draft} onClick={apply}>Terapkan</Button>
           <Button size="sm" variant="ghost" onClick={() => setPicked(null)}>Batal</Button>
         </div>
         {preview && <div className="space-y-1 border-l-2 border-primary pl-3">
-          <p className="text-xs font-semibold">Tujuan {preview.slot.coordinate}</p>
+          <p className="text-xs font-semibold">Tujuan {preview.slot.coordinate}{preview.slot.area ? ` · ${preview.slot.area}` : ''} · {targetType}</p>
           <p className="text-xs"><span className={`abc-badge ${statusTone(preview.slotCap.status)} mr-2`}>{preview.slotCap.status}</span>
             {preview.slotCap.capacityKoli != null ? `Kapasitas SKU ini di ambalan tujuan: ${number(preview.slotCap.capacityKoli)} koli · dipakai ${formatCm(preview.slotCap.widthCm)} panjang rak` : preview.slotCap.note}
             {preview.slotCap.front && ` · depan ${preview.slotCap.front.koli} koli, belakang ${number(preview.slotCap.back?.koli ?? 0)} koli`}</p>
@@ -101,10 +104,10 @@ export function ManualPlacementPanel({ slots, placements, config, onApply, onRem
       </div>}
 
       {placements.length > 0 && <div>
-        <div className="mb-1 flex items-center justify-between"><p className="text-xs font-semibold">{number(placements.length)} penempatan manual aktif</p><Button size="sm" variant="ghost" onClick={() => onChange([])}><Trash2 />Hapus semua</Button></div>
+        <div className="mb-1 flex items-center justify-between"><p className="text-xs font-semibold">{number(placements.length)} penempatan manual aktif</p><Button size="sm" variant="ghost" onClick={onClear}><Trash2 />Hapus semua</Button></div>
         <ul className="space-y-1 text-xs">{placements.map(p => { const slot = label(p); return <li key={p.originKey} className="flex items-center justify-between gap-2">
-          <span>{slot ? <><b>{shortName(slot.name)}</b> <span className="sku-code">{slot.sku}</span> → {slot.coordinate}{slot.koli ? ` · ${number(slot.koli)} koli` : ''}</> : 'SKU tidak ditemukan'}</span>
-          <Button size="icon" variant="ghost" aria-label="Hapus penempatan manual" onClick={() => onChange(placements.filter(item => item !== p))}><Trash2 /></Button>
+          <span>{slot ? <><b>{shortName(slot.name)}</b> <span className="sku-code">{slot.sku}</span> → {slot.coordinate}{slot.area ? ` (${slot.area})` : ''} · {p.rackType}{slot.koli ? ` · ${number(slot.koli)} koli` : ''}</> : 'SKU tidak ditemukan'}</span>
+          <Button size="icon" variant="ghost" aria-label="Hapus penempatan manual" onClick={() => onRemove(p.originKey)}><Trash2 /></Button>
         </li>; })}</ul>
       </div>}
     </div>
