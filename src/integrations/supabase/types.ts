@@ -14,6 +14,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      sku_pack_sizes: {
+        Row: {
+          brand: string
+          name: string
+          pcs_per_koli: number
+          sku: string
+          updated_at: string
+        }
+        Insert: {
+          brand?: string
+          name?: string
+          pcs_per_koli: number
+          sku: string
+          updated_at?: string
+        }
+        Update: {
+          brand?: string
+          name?: string
+          pcs_per_koli?: number
+          sku?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       warehouse_layout_rows: {
         Row: {
           brand: string
