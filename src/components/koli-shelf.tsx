@@ -46,11 +46,11 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
     const keys = new Set(rows.map(row => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving, row.item_position ?? 'unknown'].join('|')));
     return allSlots.filter(slot => keys.has([slot.sku, slot.location_type ?? 'D', slot.zone, slot.side, slot.rack, slot.shelving, slot.item_position ?? 'unknown'].join('|')));
   }, [allSlots, rows]);
-  const shelves = useMemo(() => koliPerShelf(scopedSlots.filter(slot => slot.status === 'Koli' || slot.status === 'Keranjang' || status !== 'all')), [scopedSlots, status]);
+  const shelves = useMemo(() => koliPerShelf(scopedSlots), [scopedSlots]);
   const filteredShelves = useMemo(() => {
     const q = search.trim().toLowerCase();
     return shelves
-      .map(shelf => ({ ...shelf, slots: shelf.slots.filter(slot => (status === 'all' || slot.status === status) && (!q || shelf.label.toLowerCase().includes(q) || slot.sku.toLowerCase().includes(q) || slot.name.toLowerCase().includes(q))) }))
+      .map(shelf => ({ ...shelf, slots: shelf.slots.filter(slot => (status === 'all' ? slot.status === 'Koli' || slot.status === 'Keranjang' : slot.status === status) && (!q || shelf.label.toLowerCase().includes(q) || slot.sku.toLowerCase().includes(q) || slot.name.toLowerCase().includes(q))) }))
       .filter(shelf => shelf.slots.length);
   }, [shelves, search, status]);
 
