@@ -165,7 +165,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
           : <>
             <p className="mb-2 text-xs text-muted-foreground">Klik kotak heatmap untuk melihat gambar rak beserta koli dan keranjangnya.</p>
             <KoliHeatmap slots={aisleSlots} aisles={scopedAisles} selected={cell} onSelect={setCell} />
-            {cell && (() => { const [type, aisle, side, rack, shelving] = cell.split('|'); return <KoliRackVisual slots={aisleSlots} aisle={`${type}|${aisle}`} side={side!} rack={Number(rack)} highlightShelf={Number(shelving)} capacity={report} rackType={rackTypeOf({ location_type: type!, zone: aisle!, side: side!, rack: Number(rack) }, config)} />; })()}
+            {cell && (() => { const [type, aisle, side, rack, shelving] = cell.split('|'); return <KoliRackVisual slots={aisleSlots} aisle={`${type}|${aisle}`} side={side!} rack={Number(rack)} highlightShelf={Number(shelving)} capacity={report} rackType={rackTypeOf({ location_type: type as WarehouseRow['location_type'], zone: aisle!, side: side!, rack: Number(rack) }, config)} />; })()}
           </>}
         {cell && <div className="mb-6 mt-2 border-l-2 border-primary bg-secondary p-4">
           <p className="mb-1 text-sm font-semibold">Isi ambalan terpilih · {cellSlots.length} SKU</p>

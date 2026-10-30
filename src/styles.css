@@ -303,7 +303,7 @@ button, input { font: inherit; }
 /* Kapasitas ambalan (Master Rack Configuration): panjang rak terpakai di bawah papan. */
 .kr-cap { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 .kr-cap-track { flex: 1; height: 4px; min-width: 20px; border-radius: 999px; background: var(--muted); overflow: hidden; }
-.kr-cap-fill { height: 100%; background: var(--success, var(--primary)); }
+.kr-cap-fill { height: 100%; background: var(--primary); }
 .kr-cap[data-status="Tidak layak"] .kr-cap-fill { width: 100% !important; background: var(--destructive); }
 .kr-cap[data-status="Belum lengkap"] .kr-cap-fill { background: var(--rack-beam); }
 .kr-cap-text { font-size: 10px; color: var(--muted-foreground); white-space: nowrap; }
