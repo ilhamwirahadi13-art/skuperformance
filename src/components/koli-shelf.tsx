@@ -1,16 +1,26 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Package, Search, ShoppingBasket } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Download, Layers, Package, Search, ShoppingBasket } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { koliPerShelf, planKoli, type KoliSlot } from '@/lib/koli-plan';
+import { KoliHeatmap } from '@/components/koli-heatmap';
+import { koliAisleKey, koliPerShelf, physicalShelfKey, planKoli, separateKoli, shelfKind, type KoliSlot } from '@/lib/koli-plan';
 import { fetchPackSizes } from '@/lib/pack-sync';
 import type { PackSize } from '@/lib/pack-sizes';
 import { fetchSharedRows } from '@/lib/sync';
-import { number, shortName, type WarehouseRow } from '@/lib/warehouse';
+import { locationKey, number, shortName, type WarehouseRow } from '@/lib/warehouse';
 
 const PAGE = 15;
 const statusClass: Record<KoliSlot['status'], string> = { Koli: 'a', Keranjang: 'b', 'Tanpa isi koli': 'c', 'Tanpa sell out': 'c' };
+
+function exportMovesCsv(slots: KoliSlot[]) {
+  const lines = [['Barcode', 'Nama produk', 'Koordinat lama', 'Koordinat baru', 'Keterangan'], ...slots.map(slot => [slot.sku, slot.name, slot.from ?? '', slot.coordinate, slot.status])];
+  const csv = lines.map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url; link.download = 'perpindahan-koli-keranjang.csv'; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
 
 function exportCsv(slots: KoliSlot[]) {
   const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out (pcs)', 'Pcs per koli', 'Jumlah', 'Keterangan'],
@@ -31,6 +41,8 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
+  const [mode, setMode] = useState<'before' | 'after'>('after');
+  const [cell, setCell] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,10 +54,21 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
 
   // Pembagian per slot dihitung dari seluruh layout, lalu dipersempit ke filter yang aktif.
   const allSlots = useMemo(() => planKoli(fullDataset, summaryRows, packs), [fullDataset, summaryRows, packs]);
-  const scopedSlots = useMemo(() => {
-    const keys = new Set(rows.map(row => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving, row.item_position ?? 'unknown'].join('|')));
-    return allSlots.filter(slot => keys.has([slot.sku, slot.location_type ?? 'D', slot.zone, slot.side, slot.rack, slot.shelving, slot.item_position ?? 'unknown'].join('|')));
-  }, [allSlots, rows]);
+  // Simulasi pemisahan dihitung dari seluruh layout; tidak menulis data apa pun.
+  const separation = useMemo(() => separateKoli(allSlots), [allSlots]);
+  const shownSlots = mode === 'after' ? separation.after : allSlots;
+  const scopeKeys = useMemo(() => new Set(rows.map(locationKey)), [rows]);
+  const scopedSlots = useMemo(() => shownSlots.filter(slot => scopeKeys.has(slot.originKey ?? locationKey(slot))), [shownSlots, scopeKeys]);
+  const scopedAisles = useMemo(() => new Set(scopedSlots.map(koliAisleKey)), [scopedSlots]);
+  const aisleSlots = useMemo(() => shownSlots.filter(slot => scopedAisles.has(koliAisleKey(slot))), [shownSlots, scopedAisles]);
+  const mixedCount = useMemo(() => {
+    const shelves = new Map<string, KoliSlot[]>();
+    for (const slot of aisleSlots) shelves.set(physicalShelfKey(slot), [...(shelves.get(physicalShelfKey(slot)) ?? []), slot]);
+    return [...shelves.values()].filter(list => shelfKind(list) === 'Campur').length;
+  }, [aisleSlots]);
+  const moves = useMemo(() => mode === 'after' ? aisleSlots.filter(slot => slot.from && slot.from !== slot.coordinate) : [], [aisleSlots, mode]);
+  const conflicts = useMemo(() => separation.conflicts.filter(text => [...scopedAisles].some(aisle => text.startsWith(aisle.replace('|', ' · Zona ') + ':'))), [separation, scopedAisles]);
+  const cellSlots = useMemo(() => cell ? aisleSlots.filter(slot => physicalShelfKey(slot) === cell).sort((a, b) => a.zone.localeCompare(b.zone) || (a.item_position ?? 999) - (b.item_position ?? 999)) : [], [aisleSlots, cell]);
   const shelves = useMemo(() => koliPerShelf(scopedSlots), [scopedSlots]);
   const filteredShelves = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -82,11 +105,45 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
           {[
             { label: 'Total koli', value: number(totals.koli), foot: 'Sesuai filter lokasi, zona & merek', icon: Package },
             { label: 'Total keranjang', value: number(totals.keranjang), foot: 'SKU di bawah 1 koli', icon: ShoppingBasket },
-            { label: 'Ambalan terisi', value: number(totals.shelves), foot: 'Ambalan dengan koli/keranjang', icon: Package },
+            { label: 'Ambalan campur', value: number(mixedCount), foot: mode === 'after' ? 'Setelah dipisah (simulasi)' : `Saat ini · ${number(totals.shelves)} ambalan terisi`, icon: Layers },
             { label: 'SKU tanpa isi koli', value: number(totals.missing), foot: 'Ada sell out, belum ada pcs per koli', icon: Package },
           ].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><metric.icon size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
         </div>
         {totals.missing > 0 && <p className="mb-4 text-xs text-muted-foreground">{number(totals.missing)} SKU belum punya pcs per koli — lengkapi di tab <Link to="/pcs-per-koli" className="font-medium text-primary underline">Pcs per Koli</Link>.</p>}
+
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex gap-1" role="group" aria-label="Tampilan penempatan">
+            <Button size="sm" variant={mode === 'before' ? 'secondary' : 'ghost'} aria-pressed={mode === 'before'} onClick={() => { setMode('before'); setCell(null); }}>Saat ini</Button>
+            <Button size="sm" variant={mode === 'after' ? 'secondary' : 'ghost'} aria-pressed={mode === 'after'} onClick={() => { setMode('after'); setCell(null); }}>Setelah dipisah</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">{mode === 'after' ? `Simulasi: satu ambalan hanya koli atau hanya keranjang · ${number(moves.length)} SKU pindah · data aktual tidak berubah` : 'Penempatan SKU sekarang di Layout Gudang'}</p>
+        </div>
+        {mode === 'after' && conflicts.length > 0 && <div className="mb-3 space-y-1 text-xs text-destructive">{conflicts.map(text => <p key={text}>{text}</p>)}</div>}
+        <KoliHeatmap slots={aisleSlots} aisles={scopedAisles} selected={cell} onSelect={setCell} />
+        {cell && <div className="mb-6 mt-2 border-l-2 border-primary bg-secondary p-4">
+          <p className="mb-2 text-sm font-semibold">Isi ambalan terpilih · {cellSlots.length} SKU</p>
+          <div className="table-scroll"><table className="sku-table">
+            <thead><tr><th>Koordinat</th>{mode === 'after' && <th>Dari</th>}<th>Produk / SKU</th><th className="number-cell">Jumlah</th><th>Keterangan</th></tr></thead>
+            <tbody>{cellSlots.map(slot => <tr key={`${slot.coordinate}-${slot.sku}`}>
+              <td className="font-medium">{slot.coordinate}</td>
+              {mode === 'after' && <td className="text-xs text-muted-foreground">{slot.from !== slot.coordinate ? slot.from : 'tetap'}</td>}
+              <td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td>
+              <td className="number-cell font-semibold">{slot.koli ? `${number(slot.koli)} koli` : slot.keranjang ? '1 keranjang' : '—'}</td>
+              <td><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span></td>
+            </tr>)}</tbody>
+          </table></div>
+        </div>}
+        {mode === 'after' && <div className="mb-6 mt-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Perpindahan SKU ({number(moves.length)})</h3><Button variant="outline" size="sm" disabled={!moves.length} onClick={() => exportMovesCsv(moves)}><Download />Unduh perpindahan</Button></div>
+          {moves.length ? <div className="table-scroll max-h-80 overflow-y-auto"><table className="sku-table">
+            <thead><tr><th>Produk / SKU</th><th>Pindah</th><th>Keterangan</th></tr></thead>
+            <tbody>{moves.map(slot => <tr key={`${slot.from}-${slot.sku}`}>
+              <td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td>
+              <td className="whitespace-nowrap text-xs"><span className="text-muted-foreground">{slot.from}</span> <ArrowRight size={12} className="inline" /> <span className="font-semibold">{slot.coordinate}</span></td>
+              <td><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span></td>
+            </tr>)}</tbody>
+          </table></div> : <p className="text-xs text-muted-foreground">Tidak ada SKU yang perlu dipindah.</p>}
+        </div>}
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <label className="search-box"><Search size={15} className="shrink-0 text-muted-foreground" /><input aria-label="Cari ambalan, SKU atau produk" placeholder="Cari ambalan (mis. DAL-8.2), SKU…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>

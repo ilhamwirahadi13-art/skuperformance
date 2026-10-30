@@ -49,12 +49,10 @@ export function KoliHeatmap({ slots, aisles, selected, onSelect }: { slots: Koli
               <tbody>{group.lines.map(line => <tr key={`${line.side}-${line.shelving}`}>
                 <th>Sisi {line.side} · A{line.shelving}</th>
                 {group.racks.map(rack => {
-                  const sample = group.aisle.split('|');
                   const cell = [...group.cells.values()].find(item => item.slots[0]!.side === line.side && item.slots[0]!.shelving === line.shelving && item.slots[0]!.rack === rack);
                   if (!cell) return <td key={rack}><div className="kk-cell" aria-hidden /></td>;
                   const tone = cell.kind === 'Koli' ? `kk-koli-${level(cell.koli, group.maxKoli)}` : cell.kind === 'Keranjang' ? `kk-keranjang-${level(cell.keranjang, group.maxKeranjang)}` : cell.kind === 'Campur' ? 'kk-campur' : 'kk-netral';
                   const text = cell.kind === 'Koli' ? `${number(cell.koli)} koli` : cell.kind === 'Keranjang' ? `${number(cell.keranjang)} krj` : cell.kind === 'Campur' ? `${number(cell.koli)} koli · ${number(cell.keranjang)} krj` : '—';
-                  void sample;
                   return <td key={rack}><button type="button" className={`kk-cell ${tone}`} aria-pressed={selected === cell.key} title={`${cell.kind} · ${cell.slots.length} SKU`} aria-label={`Rak ${rack} sisi ${line.side} ambalan ${line.shelving}: ${cell.kind}, ${text}`} onClick={() => onSelect(selected === cell.key ? null : cell.key)}>{text}</button></td>;
                 })}
               </tr>)}</tbody>
