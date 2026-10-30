@@ -57,6 +57,13 @@
       "when": 1793341231935,
       "tag": "0007_create_sku_koli_sizes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793345868372,
+      "tag": "0008_create_rack_config",
+      "breakpoints": true
     }
   ]
 }

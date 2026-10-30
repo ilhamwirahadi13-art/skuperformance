@@ -2,6 +2,9 @@ import { useMemo } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { koliAisleKey, physicalShelfKey, type KoliSlot } from '@/lib/koli-plan';
 import { locationLabel, number, zoneAisle, type LocationType } from '@/lib/warehouse';
+import { formatCm, orientationLabel, RACK_LENGTH_CM, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
+
+export type RackCapacity = { slotCaps: Map<KoliSlot, SlotCapacity>; shelfCaps: Map<string, ShelfCapacity> };
 
 type Spot = { position: number | null; slot: KoliSlot | null };
 
@@ -23,7 +26,7 @@ function level(value: number, max: number) {
   return Math.min(3, Math.max(1, Math.ceil(value / max * 3)));
 }
 
-function ItemPopover({ slot, children }: { slot: KoliSlot; children: React.ReactNode }) {
+function ItemPopover({ slot, cap, children }: { slot: KoliSlot; cap?: SlotCapacity | undefined; children: React.ReactNode }) {
   return <Popover>
     <PopoverTrigger asChild>{children}</PopoverTrigger>
     <PopoverContent className="w-72" side="top" align="center">
@@ -35,14 +38,34 @@ function ItemPopover({ slot, children }: { slot: KoliSlot; children: React.React
         <dt className="text-muted-foreground">Sell out</dt><dd>{number(slot.sellOut)} pcs</dd>
         <dt className="text-muted-foreground">Pcs per koli</dt><dd>{slot.pcsPerKoli ? number(slot.pcsPerKoli) : '—'}</dd>
         {slot.from && slot.from !== slot.coordinate && <><dt className="text-muted-foreground">Dari</dt><dd>{slot.from}</dd></>}
+        {slot.manual && <><dt className="text-muted-foreground">Penempatan</dt><dd>Manual</dd></>}
       </dl>
+      {cap && cap.status !== 'Tidak dihitung' && <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2 text-xs">
+        <dt className="text-muted-foreground">Kapasitas</dt><dd className="font-semibold">{cap.status}</dd>
+        <dt className="text-muted-foreground">Tipe rak</dt><dd>{cap.rackType}</dd>
+        <dt className="text-muted-foreground">Jarak bersih</dt><dd>{cap.clearanceCm ? formatCm(cap.clearanceCm) : 'belum diisi'}</dd>
+        {cap.capacityKoli != null && <><dt className="text-muted-foreground">Maks di ambalan</dt><dd>{number(cap.capacityKoli)} koli</dd>
+          <dt className="text-muted-foreground">Panjang dipakai</dt><dd>{formatCm(cap.widthCm)} / {formatCm(RACK_LENGTH_CM)}</dd></>}
+        {cap.front && <><dt className="text-muted-foreground">Depan / belakang</dt><dd>{cap.front.koli} / {number(cap.back?.koli ?? 0)} koli</dd></>}
+        {cap.orientation && <><dt className="text-muted-foreground">Orientasi</dt><dd>{orientationLabel(cap.orientation)}</dd></>}
+        {cap.note && <dd className="col-span-2 text-muted-foreground">{cap.note}</dd>}
+      </dl>}
     </PopoverContent>
   </Popover>;
 }
 
 /** Satu gambar rak: tiang, balok dan papan per ambalan (A1 di bawah) dengan koli/keranjang per urutan item. */
-function RackDrawing({ rackSlots, label, compact, maxKoli, highlightShelf, selectedShelf, onSelectShelf }: {
-  rackSlots: KoliSlot[]; label: string; compact?: boolean; maxKoli: number; highlightShelf?: number | undefined; selectedShelf?: string | null | undefined; onSelectShelf?: ((key: string | null) => void) | undefined;
+function CapacityBar({ cap, compact }: { cap: ShelfCapacity | undefined; compact?: boolean | undefined }) {
+  if (!cap || cap.status === 'Tidak dihitung') return null;
+  const text = `${cap.status} · terpakai ${formatCm(cap.usedCm)} / ${formatCm(cap.lengthCm)} · sisa ${formatCm(cap.remainingCm)}`;
+  return <div className="kr-cap" data-status={cap.status} title={text}>
+    <div className="kr-cap-track"><div className="kr-cap-fill" style={{ width: `${Math.min(100, cap.usedCm / cap.lengthCm * 100)}%` }} /></div>
+    {!compact && <span className="kr-cap-text">{text}</span>}
+  </div>;
+}
+
+function RackDrawing({ rackSlots, label, compact, maxKoli, highlightShelf, selectedShelf, onSelectShelf, capacity }: {
+  rackSlots: KoliSlot[]; label: string; compact?: boolean; maxKoli: number; highlightShelf?: number | undefined; selectedShelf?: string | null | undefined; onSelectShelf?: ((key: string | null) => void) | undefined; capacity?: RackCapacity | undefined;
 }) {
   const maxPosition = Math.max(0, ...rackSlots.map(slot => slot.item_position ?? 0));
   const shelves = useMemo(() => [...new Set(rackSlots.map(slot => slot.shelving))].sort((a, b) => b - a)
@@ -65,7 +88,7 @@ function RackDrawing({ rackSlots, label, compact, maxKoli, highlightShelf, selec
                 const kind = slot.status === 'Koli' ? 'koli' : slot.status === 'Keranjang' ? 'keranjang' : 'netral';
                 const qty = slot.koli ? `${number(slot.koli)}` : slot.keranjang ? '1' : '';
                 return <div key={key} className="kr-spot">
-                  <ItemPopover slot={slot}>
+                  <ItemPopover slot={slot} cap={capacity?.slotCaps.get(slot)}>
                     <button type="button" className={`kr-item kr-${kind}`} data-level={kind === 'koli' ? level(slot.koli, maxKoli) : undefined} title={slot.name} aria-label={`${slot.name || slot.sku}, ${slot.status}, ${slot.koli ? `${slot.koli} koli` : slot.keranjang ? '1 keranjang' : 'tanpa qty'}`}>
                       {qty && <span className="kr-qty">{qty}</span>}
                     </button>
@@ -75,6 +98,7 @@ function RackDrawing({ rackSlots, label, compact, maxKoli, highlightShelf, selec
               })}
             </div>
             <div className="kr-board" aria-hidden />
+            <CapacityBar cap={capacity?.shelfCaps.get(shelf.key)} compact={compact} />
           </div>
         ))}
       </div>
@@ -84,11 +108,11 @@ function RackDrawing({ rackSlots, label, compact, maxKoli, highlightShelf, selec
 }
 
 function Legend() {
-  return <div className="heat-legend flex-wrap"><i className="kr-legend-koli" /><span>Koli (angka = jumlah koli, lebih gelap = lebih banyak)</span><i className="kr-legend-keranjang" /><span>Keranjang</span><i className="kr-legend-netral" /><span>Tanpa sell out / isi koli</span><span className="ml-auto">Angka kecil di bawah = urutan item</span></div>;
+  return <div className="heat-legend flex-wrap"><i className="kr-legend-koli" /><span>Koli (angka = jumlah koli, lebih gelap = lebih banyak)</span><i className="kr-legend-keranjang" /><span>Keranjang</span><i className="kr-legend-netral" /><span>Tanpa sell out / isi koli</span><i className="kr-legend-cap" /><span>Garis di bawah ambalan = panjang rak terpakai (hijau layak, merah melebihi, kuning belum lengkap)</span><span className="kr-conveyor">C</span><span>Conveyor</span><span className="ml-auto">Angka kecil di bawah = urutan item</span></div>;
 }
 
 /** Gambar satu rak (detail dari sel heatmap tabel). */
-export function KoliRackVisual({ slots, aisle, side, rack, highlightShelf }: { slots: KoliSlot[]; aisle: string; side: string; rack: number; highlightShelf?: number }) {
+export function KoliRackVisual({ slots, aisle, side, rack, highlightShelf, capacity, rackType }: { slots: KoliSlot[]; aisle: string; side: string; rack: number; highlightShelf?: number; capacity?: RackCapacity; rackType?: string }) {
   const rackSlots = useMemo(() => slots.filter(slot => koliAisleKey(slot) === aisle && slot.side === side && slot.rack === rack), [slots, aisle, side, rack]);
   if (!rackSlots.length) return null;
   const zone = zoneAisle(rackSlots[0]!.zone);
@@ -96,17 +120,17 @@ export function KoliRackVisual({ slots, aisle, side, rack, highlightShelf }: { s
   return (
     <div className="kr-wrap">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold">Visual rak · Zona {zone} · Sisi {side} · Rak {rack}</p>
+        <p className="text-sm font-semibold">Visual rak · Zona {zone} · Sisi {side} · Rak {rack}{rackType && <span className="abc-badge ml-2">{rackType}</span>}</p>
         <p className="text-xs text-muted-foreground">Klik koli atau keranjang untuk melihat nama dan qty</p>
       </div>
-      <div className="table-scroll"><RackDrawing rackSlots={rackSlots} label={`Rak ${rack} sisi ${side} zona ${zone}`} maxKoli={maxKoli} highlightShelf={highlightShelf} /></div>
+      <div className="table-scroll"><RackDrawing rackSlots={rackSlots} label={`Rak ${rack} sisi ${side} zona ${zone}`} maxKoli={maxKoli} highlightShelf={highlightShelf} capacity={capacity} /></div>
       <Legend />
     </div>
   );
 }
 
 /** Heatmap berbentuk gambar rak: per lorong, tiap sisi menampilkan rak-raknya berjajar. */
-export function KoliRackAisles({ slots, aisles, selected, onSelect }: { slots: KoliSlot[]; aisles: Set<string>; selected: string | null; onSelect: (key: string | null) => void }) {
+export function KoliRackAisles({ slots, aisles, selected, onSelect, capacity, conveyorRacks }: { slots: KoliSlot[]; aisles: Set<string>; selected: string | null; onSelect: (key: string | null) => void; capacity?: RackCapacity; conveyorRacks?: Set<string> }) {
   const groups = useMemo(() => {
     const byAisle = new Map<string, KoliSlot[]>();
     for (const slot of slots) {
@@ -141,8 +165,8 @@ export function KoliRackAisles({ slots, aisles, selected, onSelect }: { slots: K
                   <div className="kr-row">
                     {side.racks.map(rack => (
                       <div key={rack.rack} className="kr-rack-cell">
-                        <p className="kr-rack-title">Rak {rack.rack}</p>
-                        <RackDrawing compact rackSlots={rack.slots} label={`Rak ${rack.rack} sisi ${side.side} zona ${group.zone}`} maxKoli={group.maxKoli} selectedShelf={selected} onSelectShelf={onSelect} />
+                        <p className="kr-rack-title">Rak {rack.rack}{conveyorRacks?.has([group.aisle, side.side, rack.rack].join('|')) && <span className="kr-conveyor" title="Conveyor">C</span>}</p>
+                        <RackDrawing compact rackSlots={rack.slots} label={`Rak ${rack.rack} sisi ${side.side} zona ${group.zone}`} maxKoli={group.maxKoli} selectedShelf={selected} onSelectShelf={onSelect} capacity={capacity} />
                       </div>
                     ))}
                   </div>
