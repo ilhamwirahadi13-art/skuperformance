@@ -59,9 +59,12 @@ describe('koli dan keranjang tidak tercampur', () => {
     expect(result.conflicts).toEqual([]);
   });
 
-  it('reports SKUs that cannot fit on a shelf of their kind', () => {
+  it('never leaves a shelf mixed when a SKU cannot fit', () => {
     const layout = [slot('A', 1, 3, 1, 1), slot('B', 1, 3, 1, 2)];
     const result = separateKoli(plan(layout, [['A', 48], ['B', 5]]));
     expect(result.conflicts).toHaveLength(1);
+    // The SKU that doesn't fit is taken off the shelf, so the shelf is never mixed.
+    expect(result.unplaced.map(row => row.sku)).toEqual(['B']);
+    expect([...result.shelfKinds.values()]).toEqual(['Koli']);
   });
 });
