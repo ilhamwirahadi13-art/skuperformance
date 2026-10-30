@@ -12,6 +12,13 @@ import { locationLabel, zoneAisle, type LocationType } from '@/lib/warehouse';
 
 const cmValue = (value: string) => { const n = Number(value.replace(',', '.')); return value.trim() && Number.isFinite(n) && n > 0 ? n : null; };
 
+/** Angka cm dengan teks sendiri, agar koma/titik desimal tidak hilang saat mengetik. */
+function CmInput({ value, onChange, label, className = 'h-8 w-28' }: { value: number | null; onChange: (value: number | null) => void; label: string; className?: string }) {
+  const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','));
+  useEffect(() => { if (cmValue(text) !== value) setText(value == null ? '' : String(value).replace('.', ',')); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <Input className={className} inputMode="decimal" aria-label={label} placeholder="cm" value={text} onChange={e => { setText(e.target.value); onChange(cmValue(e.target.value)); }} />;
+}
+
 /** Master Rack Configuration: dimensi dasar, jarak bersih per ambalan per tipe rak, Conveyor Ambalan 2 dan daftar rak Conveyor. */
 export function RackConfigPanel({ config, slots, onSaved }: { config: RackConfig; slots: KoliSlot[]; onSaved: (config: RackConfig) => void }) {
   const [open, setOpen] = useState(false);
@@ -35,8 +42,9 @@ export function RackConfigPanel({ config, slots, onSaved }: { config: RackConfig
   const activeAisle = aisles.find(([key]) => key === aisle) ?? aisles[0];
   const missing = RACK_TYPES.flatMap(type => shelvings.filter(shelf => !draft.clearance[type][String(shelf)]).map(shelf => `${type} A${shelf}`));
 
-  const setClearance = (type: (typeof RACK_TYPES)[number], shelf: number, value: string) =>
-    setDraft(d => ({ ...d, clearance: { ...d.clearance, [type]: { ...d.clearance[type], [String(shelf)]: cmValue(value) } } }));
+  const setClearance = (type: (typeof RACK_TYPES)[number], shelf: number, cm: number | null) =>
+    setDraft(d => ({ ...d, clearance: { ...d.clearance, [type]: { ...d.clearance[type], [String(shelf)]: cm } } }));
+  const frontInvalid = draft.conveyorFrontDepthCm != null && draft.conveyorFrontDepthCm >= RACK_DEPTH_CM;
   const toggleRack = (id: string, on: boolean) => setDraft(d => ({ ...d, conveyorRacks: on ? [...new Set([...d.conveyorRacks, id])].sort() : d.conveyorRacks.filter(key => key !== id) }));
   const save = async () => {
     setSaving(true);
@@ -72,7 +80,7 @@ export function RackConfigPanel({ config, slots, onSaved }: { config: RackConfig
             <thead><tr><th>Ambalan</th>{RACK_TYPES.map(type => <th key={type}>{type}</th>)}</tr></thead>
             <tbody>{[...shelvings].reverse().map(shelf => <tr key={shelf}>
               <td className="font-semibold">A{shelf}</td>
-              {RACK_TYPES.map(type => <td key={type}><Input className="h-8 w-28" inputMode="decimal" aria-label={`Jarak bersih ${type} ambalan ${shelf} (cm)`} placeholder="cm" defaultValue={draft.clearance[type][String(shelf)] ?? ''} key={`${type}-${shelf}-${draft.clearance[type][String(shelf)] ?? ''}`} onBlur={e => setClearance(type, shelf, e.target.value)} /></td>)}
+              {RACK_TYPES.map(type => <td key={type}><CmInput label={`Jarak bersih ${type} ambalan ${shelf} (cm)`} value={draft.clearance[type][String(shelf)] ?? null} onChange={cm => setClearance(type, shelf, cm)} /></td>)}
             </tr>)}</tbody>
           </table></div>
         </div>
@@ -81,10 +89,9 @@ export function RackConfigPanel({ config, slots, onSaved }: { config: RackConfig
           <div>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Conveyor Ambalan 2</p>
             <label className="flex items-center gap-2 text-sm">Kedalaman depan
-              <Input className="h-8 w-24" inputMode="decimal" aria-label="Kedalaman depan Conveyor Ambalan 2 (cm)" placeholder="cm" key={`front-${draft.conveyorFrontDepthCm ?? ''}`} defaultValue={draft.conveyorFrontDepthCm ?? ''}
-                onBlur={e => { const cm = cmValue(e.target.value); setDraft(d => ({ ...d, conveyorFrontDepthCm: cm && cm < RACK_DEPTH_CM ? cm : null })); }} />cm
+              <CmInput className="h-8 w-24" label="Kedalaman depan Conveyor Ambalan 2 (cm)" value={draft.conveyorFrontDepthCm} onChange={cm => setDraft(d => ({ ...d, conveyorFrontDepthCm: cm }))} />cm
             </label>
-            <p className="mt-1 text-xs text-muted-foreground">{draft.conveyorFrontDepthCm ? `Depan ${formatCm(draft.conveyorFrontDepthCm)} · maksimal 1 koli per SKU · Belakang ${formatCm(RACK_DEPTH_CM - draft.conveyorFrontDepthCm)} dihitung sesuai ruang` : 'Isi kedalaman depan (kurang dari 60 cm); belakang = 60 cm − depan.'}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{frontInvalid ? 'Kedalaman depan harus kurang dari 60 cm.' : draft.conveyorFrontDepthCm ? `Depan ${formatCm(draft.conveyorFrontDepthCm)} · maksimal 1 koli per SKU · Belakang ${formatCm(RACK_DEPTH_CM - draft.conveyorFrontDepthCm)} dihitung sesuai ruang` : 'Isi kedalaman depan (kurang dari 60 cm); belakang = 60 cm − depan.'}</p>
           </div>
           <div>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rotasi koli</p>
@@ -114,7 +121,7 @@ export function RackConfigPanel({ config, slots, onSaved }: { config: RackConfig
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={!dirty || saving} onClick={save}><Save />{saving ? 'Menyimpan…' : 'Simpan konfigurasi'}</Button>
+          <Button size="sm" disabled={!dirty || saving || frontInvalid} onClick={save}><Save />{saving ? 'Menyimpan…' : 'Simpan konfigurasi'}</Button>
           <Button size="sm" variant="outline" disabled={!dirty || saving} onClick={() => setDraft(config)}>Batal</Button>
           {dirty && <span className="text-xs text-muted-foreground">Ada perubahan yang belum disimpan.</span>}
         </div>
