@@ -37,9 +37,9 @@ describe('master rack configuration', () => {
   it('koli lebih tinggi dari jarak bersih hanya muat bila boleh dibalik', () => {
     const big = size('A', 30, 30, 40);
     expect(slotCapacity(koli('A', 1, 1), big, config()).status).toBe('Tidak muat');
-    expect(slotCapacity(koli('A', 1, 1), big, config({ allowTipping: true })).status).toBe('Tidak muat');
-    const flat = size('A', 40, 30, 50);
-    expect(slotCapacity(koli('A', 1, 1), flat, config({ allowTipping: true })).status).toBe('Layak');
+    const tipped = slotCapacity(koli('A', 1, 1), big, config({ allowTipping: true }));
+    expect(tipped.status).toBe('Layak');
+    expect(tipped.orientation?.high).toBe(30);
   });
 
   it('Conveyor Ambalan 2: depan maksimal 1 koli, sisanya di belakang sesuai ruang', () => {
