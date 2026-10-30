@@ -42,7 +42,7 @@ function ItemPopover({ slot, children }: { slot: KoliSlot; children: React.React
 
 /** Satu gambar rak: tiang, balok dan papan per ambalan (A1 di bawah) dengan koli/keranjang per urutan item. */
 function RackDrawing({ rackSlots, label, compact, maxKoli, highlightShelf, selectedShelf, onSelectShelf }: {
-  rackSlots: KoliSlot[]; label: string; compact?: boolean; maxKoli: number; highlightShelf?: number; selectedShelf?: string | null; onSelectShelf?: (key: string | null) => void;
+  rackSlots: KoliSlot[]; label: string; compact?: boolean; maxKoli: number; highlightShelf?: number | undefined; selectedShelf?: string | null | undefined; onSelectShelf?: ((key: string | null) => void) | undefined;
 }) {
   const maxPosition = Math.max(0, ...rackSlots.map(slot => slot.item_position ?? 0));
   const shelves = useMemo(() => [...new Set(rackSlots.map(slot => slot.shelving))].sort((a, b) => b - a)
