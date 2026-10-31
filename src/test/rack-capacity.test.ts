@@ -97,3 +97,15 @@ describe('master rack configuration', () => {
     expect(slots.find(s => s.sku === 'B')).toMatchObject({ shelving: 1, item_position: 1 });
   });
 });
+
+describe('ukuran koli default', () => {
+  it('uses 26 × 18 × 16 cm when a SKU has no koli size', async () => {
+    const { capacityReport } = await import('@/lib/rack-capacity');
+    const slot = koli('A', 1, 3);
+    const { slotCaps } = capacityReport([slot], [], DEFAULT_RACK_CONFIG, layout4);
+    const cap = slotCaps.get(slot)!;
+    expect(cap.status).not.toBe('Ukuran koli belum diisi');
+    expect(cap.capacityKoli).not.toBeNull();
+    expect(cap.note).toContain('26 × 18 × 16');
+  });
+});

@@ -82,8 +82,31 @@ describe('Koli dari qty Kombinasi SKU', () => {
       { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 5 },
       { brand: 'WARDAH', scope: 'Multi SKU', sku: 'B', qty: 99 },
     ] } as unknown as ComboDataset;
-    const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 12 }, { sku: 'B', pcs_per_koli: 12 }] as never);
+    const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 12 }, { sku: 'B', pcs_per_koli: 12 }] as never, 1);
     expect(slots[0]).toMatchObject({ status: 'Koli', koli: 3, sellOut: 30 });
     expect(slots[1]).toMatchObject({ status: 'Keranjang', keranjang: 1, koli: 0, sellOut: 5 });
+  });
+});
+
+describe('SKU tanpa kombinasi / sell out ke rak paling akhir', () => {
+  it('swaps idle SKUs in front racks with active SKUs from the last racks, within brand and aisle', () => {
+    const layout = [slot('IDLE', 1, 3, 1), slot('ACT', 9, 3, 1), slot('OTHER', 10, 3, 1, 'Emina')];
+    const { outcomes, after, moves } = planComboRelocation(layout, [], new Map(), { active: new Set(['ACT', 'OTHER']) });
+    expect(after.map(r => r.sku)).toEqual(['ACT', 'IDLE', 'OTHER']);
+    expect(outcomes[1]?.kind).toBe('Ke rak akhir');
+    expect(outcomes[0]?.kind).toBe('Maju ke depan');
+    expect(moves.find(m => m.sku === 'IDLE')).toMatchObject({ from: 'DAAL-1.3.1', to: 'DAAL-9.3.1' });
+  });
+
+  it('puts idle SKUs on ambalan 1 of the last rack after shelves 3 > 2 > 4', () => {
+    const layout = [slot('IDLE', 5, 3, 1), slot('ACT', 5, 1, 1)];
+    const { after } = planComboRelocation(layout, [], new Map(), { active: new Set(['ACT']) });
+    expect(after.map(r => r.sku)).toEqual(['ACT', 'IDLE']);
+  });
+
+  it('never moves SKUs locked by a combination', () => {
+    const layout = [slot('A', 1, 3, 1), slot('B', 1, 3, 2), slot('ACT', 9, 3, 1)];
+    const { after } = planComboRelocation(layout, [group(['A', 'B'])], new Map(), { active: new Set(['ACT']) });
+    expect(after.map(r => r.sku)).toEqual(['A', 'B', 'ACT']);
   });
 });

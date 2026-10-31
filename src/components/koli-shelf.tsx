@@ -31,8 +31,8 @@ function exportMovesCsv(slots: KoliSlot[]) {
 }
 
 function exportCsv(slots: KoliSlot[], caps: Map<KoliSlot, SlotCapacity>) {
-  const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out (pcs)', 'Pcs per koli', 'Jumlah', 'Keterangan', 'Tipe rak', 'Jarak bersih (cm)', 'Panjang rak dipakai (cm)', 'Kapasitas maks (koli)', 'Status kapasitas'],
-    ...slots.map(slot => { const cap = caps.get(slot); return [slot.sku, slot.name, slot.coordinate, slot.sellOut, slot.pcsPerKoli ?? '', slot.koli || slot.keranjang || '', slot.status, cap?.rackType ?? '', cap?.clearanceCm ?? '', cap && cap.widthCm ? String(cap.widthCm).replace('.', ',') : '', cap?.capacityKoli ?? '', cap?.status ?? '']; })];
+  const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out per bulan (pcs)', 'Kebutuhan per hari (pcs)', 'Pcs per koli', 'Jumlah', 'Keterangan', 'Tipe rak', 'Jarak bersih (cm)', 'Panjang rak dipakai (cm)', 'Kapasitas maks (koli)', 'Status kapasitas'],
+    ...slots.map(slot => { const cap = caps.get(slot); return [slot.sku, slot.name, slot.coordinate, slot.sellOutMonth ?? '', slot.sellOut, slot.pcsPerKoli ?? '', slot.koli || slot.keranjang || '', slot.status, cap?.rackType ?? '', cap?.clearanceCm ?? '', cap && cap.widthCm ? String(cap.widthCm).replace('.', ',') : '', cap?.capacityKoli ?? '', cap?.status ?? '']; })];
   const csv = lines.map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
@@ -135,7 +135,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
       <div className="ranking-toolbar">
         <div>
           <h2 className="section-title flex items-center gap-2"><Package size={18} className="text-primary" />Koli per ambalan</h2>
-          <p className="section-caption">Sell out Ringkasan ÷ pcs per koli · kurang dari 1 koli masuk keranjang · sisa pcs dibulatkan ke atas</p>
+          <p className="section-caption">Sell out Ringkasan ÷ 30 hari (rak diisi untuk 1 hari) ÷ pcs per koli · kurang dari 1 koli masuk keranjang · dibulatkan ke atas</p>
         </div>
         <Button variant="outline" size="sm" disabled={!filteredShelves.length} onClick={() => exportCsv(filteredShelves.flatMap(shelf => shelf.slots), report.slotCaps)}><Download />Unduh CSV</Button>
       </div>
@@ -152,7 +152,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
           ].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><metric.icon size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
         </div>
         {totals.missing > 0 && <p className="mb-4 text-xs text-muted-foreground">{number(totals.missing)} SKU belum punya pcs per koli — lengkapi di tab <Link to="/pcs-per-koli" className="font-medium text-primary underline">Pcs per Koli</Link>.</p>}
-        <p className="mb-4 text-xs text-muted-foreground">Ukuran koli: koli terbesar ditaruh di ambalan 3, lalu 2, 4, dan 1 terakhir (hanya antar ambalan koli).{sizes.length ? ` ${number(totals.noSize)} SKU koli belum punya ukuran dan tetap di tempatnya` : ' Belum ada data ukuran koli'} — lengkapi di tab <Link to="/ukuran-koli" className="font-medium text-primary underline">Ukuran Koli</Link>.</p>
+        <p className="mb-4 text-xs text-muted-foreground">Ukuran koli: koli terbesar ditaruh di ambalan 3, lalu 2, 4, dan 1 terakhir (hanya antar ambalan koli).{sizes.length ? ` ${number(totals.noSize)} SKU koli belum punya ukuran dan tetap di tempatnya (kapasitasnya memakai ukuran default 26 × 18 × 16 cm)` : ' Belum ada data ukuran koli; kapasitas memakai ukuran default 26 × 18 × 16 cm'} — lengkapi di tab <Link to="/ukuran-koli" className="font-medium text-primary underline">Ukuran Koli</Link>.</p>
 
         <RackConfigPanel config={config} slots={allSlots} layoutShelves={layoutShelves} onSaved={setConfig} />
         <p className="mb-4 text-xs text-muted-foreground">Kapasitas ambalan (panjang 190 cm × lebar 60 cm, tinggi = jarak bersih): <b>{number(capacityTotals.layak)}</b> layak · <b className={capacityTotals.tidak ? 'text-destructive' : ''}>{number(capacityTotals.tidak)}</b> tidak layak · <b>{number(capacityTotals.belum)}</b> belum lengkap (ukuran koli atau jarak bersih belum diisi). Keranjang tidak dihitung karena ukurannya belum ada.</p>
@@ -217,7 +217,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
 
         <div className="table-scroll">
           <table className="sku-table">
-            <thead><tr><th>Ambalan</th><th className="number-cell">SKU</th><th className="number-cell">Sell out (pcs)</th><th className="number-cell">Koli</th><th className="number-cell">Keranjang</th><th className="number-cell">Terpakai</th><th className="number-cell">Sisa</th><th>Kapasitas</th><th><span className="sr-only">Rincian</span></th></tr></thead>
+            <thead><tr><th>Ambalan</th><th className="number-cell">SKU</th><th className="number-cell">Per hari (pcs)</th><th className="number-cell">Koli</th><th className="number-cell">Keranjang</th><th className="number-cell">Terpakai</th><th className="number-cell">Sisa</th><th>Kapasitas</th><th><span className="sr-only">Rincian</span></th></tr></thead>
             <tbody>
               {visible.map(shelf => <Fragment key={shelf.key}>
                 <tr data-selected={open === shelf.key} className="cursor-pointer" onClick={() => setOpen(open === shelf.key ? null : shelf.key)}>
@@ -233,7 +233,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
                 </tr>
                 {open === shelf.key && <tr><td colSpan={9} className="bg-secondary">
                   <table className="sku-table">
-                    <thead><tr><th>Koordinat</th><th>Produk / SKU</th><th className="number-cell">Sell out</th><th className="number-cell">Pcs/koli</th><th className="number-cell">Jumlah</th><th>Keterangan</th></tr></thead>
+                    <thead><tr><th>Koordinat</th><th>Produk / SKU</th><th className="number-cell">Per hari</th><th className="number-cell">Pcs/koli</th><th className="number-cell">Jumlah</th><th>Keterangan</th></tr></thead>
                     <tbody>{shelf.slots.map(slot => <tr key={`${slot.coordinate}-${slot.sku}`}>
                       <td className="font-medium">{slot.coordinate}</td>
                       <td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td>
