@@ -108,7 +108,7 @@ export function ComboRelocationSection() {
               <td className="number-cell font-semibold">{number(r.group.po)}</td>
               <td className="text-xs">{r.group.source}<div className="text-muted-foreground">{r.group.brand}</div></td>
               <td className="font-mono text-xs">{r.shelf || '—'}{r.location && <div className="font-sans text-muted-foreground">{locationLabel({ location_type: r.location as LocationType })}</div>}</td>
-              <td><span className={`abc-badge ${statusTone[r.status]}`} style={{ width: 'auto', padding: '0 8px' }}>{r.status}</span></td>
+              <td><span className={`abc-badge ${statusTone[r.status]}`}>{r.status}</span></td>
             </tr>)}
             {!groups.length && <tr><td colSpan={5} className="py-10 text-center text-muted-foreground">Tidak ada kombinasi yang sesuai.</td></tr>}
           </tbody></table></div>

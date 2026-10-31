@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { BarChart3, Boxes, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Layers, LayoutDashboard, Search, Target, Trophy, ArrowUpRight, X } from 'lucide-react';
+import { BarChart3, Boxes, Shuffle, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Layers, LayoutDashboard, Search, Target, Trophy, ArrowUpRight, X } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -8,6 +8,7 @@ import { ParetoChart } from '@/components/pareto-chart';
 import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
 import { KoliShelfSection } from '@/components/koli-shelf';
+import { ComboRelocationSection } from '@/components/combo-relocation';
 import { rankSkus, summary, number, percent, shortName, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
 import { reviewRacks } from '@/lib/racks';
 import { clearShared, fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
@@ -129,6 +130,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
         <Button variant="ghost" className="nav-item" onClick={() => document.getElementById('pareto')?.scrollIntoView({ behavior: 'smooth' })}><BarChart3 />Analisis Pareto</Button>
         <Button variant="ghost" className="nav-item" onClick={() => document.getElementById('racks')?.scrollIntoView({ behavior: 'smooth' })}><Boxes />Review per rak</Button>
         <Button variant="ghost" className="nav-item" onClick={() => document.getElementById('ranking')?.scrollIntoView({ behavior: 'smooth' })}><Layers />Peringkat SKU</Button>
+        <Button variant="ghost" className="nav-item" onClick={() => document.getElementById('kombinasi-rekomendasi')?.scrollIntoView({ behavior: 'smooth' })}><Shuffle />Rekomendasi kombinasi</Button>
       </>}
       sidebarBottom={<div className="dataset-mini"><div className="flex items-center gap-2 font-medium"><FileSpreadsheet size={15} />Data gudang Wardah</div><div className="mt-2 text-muted-foreground">{number(rows.length)} baris · {number(ranked.length)} SKU unik</div><div className="mt-3 source-label"><span className="status-dot" />Data tersedia</div></div>}
     >
@@ -157,6 +159,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
           {selected && <div className="mt-4 border-l-2 border-primary bg-secondary p-4"><div className="flex items-start justify-between gap-4"><div><p className="text-sm font-semibold leading-relaxed">{selected.name}</p><p className="mt-2 text-xs text-muted-foreground">SKU {selected.sku} · {number(selected.qty)} unit · {percent(selected.contribution)} kontribusi</p><div className="mt-3 space-y-1 text-xs">{selected.locations.map((location, index) => <p key={`${location}-${index}`}>{location}</p>)}</div></div><Button size="icon" variant="ghost" aria-label="Tutup detail" onClick={() => setSelected(null)}><X /></Button></div></div>}
           <div className="table-footer"><span>{filtered.length ? `${number((page - 1) * 10 + 1)}–${number(Math.min(page * 10, filtered.length))}` : '0'} dari {number(filtered.length)} SKU</span><div className="flex items-center gap-3"><Button variant="outline" size="icon" aria-label="Halaman sebelumnya" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft /></Button><span>Halaman {page} dari {pageCount}</span><Button variant="outline" size="icon" aria-label="Halaman berikutnya" disabled={page >= pageCount} onClick={() => { setPage(page + 1); setSelected(null); }}><ChevronRight /></Button></div></div>
           </section>}
+          {!isLayout && <ComboRelocationSection />}
           {!isLayout && <div className="data-note"><Info size={13} className="mt-0.5 shrink-0" /><p>Sumber: {fileName}. Kuantitas mengikuti kolom qty; SKU berulang dijumlahkan antar lokasi. Kelas A hingga melewati 80% kumulatif, B hingga melewati 95%, C sisanya. Tidak tersedia periode, harga, atau omzet.</p></div>}
           </>}
     </AppShell>
