@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as XLSX from 'xlsx';
 import { AppShell } from '@/components/app-shell';
 import { ABC_LEGEND, AffinityHeatmap, CoverageChart, CurveChart, DistChart, F, SkuBarChart } from '@/components/sku-combo-charts';
-import { brandOptions, bundleQtyRows, computeAll, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
+import { brandOptions, bundleQtyRows, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
 import { fetchComboDataset, saveComboDataset } from '@/lib/sku-combo-sync';
-import { readComboFile } from '@/lib/sku-combo-excel';
+import { processComboFile } from '@/lib/sku-combo-excel';
 
 type Tab = 'kombinasi' | 'sku' | 'afinitas' | 'metode';
 const TABS: [Tab, string][] = [['kombinasi', 'Pareto kombinasi'], ['sku', 'SKU & slotting'], ['afinitas', 'Afinitas SKU'], ['metode', 'Metode & rekomendasi']];
@@ -117,10 +117,8 @@ export function SkuComboDashboard() {
     const say = (text: string, cls?: string) => { lines.push({ text, cls }); setLog([...lines]); };
     const tick = () => new Promise(r => setTimeout(r, 30));
     try {
-      say('Membaca ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB)…'); await tick();
-      const text = await readComboFile(file);
-      say('Mengolah kombinasi SKU…'); await tick();
-      const out = computeAll(text, file.name);
+      say('Membaca ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB)… file Excel besar bisa butuh 1 menit.'); await tick();
+      const out = await processComboFile(file, text => say(text));
       const k = out.kpi[0]!;
       say('Menyimpan ke data bersama…'); await tick();
       await saveComboDataset(out, file.name);
@@ -169,10 +167,10 @@ export function SkuComboDashboard() {
 
         {upOpen && <section className="sk-card">
           <h2>Update data order</h2>
-          <p className="sk-note">Upload file Excel (.xlsx / .xls) atau CSV export <i>transaction_line</i> dari laptop dengan format kolom yang sama (minimal: AWB_CODE, SKU, VARIANT_FULLNAME, QUANTITY, MARKETPLACE_STATUS, ORDER_TIMESTAMP; SAP_CODE dan BRAND_NAME dipakai bila ada; beberapa brand otomatis dianalisa per brand). Untuk Excel, lembar pertama yang dibaca. File diolah langsung di browser ini, lalu hasil analisanya disimpan sebagai data bersama sehingga seluruh tabel &amp; grafik diganti dengan data baru untuk semua pengguna. Klik "Unduh Excel" untuk menyimpan daftar kombinasi SKU (Bundle SKU) beserta QTY pcs-nya untuk brand &amp; cakupan yang sedang dipilih. Data lama tidak digabung — untuk analisa beberapa hari/minggu, export rentang tanggal yang diinginkan dalam satu file.</p>
+          <p className="sk-note">Upload file Excel (.xlsx / .xls / .ods) atau CSV export <i>transaction_line</i> dari laptop dengan format kolom yang sama (minimal: AWB_CODE, SKU, VARIANT_FULLNAME, QUANTITY, MARKETPLACE_STATUS, ORDER_TIMESTAMP; SAP_CODE dan BRAND_NAME dipakai bila ada; beberapa brand otomatis dianalisa per brand). Untuk Excel, lembar pertama yang dibaca. File diolah langsung di browser ini, lalu hasil analisanya disimpan sebagai data bersama sehingga seluruh tabel &amp; grafik diganti dengan data baru untuk semua pengguna. Klik "Unduh Excel" untuk menyimpan daftar kombinasi SKU (Bundle SKU) beserta QTY pcs-nya untuk brand &amp; cakupan yang sedang dipilih. Data lama tidak digabung — untuk analisa beberapa hari/minggu, export rentang tanggal yang diinginkan dalam satu file.</p>
           <div className={`sk-drop ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
             onDrop={e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}>
-            <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" aria-label="Pilih file Excel atau CSV" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
+            <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,.ods,.csv,text/csv,application/vnd.oasis.opendocument.spreadsheet,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" aria-label="Pilih file Excel atau CSV" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
             {file && <span className="sk-meta">{file.name}</span>}
             <button type="button" className="sk-upbtn primary" disabled={busy || !file} onClick={run}>Proses data</button>
             <button type="button" className="sk-upbtn" disabled={busy || !data} onClick={() => data && downloadExcel(data, brand, scope)}>Unduh Excel</button>
