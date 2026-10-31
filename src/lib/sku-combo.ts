@@ -241,6 +241,6 @@ export function resolveBrand(data: ComboDataset, wanted: string | null) {
 }
 
 export function brandOptions(data: ComboDataset) {
-  const names = [...new Set(data.brands.map(d => d.brand))];
-  return names.filter(n => n === 'Semua brand').concat(names.filter(n => n !== 'Semua brand').sort());
+  const names: string[] = [...new Set(data.brands.map(d => d.brand))];
+  return names.filter((n): n is string => n === 'Semua brand').concat(names.filter(n => n !== 'Semua brand').sort());
 }
