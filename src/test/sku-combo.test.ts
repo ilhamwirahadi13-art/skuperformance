@@ -28,3 +28,11 @@ describe('kombinasi SKU per PO', () => {
     expect(() => computeAll('AWB_CODE,SKU\nA1,S1', 'x.csv')).toThrow(/Kolom wajib/);
   });
 });
+
+describe('unduh Excel kombinasi SKU', () => {
+  it('lists every combination as Bundle SKU with its total qty in pcs', async () => {
+    const { bundleQtyRows } = await import('@/lib/sku-combo');
+    const out = computeAll(csv, 'x.csv');
+    expect(bundleQtyRows(out, 'KAHF', 'Semua PO')).toEqual([{ bundle: 'S1 + S2', qty: 5 }, { bundle: 'S1', qty: 3 }]);
+  });
+});
