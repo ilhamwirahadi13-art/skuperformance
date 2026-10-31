@@ -35,3 +35,26 @@ export async function excelToCSV(buffer: ArrayBuffer): Promise<string> {
 export async function readComboFile(file: File): Promise<string> {
   return isExcelFile(file.name) ? excelToCSV(await file.arrayBuffer()) : file.text();
 }
+
+/** Olah file order di Web Worker (tanpa membekukan halaman); fallback langsung bila Worker tidak tersedia. */
+export async function processComboFile(file: File, onProgress: (text: string) => void): Promise<import('./sku-combo').ComboDataset> {
+  if (typeof Worker === 'undefined') {
+    const { computeAll } = await import('./sku-combo');
+    const text = await readComboFile(file);
+    onProgress('Mengolah kombinasi SKU…');
+    return computeAll(text, file.name);
+  }
+  const worker = new Worker(new URL('./sku-combo.worker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = (event: MessageEvent<{ type: string; text?: string; out?: import('./sku-combo').ComboDataset; message?: string }>) => {
+        const msg = event.data;
+        if (msg.type === 'progress' && msg.text) onProgress(msg.text);
+        else if (msg.type === 'done' && msg.out) resolve(msg.out);
+        else if (msg.type === 'error') reject(new Error(msg.message));
+      };
+      worker.onerror = event => reject(new Error(event.message || 'File gagal diolah.'));
+      worker.postMessage({ file });
+    });
+  } finally { worker.terminate(); }
+}
