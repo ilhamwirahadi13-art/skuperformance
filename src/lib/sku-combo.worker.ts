@@ -6,7 +6,7 @@ import { excelToCSV, isExcelFile } from './sku-combo-excel';
 self.onmessage = async (event: MessageEvent<{ file: File }>) => {
   const { file } = event.data;
   try {
-    const text = isExcelFile(file.name) ? await excelToCSV(await file.arrayBuffer()) : await file.text();
+    const text = isExcelFile(file.name) ? await excelToCSV(await file.arrayBuffer(), file.name) : await file.text();
     self.postMessage({ type: 'progress', text: 'Mengolah kombinasi SKU…' });
     self.postMessage({ type: 'done', out: computeAll(text, file.name) });
   } catch (error) {

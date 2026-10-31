@@ -60,7 +60,8 @@ export function streamOdsRows(buffer: ArrayBuffer, onRow: (cells: string[]) => v
         if (finished) return;
         pending += decoder.decode(chunk, { stream: !final });
         const tableEnd = pending.indexOf('</table:table>');
-        const limit = tableEnd >= 0 ? tableEnd : pending.lastIndexOf('</table:table-row>') + '</table:table-row>'.length;
+        const lastRow = pending.lastIndexOf('</table:table-row>');
+        const limit = tableEnd >= 0 ? tableEnd : lastRow >= 0 ? lastRow + '</table:table-row>'.length : 0;
         if (limit > 0) {
           const block = pending.slice(0, limit);
           pending = pending.slice(limit);

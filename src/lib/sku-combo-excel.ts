@@ -21,8 +21,17 @@ export function rowsToCSV(rows: unknown[][]): string {
 
 export const isExcelFile = (name: string) => /\.(xlsx|xlsm|xls|ods)$/i.test(name);
 
+/** Lembar pertama file .ods dibaca bertahap (file order besar bisa berisi ratusan MB XML). */
+export async function odsToCSV(buffer: ArrayBuffer): Promise<string> {
+  const { streamOdsRows } = await import('./ods-stream');
+  const lines: string[] = [];
+  await streamOdsRows(buffer, cells => { lines.push(cells.map(quote).join(',')); });
+  return lines.join('\n');
+}
+
 /** Lembar pertama file Excel menjadi teks CSV. */
-export async function excelToCSV(buffer: ArrayBuffer): Promise<string> {
+export async function excelToCSV(buffer: ArrayBuffer, name = ''): Promise<string> {
+  if (/\.ods$/i.test(name)) return odsToCSV(buffer);
   const XLSX = await import('xlsx');
   const book = XLSX.read(buffer, { cellDates: true });
   const sheet = book.Sheets[book.SheetNames[0] ?? ''];
@@ -33,7 +42,7 @@ export async function excelToCSV(buffer: ArrayBuffer): Promise<string> {
 
 /** Baca file dari laptop (CSV atau Excel) menjadi teks CSV. */
 export async function readComboFile(file: File): Promise<string> {
-  return isExcelFile(file.name) ? excelToCSV(await file.arrayBuffer()) : file.text();
+  return isExcelFile(file.name) ? excelToCSV(await file.arrayBuffer(), file.name) : file.text();
 }
 
 /** Olah file order di Web Worker (tanpa membekukan halaman); fallback langsung bila Worker tidak tersedia. */
