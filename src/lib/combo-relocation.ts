@@ -1,11 +1,16 @@
 import type { ComboDataset } from '@/lib/sku-combo';
 import { coordinateLabel, type WarehouseRow } from '@/lib/warehouse';
+import { physicalShelfKey, type KoliSlot } from '@/lib/koli-plan';
+import { RACK_LENGTH_CM, type RackType, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
 
 /** Satu kelompok SKU yang sering dipicking bersama (kombinasi Pareto 80% atau pasangan afinitas). */
 export type ComboGroup = { key: string; brand: string; source: 'Pareto 80%' | 'Afinitas' | 'Pareto 80% + Afinitas'; label: string; skus: string[]; po: number };
 export type GroupStatus = 'Sudah satu ambalan' | 'Dipindah' | 'Sebagian' | 'Bentrok' | 'Kurang dari 2 SKU di layout';
 export type GroupResult = { group: ComboGroup; status: GroupStatus; shelf: string; location: string; members: { sku: string; name: string; from: string; to: string; note?: string }[] };
 export type ComboMove = { sku: string; name: string; brand: string; from: string; to: string; reason: string; group: string };
+/** Nasib setiap slot Layout Gudang setelah simulasi: SKU kombinasi yang masuk, SKU yang tergeser, kombinasi yang sudah satu ambalan, atau tidak termasuk. */
+export type SlotOutcomeKind = 'Dipindah' | 'Tukar posisi' | 'Sudah satu ambalan' | 'Tidak termasuk';
+export type SlotOutcome = { kind: SlotOutcomeKind; group: string; from: number };
 
 const norm = (value: string) => value.trim().toLowerCase();
 const shelfOf = (row: WarehouseRow) => [row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving].join('|');
@@ -38,8 +43,9 @@ export function comboGroups(data: ComboDataset, scope: string, brand = 'all'): C
 export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[], pickPo: Map<string, number> = new Map()) {
   // content[slot] = index baris asli yang sekarang menempati slot itu (slot = koordinat tetap).
   const content = layout.map((_, index) => index);
-  const reasons = new Map<number, { reason: string; group: string }>();
+  const reasons = new Map<number, { reason: string; group: string; kind: SlotOutcomeKind }>();
   const locked = new Set<number>();
+  const lockGroup = new Map<number, string>();
   const bySku = new Map<string, number[]>();
   layout.forEach((row, index) => { const list = bySku.get(row.sku) ?? []; list.push(index); bySku.set(row.sku, list); });
   const results: GroupResult[] = [];
@@ -83,7 +89,7 @@ export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[]
       for (const sku of sameBrand) {
         const slots = inType(sku);
         const onTarget = slots.find(slot => shelfOf(layout[slot]!) === target);
-        if (onTarget != null) { locked.add(onTarget); result.members.push({ sku, name: layout[content[onTarget]!]!.name, from: coordinateLabel(layout[onTarget]!), to: coordinateLabel(layout[onTarget]!) }); continue; }
+        if (onTarget != null) { locked.add(onTarget); if (!lockGroup.has(onTarget)) lockGroup.set(onTarget, group.label); result.members.push({ sku, name: layout[content[onTarget]!]!.name, from: coordinateLabel(layout[onTarget]!), to: coordinateLabel(layout[onTarget]!) }); continue; }
         const from = slots.find(slot => !locked.has(slot));
         if (from == null) { missed++; result.members.push({ sku, name: layout[content[slots[0]!]!]!.name, from: coordinateLabel(layout[slots[0]!]!), to: coordinateLabel(layout[slots[0]!]!), note: 'Posisi dikunci kombinasi lain' }); continue; }
         const candidates = targetSlots.filter(slot => !locked.has(slot) && !sameBrand.includes(layout[content[slot]!]!.sku) && norm(layout[content[slot]!]!.brand) === brand)
@@ -93,8 +99,8 @@ export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[]
         const mover = content[from]!, displaced = content[swap]!;
         content[swap] = mover; content[from] = displaced;
         relocate(layout[mover]!.sku, from, swap); relocate(layout[displaced]!.sku, swap, from);
-        reasons.set(mover, { reason: `Disatukan dengan kombinasi di ${result.shelf}`, group: group.label });
-        reasons.set(displaced, { reason: `Tukar posisi dengan ${layout[mover]!.sku}`, group: group.label });
+        reasons.set(mover, { reason: `Disatukan dengan kombinasi di ${result.shelf}`, group: group.label, kind: 'Dipindah' });
+        reasons.set(displaced, { reason: `Tukar posisi dengan ${layout[mover]!.sku}`, group: group.label, kind: 'Tukar posisi' });
         locked.add(swap); moved++;
         result.members.push({ sku, name: layout[mover]!.name, from: coordinateLabel(layout[from]!), to: coordinateLabel(layout[swap]!) });
       }
@@ -111,7 +117,13 @@ export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[]
     moves.push({ sku: row.sku, name: row.name, brand: row.brand, from: coordinateLabel(row), to: coordinateLabel(layout[slot]!), reason: info?.reason ?? 'Tukar posisi', group: info?.group ?? '' });
   });
   const after = content.map((orig, slot) => ({ ...layout[slot]!, sku: layout[orig]!.sku, name: layout[orig]!.name, brand: layout[orig]!.brand, qty: layout[orig]!.qty }));
-  return { results, moves, after };
+  // outcomes[slot] menjelaskan SKU yang menempati slot itu SETELAH simulasi; `from` = slot asalnya.
+  const outcomes: SlotOutcome[] = content.map((orig, slot) => {
+    if (orig !== slot) { const info = reasons.get(orig); return { kind: info?.kind ?? 'Tukar posisi', group: info?.group ?? '', from: orig }; }
+    const label = lockGroup.get(slot);
+    return label != null ? { kind: 'Sudah satu ambalan', group: label, from: slot } : { kind: 'Tidak termasuk', group: '', from: slot };
+  });
+  return { results, moves, after, outcomes };
 }
 
 /** PO per SKU dari Kombinasi SKU (cakupan terpilih, per brand) untuk memilih SKU yang paling jarang ikut tergeser. */
@@ -128,5 +140,54 @@ export function downloadComboMovesCsv(moves: ComboMove[]) {
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url; link.download = 'rekomendasi-perpindahan-kombinasi.csv'; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+export type ComboResultRow = {
+  slot: number; sku: string; name: string; brand: string; before: string; after: string; kind: SlotOutcomeKind; group: string; qty: number;
+  replacedSku: string; rackType: RackType; clearanceCm: number | null; sellOut: number; pcsPerKoli: number | null; koli: number; koliStatus: KoliSlot['status'];
+  capacityKoli: number | null; usedCm: number; capacityStatus: SlotCapacity['status']; shelfKey: string; shelfUsedCm: number | null; shelfRemainingCm: number | null; shelfRemainingM2: number | null; shelfStatus: ShelfCapacity['status'] | null; note: string;
+};
+
+/**
+ * Satu baris per slot Layout Gudang (semua slot, termasuk yang tidak termasuk kombinasi):
+ * koordinat Before (asal SKU) dan After (slot hasil rekomendasi), plus kapasitas nyata di koordinat After
+ * menurut Master Rack Configuration, sell out Ringkasan, pcs per koli dan ukuran koli.
+ */
+export function comboResultRows(
+  layout: WarehouseRow[],
+  plan: { after: WarehouseRow[]; outcomes: SlotOutcome[] },
+  koliSlots: KoliSlot[],
+  report: { slotCaps: Map<KoliSlot, SlotCapacity>; shelfCaps: Map<string, ShelfCapacity> },
+): ComboResultRow[] {
+  return plan.after.map((row, slot) => {
+    const outcome = plan.outcomes[slot]!;
+    const k = koliSlots[slot]!;
+    const cap = report.slotCaps.get(k);
+    const shelfKey = physicalShelfKey(row);
+    const shelf = report.shelfCaps.get(shelfKey);
+    const counted = shelf && shelf.status !== 'Tidak dihitung';
+    return {
+      slot, sku: row.sku, name: row.name, brand: row.brand, before: coordinateLabel(layout[outcome.from]!), after: coordinateLabel(layout[slot]!), kind: outcome.kind, group: outcome.group, qty: row.qty,
+      replacedSku: layout[slot]!.sku, rackType: cap?.rackType ?? 'Non-Conveyor', clearanceCm: cap?.clearanceCm ?? null, sellOut: k.sellOut, pcsPerKoli: k.pcsPerKoli, koli: k.koli || k.keranjang, koliStatus: k.status,
+      capacityKoli: cap?.capacityKoli ?? null, usedCm: cap?.widthCm ?? 0, capacityStatus: cap?.status ?? 'Tidak dihitung', shelfKey,
+      shelfUsedCm: counted ? shelf.usedCm : null, shelfRemainingCm: counted ? shelf.remainingCm : null, shelfRemainingM2: counted ? shelf.remainingAreaM2 : null, shelfStatus: shelf?.status ?? null, note: cap?.note ?? '',
+    };
+  });
+}
+
+const dec = (value: number | null) => value == null ? '' : value.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+
+export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil-perpindahan-kombinasi.csv') {
+  const header = ['Barcode', 'Nama SKU', 'Merek', 'Koordinat Before', 'Koordinat After', 'Status', 'Kombinasi', 'Qty stok (pcs)', 'Barcode sebelumnya di koordinat After',
+    'Tipe rak', 'Jarak bersih (cm)', 'Sell out Ringkasan (pcs)', 'Pcs per koli', 'Koli / keranjang', 'Jenis', 'Kapasitas maks (koli)', 'Panjang terpakai SKU (cm)', 'Status kapasitas SKU',
+    'Ambalan terpakai (cm)', `Sisa ambalan dari ${RACK_LENGTH_CM} cm`, 'Sisa luas ambalan (m²)', 'Status ambalan', 'Catatan'];
+  const sorted = [...rows].sort((a, b) => a.after.localeCompare(b.after, 'id', { numeric: true }));
+  const csv = [header, ...sorted.map(r => [r.sku, r.name, r.brand, r.before, r.after, r.kind, r.group, r.qty, r.replacedSku, r.rackType, dec(r.clearanceCm), r.sellOut, r.pcsPerKoli ?? '', r.koli, r.koliStatus,
+    dec(r.capacityKoli), dec(r.usedCm), r.capacityStatus, dec(r.shelfUsedCm), dec(r.shelfRemainingCm), dec(r.shelfRemainingM2), r.shelfStatus ?? '', r.note])]
+    .map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url; link.download = filename; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

@@ -57,3 +57,17 @@ describe('Rekomendasi perpindahan dari kombinasi SKU', () => {
     expect(groups.map(g => [g.skus.slice().sort().join('+'), g.source])).toEqual([['A+B', 'Pareto 80% + Afinitas'], ['E+F', 'Afinitas']]);
   });
 });
+
+describe('Heatmap Before → After kombinasi', () => {
+  it('labels every layout slot: moved in, swapped, already on one shelf, or not included', () => {
+    const layout = [slot('A', 1, 3, 1), slot('X', 1, 3, 2), slot('B', 5, 1, 1), slot('C', 2, 3, 1), slot('D', 2, 3, 2), slot('Z', 9, 1, 1)];
+    const { outcomes, after } = planComboRelocation(layout, [group(['A', 'B']), group(['C', 'D'], 50)]);
+    expect(outcomes).toHaveLength(layout.length);
+    expect(after[1]?.sku).toBe('B');
+    expect(outcomes[1]).toMatchObject({ kind: 'Dipindah', from: 2 });
+    expect(outcomes[2]).toMatchObject({ kind: 'Tukar posisi', from: 1 });
+    expect(outcomes[0]?.kind).toBe('Sudah satu ambalan');
+    expect(outcomes[3]).toMatchObject({ kind: 'Sudah satu ambalan', group: 'C + D' });
+    expect(outcomes[5]).toMatchObject({ kind: 'Tidak termasuk', from: 5 });
+  });
+});
