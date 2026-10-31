@@ -82,13 +82,15 @@ export function ComboRelocationHeatmap({ layout, rows, aisle, selected, onSelect
 function ShelfDetail({ shelf, layout, onClose }: { shelf: Shelf; layout: WarehouseRow[]; onClose: () => void }) {
   const list = [...shelf.rows].sort((a, b) => (layout[a.slot]!.item_position ?? 999) - (layout[b.slot]!.item_position ?? 999));
   const cap = list.find(r => r.shelfUsedCm != null);
+  const first = list[0];
+  const clearance = first?.clearanceCm ?? null;
   return (
     <div className="mt-3 rounded-md border bg-card p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-sm font-semibold">Ambalan {shelf.label} · Before → After</div>
           <div className="text-xs text-muted-foreground">
-            {list[0]?.rackType} · jarak bersih {list[0]?.clearanceCm != null ? formatCm(list[0].clearanceCm) : 'belum diisi'}
+            {first?.rackType} · jarak bersih {clearance != null ? formatCm(clearance) : 'belum diisi'}
             {cap ? <> · terpakai {formatCm(cap.shelfUsedCm!)} · sisa {formatCm(cap.shelfRemainingCm!)} ({formatM2(cap.shelfRemainingM2!)}) · {cap.shelfStatus}</> : ' · kapasitas belum bisa dihitung (perlu sell out, pcs per koli dan ukuran koli)'}
           </div>
         </div>
