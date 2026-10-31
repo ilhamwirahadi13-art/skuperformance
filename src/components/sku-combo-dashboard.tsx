@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as XLSX from 'xlsx';
 import { AppShell } from '@/components/app-shell';
 import { ABC_LEGEND, AffinityHeatmap, CoverageChart, CurveChart, DistChart, F, SkuBarChart } from '@/components/sku-combo-charts';
-import { brandOptions, bundleQtyRows, computeAll, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
+import { brandOptions, bundleQtyRows, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
 import { fetchComboDataset, saveComboDataset } from '@/lib/sku-combo-sync';
 import { processComboFile } from '@/lib/sku-combo-excel';
 
