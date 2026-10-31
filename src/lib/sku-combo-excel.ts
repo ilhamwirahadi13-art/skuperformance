@@ -19,7 +19,7 @@ export function rowsToCSV(rows: unknown[][]): string {
   return rows.map(row => row.map(cell => quote(cellText(cell))).join(',')).join('\n');
 }
 
-export const isExcelFile = (name: string) => /\.(xlsx|xlsm|xls)$/i.test(name);
+export const isExcelFile = (name: string) => /\.(xlsx|xlsm|xls|ods)$/i.test(name);
 
 /** Lembar pertama file Excel menjadi teks CSV. */
 export async function excelToCSV(buffer: ArrayBuffer): Promise<string> {
