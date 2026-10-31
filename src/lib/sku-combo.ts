@@ -101,15 +101,15 @@ export function computeAll(text: string, fileName: string): ComboDataset {
   for (let r = 1; r < t0.length; r++) {
     const row = t0[r]!;
     if (row.length < 2) continue;
-    const sku = (row[ix.SKU!] || '').trim();
-    let po = (row[ix.AWB_CODE!] || '').trim();
-    if (!po && ix.ORDER_NUMBER !== undefined) po = 'ORD:' + (row[ix.ORDER_NUMBER] || '').trim();
+    const sku = (row[ix['SKU']!] || '').trim();
+    let po = (row[ix['AWB_CODE']!] || '').trim();
+    if (!po && ix['ORDER_NUMBER'] !== undefined) po = 'ORD:' + (row[ix['ORDER_NUMBER']] || '').trim();
     if (!sku || !po || po === 'ORD:') continue;
     lines.push({
-      po, sku, name: row[ix.VARIANT_FULLNAME!] || sku, qty: +String(row[ix.QUANTITY!] || '0').replace(',', '.') || 0,
-      brand: ix.BRAND_NAME !== undefined ? (String(row[ix.BRAND_NAME] || '').trim().toUpperCase() || '(TANPA BRAND)') : '(TANPA BRAND)',
-      sap: ix.SAP_CODE !== undefined ? String(row[ix.SAP_CODE] || '').trim() : '',
-      cancel: String(row[ix.MARKETPLACE_STATUS!] || '').trim().toLowerCase() === 'cancelled', day: parseDay(row[ix.ORDER_TIMESTAMP!]),
+      po, sku, name: row[ix['VARIANT_FULLNAME']!] || sku, qty: +String(row[ix['QUANTITY']!] || '0').replace(',', '.') || 0,
+      brand: ix['BRAND_NAME'] !== undefined ? (String(row[ix['BRAND_NAME']] || '').trim().toUpperCase() || '(TANPA BRAND)') : '(TANPA BRAND)',
+      sap: ix['SAP_CODE'] !== undefined ? String(row[ix['SAP_CODE']] || '').trim() : '',
+      cancel: String(row[ix['MARKETPLACE_STATUS']!] || '').trim().toLowerCase() === 'cancelled', day: parseDay(row[ix['ORDER_TIMESTAMP']!]),
     });
   }
   if (!lines.length) throw new Error('Tidak ada baris order yang valid di file.');

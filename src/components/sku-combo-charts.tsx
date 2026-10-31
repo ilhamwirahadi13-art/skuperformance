@@ -47,7 +47,7 @@ function useChart(draw: (box: HTMLDivElement) => void, deps: unknown[]) {
   return ref;
 }
 
-export function CurveChart({ rows, kpi }: { rows: CurveRow[]; kpi?: ComboKpi }) {
+export function CurveChart({ rows, kpi }: { rows: CurveRow[]; kpi?: ComboKpi | undefined }) {
   const ref = useChart(box => {
     const data = rows.map(d => ({ rank: +d.rank, cum: +d.kumulatif }));
     if (!data.length || !kpi) return;
@@ -123,7 +123,7 @@ export function SkuBarChart({ rows }: { rows: SkuRow[] }) {
   return <div className="sk-chart" ref={ref} />;
 }
 
-export function CoverageChart({ rows, kpi }: { rows: CoverageRow[]; kpi?: ComboKpi }) {
+export function CoverageChart({ rows, kpi }: { rows: CoverageRow[]; kpi?: ComboKpi | undefined }) {
   const ref = useChart(box => {
     const data = rows.map(d => ({ n: +d.top_n, p: +d.pct_po_full, po: +d.po_full }));
     if (!data.length || !kpi) return;
@@ -174,7 +174,7 @@ export function AffinityHeatmap({ skus, pairs }: { skus: SkuRow[]; pairs: PairRo
     box.style.minHeight = Hh + 'px';
     labs.attr('x', 0).attr('y', (_d, i) => t + i * cell + cell / 2);
     svg.append('g').selectAll('text').data(top).join('text').attr('x', (_d, i) => l + i * cell + cell / 2).attr('y', 12).attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', 'var(--sk-fg-muted)').text((_d, i) => i + 1);
-    type Cell = { i: number; j: number; a: SkuRow; b: SkuRow; p?: PairRow; v: number };
+    type Cell = { i: number; j: number; a: SkuRow; b: SkuRow; p?: PairRow | undefined; v: number };
     const cells: Cell[] = [];
     top.forEach((a, i) => top.forEach((b, j) => { if (i !== j) { const p = map.get(a.sku + '|' + b.sku); cells.push({ i, j, a, b, p, v: p ? +p.po_bersama : 0 }); } }));
     const mx = d3.max(cells, c => c.v) || 1;

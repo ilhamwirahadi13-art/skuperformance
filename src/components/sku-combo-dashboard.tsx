@@ -69,7 +69,7 @@ export function SkuComboDashboard() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
-  const [log, setLog] = useState<{ text: string; cls?: string }[]>([]);
+  const [log, setLog] = useState<{ text: string; cls?: string | undefined }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const combosRef = useRef<HTMLDivElement>(null);
   // filters
@@ -113,7 +113,7 @@ export function SkuComboDashboard() {
   const run = async () => {
     if (!file || busy) return;
     setBusy(true);
-    const lines: { text: string; cls?: string }[] = [];
+    const lines: { text: string; cls?: string | undefined }[] = [];
     const say = (text: string, cls?: string) => { lines.push({ text, cls }); setLog([...lines]); };
     const tick = () => new Promise(r => setTimeout(r, 30));
     try {
