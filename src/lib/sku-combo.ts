@@ -244,3 +244,8 @@ export function brandOptions(data: ComboDataset) {
   const names: string[] = [...new Set(data.brands.map(d => d.brand))];
   return names.filter((n): n is string => n === 'Semua brand').concat(names.filter(n => n !== 'Semua brand').sort());
 }
+
+/** Isi Unduh Excel: setiap kombinasi SKU (kode SKU digabung " + ") dengan total qty pcs-nya, urut peringkat kombinasi. */
+export function bundleQtyRows(data: ComboDataset, brand: string, scope: string) {
+  return data.combos.filter(c => c.brand === brand && c.scope === scope).sort((a, b) => a.rank - b.rank).map(c => ({ bundle: c.kode_sku, qty: c.qty }));
+}
