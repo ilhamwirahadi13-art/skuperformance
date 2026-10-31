@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as XLSX from 'xlsx';
 import { AppShell } from '@/components/app-shell';
 import { ABC_LEGEND, AffinityHeatmap, CoverageChart, CurveChart, DistChart, F, SkuBarChart } from '@/components/sku-combo-charts';
-import { brandOptions, computeAll, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
+import { brandOptions, bundleQtyRows, computeAll, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
 import { fetchComboDataset, saveComboDataset } from '@/lib/sku-combo-sync';
 
 type Tab = 'kombinasi' | 'sku' | 'afinitas' | 'metode';
@@ -49,13 +49,10 @@ function Kpi({ label, value, sub, hl }: { label: string; value: ReactNode; sub: 
 }
 
 function downloadExcel(data: ComboDataset, brand: string, scope: string) {
-  const pick = <T extends { brand: string; scope: string }>(rows: T[]) => rows.filter(r => r.brand === brand && r.scope === scope).map(({ brand: _b, scope: _s, ...rest }) => rest);
+  const sheet = XLSX.utils.aoa_to_sheet([['Bundle SKU', 'QTY'], ...bundleQtyRows(data, brand, scope).map(r => [r.bundle, r.qty])]);
+  sheet['!cols'] = [{ wch: 60 }, { wch: 12 }];
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.brands.filter(r => r.scope === scope)), 'Ringkasan brand');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pick(data.combos)), 'Kombinasi SKU');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pick(data.pareto_sku)), 'SKU Pareto 80%');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pick(data.sku)), 'Klasifikasi ABC');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pick(data.pairs)), 'Pasangan SKU');
+  XLSX.utils.book_append_sheet(wb, sheet, 'Bundle SKU');
   const periode = data.kpi[0]?.periode ?? 'data';
   XLSX.writeFile(wb, `kombinasi_sku_${String(brand).replace(/[^0-9A-Za-z]+/g, '_')}_${String(periode).replace(/[^0-9A-Za-z]+/g, '_')}.xlsx`);
 }
@@ -171,7 +168,7 @@ export function SkuComboDashboard() {
 
         {upOpen && <section className="sk-card">
           <h2>Update data order</h2>
-          <p className="sk-note">Upload file CSV export <i>transaction_line</i> dengan format kolom yang sama (minimal: AWB_CODE, SKU, VARIANT_FULLNAME, QUANTITY, MARKETPLACE_STATUS, ORDER_TIMESTAMP; SAP_CODE dan BRAND_NAME dipakai bila ada; beberapa brand otomatis dianalisa per brand). File diolah langsung di browser ini, lalu hasil analisanya disimpan sebagai data bersama sehingga seluruh tabel &amp; grafik diganti dengan data baru untuk semua pengguna. Klik "Unduh Excel" untuk menyimpan hasil analisa brand &amp; cakupan yang sedang dipilih. Data lama tidak digabung — untuk analisa beberapa hari/minggu, export rentang tanggal yang diinginkan dalam satu file.</p>
+          <p className="sk-note">Upload file CSV export <i>transaction_line</i> dengan format kolom yang sama (minimal: AWB_CODE, SKU, VARIANT_FULLNAME, QUANTITY, MARKETPLACE_STATUS, ORDER_TIMESTAMP; SAP_CODE dan BRAND_NAME dipakai bila ada; beberapa brand otomatis dianalisa per brand). File diolah langsung di browser ini, lalu hasil analisanya disimpan sebagai data bersama sehingga seluruh tabel &amp; grafik diganti dengan data baru untuk semua pengguna. Klik "Unduh Excel" untuk menyimpan daftar kombinasi SKU (Bundle SKU) beserta QTY pcs-nya untuk brand &amp; cakupan yang sedang dipilih. Data lama tidak digabung — untuk analisa beberapa hari/minggu, export rentang tanggal yang diinginkan dalam satu file.</p>
           <div className={`sk-drop ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
             onDrop={e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}>
             <input ref={fileRef} type="file" accept=".csv,text/csv" aria-label="Pilih file CSV" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />

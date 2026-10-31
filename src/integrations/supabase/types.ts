@@ -77,6 +77,27 @@ export type Database = {
         }
         Relationships: []
       }
+      sku_bundles: {
+        Row: {
+          bom_barcode: string
+          bundle_barcode: string
+          sku_name: string
+          updated_at: string
+        }
+        Insert: {
+          bom_barcode: string
+          bundle_barcode: string
+          sku_name?: string
+          updated_at?: string
+        }
+        Update: {
+          bom_barcode?: string
+          bundle_barcode?: string
+          sku_name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sku_combo_dataset: {
         Row: {
           data: Json

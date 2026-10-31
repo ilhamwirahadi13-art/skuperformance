@@ -78,6 +78,13 @@
       "when": 1793445522617,
       "tag": "0010_create_sku_combo_dataset",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793447694913,
+      "tag": "0011_create_sku_bundles",
+      "breakpoints": true
     }
   ]
 }
