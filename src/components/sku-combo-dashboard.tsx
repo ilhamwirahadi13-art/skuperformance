@@ -85,8 +85,10 @@ export function SkuComboDashboard() {
 
   useEffect(() => { fetchComboDataset().then(setData); }, []);
   useEffect(() => {
-    const h = window.location.hash.slice(1);
-    if (TABS.some(([t]) => t === h)) setTab(h as Tab);
+    const read = () => { const h = window.location.hash.slice(1); if (TABS.some(([t]) => t === h)) setTab(h as Tab); };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
   }, []);
   const show = (t: Tab) => { setTab(t); try { history.replaceState(null, '', '#' + t); } catch { /* abaikan */ } };
 
