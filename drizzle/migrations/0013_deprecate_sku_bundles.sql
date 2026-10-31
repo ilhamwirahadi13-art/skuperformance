@@ -1,0 +1,1 @@
+COMMENT ON TABLE public.sku_bundles IS 'DEPRECATED: Database Kombinasi tab removed on user request; data kept, no longer used by the app.';
