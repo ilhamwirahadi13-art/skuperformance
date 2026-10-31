@@ -1,0 +1,2 @@
+ALTER TABLE public.sku_combo_dataset ADD COLUMN IF NOT EXISTS data_gz text;
+COMMENT ON COLUMN public.sku_combo_dataset.data_gz IS 'Gzip+base64 JSON of the computed Kombinasi SKU dataset; used instead of data when present (large order exports exceed the statement timeout as jsonb).';

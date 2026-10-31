@@ -101,18 +101,21 @@ export type Database = {
       sku_combo_dataset: {
         Row: {
           data: Json
+          data_gz: string | null
           file_name: string
           id: string
           updated_at: string
         }
         Insert: {
           data: Json
+          data_gz?: string | null
           file_name?: string
           id?: string
           updated_at?: string
         }
         Update: {
           data?: Json
+          data_gz?: string | null
           file_name?: string
           id?: string
           updated_at?: string
