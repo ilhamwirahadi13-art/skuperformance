@@ -46,7 +46,7 @@ export function ComboRelocationSection() {
 
   const q = search.trim().toLowerCase();
   const moves = useMemo(() => (plan?.moves ?? []).filter(m => !q || m.sku.toLowerCase().includes(q) || m.name.toLowerCase().includes(q) || m.from.toLowerCase().includes(q) || m.to.toLowerCase().includes(q)), [plan, q]);
-  const groups = useMemo(() => (plan?.results ?? []).filter(r => !q || r.group.label.toLowerCase().includes(q) || r.group.skus.some(s => s.toLowerCase().includes(q)) || r.shelf.toLowerCase().includes(q)), [plan, q]);
+  const groups = useMemo(() => (plan?.results ?? []).filter(r => !q || r.group.label.toLowerCase().includes(q) || r.group.skus.some(s => s.toLowerCase().includes(q)) || r.shelf.toLowerCase().includes(q)).sort((a, b) => Number(a.status === 'Kurang dari 2 SKU di layout') - Number(b.status === 'Kurang dari 2 SKU di layout')), [plan, q]);
   const list = view === 'moves' ? moves : groups;
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE));
   const safePage = Math.min(page, pageCount);
