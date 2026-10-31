@@ -71,3 +71,19 @@ describe('Heatmap Before → After kombinasi', () => {
     expect(outcomes[5]).toMatchObject({ kind: 'Tidak termasuk', from: 5 });
   });
 });
+
+describe('Koli dari qty Kombinasi SKU', () => {
+  it('divides combination qty by pcs per koli, rounding up, and uses a basket below one koli', async () => {
+    const { planKoli } = await import('@/lib/koli-plan');
+    const { comboSkuQtyRows } = await import('@/lib/combo-relocation');
+    const data = { sku: [
+      { brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 30 },
+      { brand: 'Semua brand', scope: 'Semua PO', sku: 'A', qty: 30 },
+      { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 5 },
+      { brand: 'WARDAH', scope: 'Multi SKU', sku: 'B', qty: 99 },
+    ] } as unknown as ComboDataset;
+    const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 12 }, { sku: 'B', pcs_per_koli: 12 }] as never);
+    expect(slots[0]).toMatchObject({ status: 'Koli', koli: 3, sellOut: 30 });
+    expect(slots[1]).toMatchObject({ status: 'Keranjang', keranjang: 1, koli: 0, sellOut: 5 });
+  });
+});
