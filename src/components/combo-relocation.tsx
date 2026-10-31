@@ -2,11 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Download, Search, Shuffle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { comboGroups, downloadComboMovesCsv, planComboRelocation, skuPickCounts, type GroupStatus } from '@/lib/combo-relocation';
+import { comboGroups, comboResultRows, downloadComboMovesCsv, downloadComboResultCsv, planComboRelocation, skuPickCounts, type GroupStatus } from '@/lib/combo-relocation';
+import { ComboRelocationHeatmap } from '@/components/combo-relocation-heatmap';
+import { koliAisleKey, planKoli } from '@/lib/koli-plan';
+import type { KoliSize } from '@/lib/koli-sizes';
+import { fetchKoliSizes } from '@/lib/koli-size-sync';
+import type { PackSize } from '@/lib/pack-sizes';
+import { fetchPackSizes } from '@/lib/pack-sync';
+import { capacityReport, DEFAULT_RACK_CONFIG, layoutShelfCounts, type RackConfig } from '@/lib/rack-capacity';
+import { fetchRackConfig } from '@/lib/rack-config-sync';
 import { brandOptions, SCOPES, type ComboDataset } from '@/lib/sku-combo';
 import { fetchComboDataset } from '@/lib/sku-combo-sync';
 import { fetchSharedRows } from '@/lib/sync';
-import { locationLabel, number, shortName, type LocationType, type WarehouseRow } from '@/lib/warehouse';
+import { locationLabel, number, shortName, zoneAisle, type LocationType, type WarehouseRow } from '@/lib/warehouse';
 
 const PAGE = 10;
 const statusTone: Record<GroupStatus, string> = { 'Dipindah': 'a', 'Sudah satu ambalan': 'b', 'Sebagian': 'c', 'Bentrok': 'c', 'Kurang dari 2 SKU di layout': 'c' };
@@ -16,7 +24,7 @@ function Pager({ page, count, total, onPage }: { page: number; count: number; to
 }
 
 /** Rekomendasi perpindahan SKU di Ringkasan: kombinasi yang sering dipicking bersama disatukan dalam satu ambalan Layout Gudang (simulasi). */
-export function ComboRelocationSection() {
+export function ComboRelocationSection({ summaryRows }: { summaryRows: WarehouseRow[] }) {
   const [layout, setLayout] = useState<WarehouseRow[] | null>(null);
   const [data, setData] = useState<ComboDataset | null>(null);
   const [failed, setFailed] = useState(false);
@@ -25,6 +33,11 @@ export function ComboRelocationSection() {
   const [view, setView] = useState<'moves' | 'groups'>('moves');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [packs, setPacks] = useState<PackSize[]>([]);
+  const [sizes, setSizes] = useState<KoliSize[]>([]);
+  const [rackConfig, setRackConfig] = useState<RackConfig>(DEFAULT_RACK_CONFIG);
+  const [aisle, setAisle] = useState('all');
+  const [selectedShelf, setSelectedShelf] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,6 +46,9 @@ export function ComboRelocationSection() {
       Promise.all([fetchSharedRows('layout'), fetchComboDataset()])
         .then(([rows, combo]) => { if (!cancelled) { setLayout(rows); setData(combo); } })
         .catch(() => { if (!cancelled) setFailed(true); });
+      // Data kapasitas: gagal dimuat tidak menghentikan rekomendasi, kapasitas hanya tampil "belum diisi".
+      Promise.all([fetchPackSizes().catch(() => [] as PackSize[]), fetchKoliSizes().catch(() => [] as KoliSize[]), fetchRackConfig()])
+        .then(([p, z, c]) => { if (!cancelled) { setPacks(p); setSizes(z); setRackConfig(c); } });
     }, 300);
     return () => { cancelled = true; clearTimeout(timer); };
   }, []);
@@ -43,6 +59,15 @@ export function ComboRelocationSection() {
     const groups = comboGroups(data, scope, brand);
     return planComboRelocation(layout, groups, skuPickCounts(data, scope));
   }, [layout, data, scope, brand]);
+
+  const resultRows = useMemo(() => {
+    if (!plan || !layout?.length) return [];
+    const koliSlots = planKoli(plan.after, summaryRows, packs);
+    return comboResultRows(layout, plan, koliSlots, capacityReport(koliSlots, sizes, rackConfig, layoutShelfCounts(layout)));
+  }, [plan, layout, summaryRows, packs, sizes, rackConfig]);
+  const aisles = useMemo(() => [...new Set((layout ?? []).map(koliAisleKey))].sort(), [layout]);
+  const shownResult = useMemo(() => aisle === 'all' ? resultRows : resultRows.filter(r => koliAisleKey(layout![r.slot]!) === aisle), [resultRows, aisle, layout]);
+  const aisleLabel = (key: string) => { const [type, letter] = key.split('|'); return `${locationLabel({ location_type: type as LocationType })} · Zona ${zoneAisle(letter)}`; };
 
   const q = search.trim().toLowerCase();
   const moves = useMemo(() => (plan?.moves ?? []).filter(m => !q || m.sku.toLowerCase().includes(q) || m.name.toLowerCase().includes(q) || m.from.toLowerCase().includes(q) || m.to.toLowerCase().includes(q)), [plan, q]);
@@ -79,6 +104,19 @@ export function ComboRelocationSection() {
             { label: 'Perlu dipindah', value: number(counts.moved + counts.partial), foot: `${number(counts.partial)} hanya sebagian bisa disatukan` },
             { label: 'SKU berpindah', value: number(plan.moves.length), foot: 'Termasuk SKU yang tukar posisi' },
           ].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><Shuffle size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
+        </div>
+
+        <div className="mb-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div><h3 className="text-sm font-semibold">Heatmap Before → After</h3><p className="text-xs text-muted-foreground">Before = Layout Gudang saat ini · After = hasil rekomendasi · semua ambalan ditampilkan, termasuk yang sudah satu ambalan dan yang tidak termasuk. Klik ambalan untuk detail per posisi.</p></div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={aisle} onValueChange={value => { setAisle(value); setSelectedShelf(null); }}><SelectTrigger className="w-52 bg-card text-xs" aria-label="Lorong heatmap"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua lorong</SelectItem>{aisles.map(a => <SelectItem key={a} value={a}>{aisleLabel(a)}</SelectItem>)}</SelectContent></Select>
+              <Button size="sm" disabled={!shownResult.length} onClick={() => downloadComboResultCsv(shownResult, aisle === 'all' ? 'hasil-perpindahan-kombinasi.csv' : `hasil-perpindahan-${aisle.replace('|', '')}.csv`)}><Download />Unduh hasil (koordinat + kapasitas)</Button>
+            </div>
+          </div>
+          <ComboRelocationHeatmap layout={layout} rows={shownResult} aisle={aisle} selected={selectedShelf} onSelect={setSelectedShelf} />
+          {!summaryRows.length && <p className="data-note">Ringkasan belum berisi sell out, jadi jumlah koli dan kapasitas per ambalan belum bisa dihitung. Koordinat Before/After tetap bisa diunduh.</p>}
+          {!!summaryRows.length && !sizes.length && <p className="data-note">Ukuran koli (P×L×T) belum diisi, jadi kapasitas maksimum per SKU belum bisa dihitung. Isi di tab Ukuran Koli.</p>}
         </div>
 
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
