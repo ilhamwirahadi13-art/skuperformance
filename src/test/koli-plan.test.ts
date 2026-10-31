@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { arrangeBySize, koliPerShelf, planKoli, separateKoli } from '@/lib/koli-plan';
+import { arrangeBySize, koliPerShelf, planKoli as planKoliDays, separateKoli } from '@/lib/koli-plan';
 import type { WarehouseRow } from '@/lib/warehouse';
 
 const slot = (sku: string, rack: number, shelving: number, qty: number, item_position = 1): WarehouseRow =>
   ({ sku, name: sku, brand: 'WARDAH', location_type: 'D', zone: 'A', side: 'L', rack, shelving, item_position, qty });
 const sold = (sku: string, qty: number): WarehouseRow => ({ ...slot(sku, 1, 1, qty), zone: 'X' });
 const pack = (sku: string, pcs_per_koli: number) => ({ sku, name: sku, brand: 'WARDAH', pcs_per_koli });
+// Tes pembagian koli lama memakai sell out per hari (days = 1); aturan 30 hari diuji terpisah.
+const planKoli = (...args: Parameters<typeof planKoliDays>) => planKoliDays(args[0], args[1], args[2], args[3] ?? 1);
 
 describe('koli per ambalan', () => {
   it('sell out below one koli goes to a keranjang', () => {
@@ -92,5 +94,14 @@ describe('ukuran koli menentukan ambalan', () => {
     expect(result.find(row => row.sku === 'K2')?.shelving).toBe(4);
     expect(result.find(row => row.sku === 'K3')?.shelving).toBe(3);
     expect(result.find(row => row.sku === 'K1')?.shelving).toBe(1);
+  });
+});
+
+describe('sell out satu bulan', () => {
+  it('divides monthly sell out by 30 days so the rack holds one day', () => {
+    const [koli] = planKoliDays([slot('A', 1, 3, 50)], [sold('A', 720)], [pack('A', 12)]);
+    expect(koli).toMatchObject({ sellOut: 24, sellOutMonth: 720, koli: 2, status: 'Koli' });
+    const [basket] = planKoliDays([slot('B', 1, 3, 50)], [sold('B', 300)], [pack('B', 12)]);
+    expect(basket).toMatchObject({ sellOut: 10, keranjang: 1, status: 'Keranjang' });
   });
 });
