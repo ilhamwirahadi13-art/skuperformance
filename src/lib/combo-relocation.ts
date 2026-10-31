@@ -1,5 +1,5 @@
 import type { ComboDataset } from '@/lib/sku-combo';
-import { coordinateLabel, type WarehouseRow } from '@/lib/warehouse';
+import { coordinateLabel, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import { physicalShelfKey, type KoliSlot } from '@/lib/koli-plan';
 import { RACK_LENGTH_CM, type RackType, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
 
@@ -9,10 +9,12 @@ export type GroupStatus = 'Sudah satu ambalan' | 'Dipindah' | 'Sebagian' | 'Bent
 export type GroupResult = { group: ComboGroup; status: GroupStatus; shelf: string; location: string; members: { sku: string; name: string; from: string; to: string; note?: string }[] };
 export type ComboMove = { sku: string; name: string; brand: string; from: string; to: string; reason: string; group: string };
 /** Nasib setiap slot Layout Gudang setelah simulasi: SKU kombinasi yang masuk, SKU yang tergeser, kombinasi yang sudah satu ambalan, atau tidak termasuk. */
-export type SlotOutcomeKind = 'Dipindah' | 'Tukar posisi' | 'Sudah satu ambalan' | 'Tidak termasuk';
+export type SlotOutcomeKind = 'Dipindah' | 'Tukar posisi' | 'Maju ke depan' | 'Ke rak akhir' | 'Sudah satu ambalan' | 'Tidak termasuk';
 export type SlotOutcome = { kind: SlotOutcomeKind; group: string; from: number };
 
 const norm = (value: string) => value.trim().toLowerCase();
+const PICK_SHELVES = [3, 2, 4, 1];
+const pickShelfRank = (shelving: number) => { const i = PICK_SHELVES.indexOf(shelving); return i < 0 ? PICK_SHELVES.length + shelving : i; };
 const shelfOf = (row: WarehouseRow) => [row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving].join('|');
 const shelfLabel = (row: WarehouseRow) => `${row.location_type ?? 'D'}${row.zone}${row.side}-${row.rack}.${row.shelving}`;
 
@@ -39,8 +41,10 @@ export function comboGroups(data: ComboDataset, scope: string, brand = 'all'): C
  * Simulasi: setiap kombinasi dikumpulkan dalam satu ambalan Layout Gudang. SKU yang belum di ambalan tujuan
  * bertukar posisi dengan SKU merek yang sama di ambalan itu (paling jarang dipicking, lalu urutan paling belakang).
  * Kombinasi dengan PO terbesar diproses dulu dan posisinya dikunci. Jenis lokasi tidak pernah dicampur.
+ * Bila `active` diberikan: per lokasi, lorong dan merek, SKU yang tidak ada di kombinasi / sell out bertukar dengan
+ * SKU aktif di rak paling akhir (nomor rak terbesar, ambalan 1 terakhir) agar tidak mengganggu picking.
  */
-export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[], pickPo: Map<string, number> = new Map()) {
+export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[], pickPo: Map<string, number> = new Map(), options: { active?: Set<string>; brand?: string } = {}) {
   // content[slot] = index baris asli yang sekarang menempati slot itu (slot = koordinat tetap).
   const content = layout.map((_, index) => index);
   const reasons = new Map<number, { reason: string; group: string; kind: SlotOutcomeKind }>();
@@ -108,6 +112,34 @@ export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[]
       results.push(result);
     }
     if (!handled) results.push({ group, status: 'Kurang dari 2 SKU di layout', shelf: '', location: '', members: present.map(sku => ({ sku, name: layout[bySku.get(sku)![0]!]!.name, from: coordinateLabel(layout[bySku.get(sku)![0]!]!), to: coordinateLabel(layout[bySku.get(sku)![0]!]!) })) });
+  }
+
+  if (options.active) {
+    const active = options.active;
+    const brandOnly = options.brand && options.brand !== 'all' ? norm(options.brand) : null;
+    const buckets = new Map<string, number[]>();
+    content.forEach((orig, slot) => {
+      if (locked.has(slot)) return;
+      const brand = norm(layout[orig]!.brand);
+      if (brandOnly && brand !== brandOnly) return;
+      const key = [layout[slot]!.location_type ?? 'D', zoneAisle(layout[slot]!.zone), brand].join('|');
+      buckets.set(key, [...(buckets.get(key) ?? []), slot]);
+    });
+    for (const slots of buckets.values()) {
+      // Urutan picking: rak terdepan dulu, ambalan 3 > 2 > 4 > 1, lalu urutan item.
+      slots.sort((a, b) => { const x = layout[a]!, y = layout[b]!; return x.rack - y.rack || pickShelfRank(x.shelving) - pickShelfRank(y.shelving) || x.side.localeCompare(y.side) || (x.item_position ?? 999) - (y.item_position ?? 999); });
+      const isActive = (slot: number) => active.has(layout[content[slot]!]!.sku);
+      const count = slots.filter(isActive).length;
+      const idleFront = slots.slice(0, count).filter(slot => !isActive(slot));
+      const activeBack = slots.slice(count).filter(isActive);
+      idleFront.forEach((front, n) => {
+        const back = activeBack[n]!;
+        const idle = content[front]!, mover = content[back]!;
+        content[front] = mover; content[back] = idle;
+        reasons.set(idle, { reason: 'Tidak ada di kombinasi / sell out → rak paling akhir', group: '', kind: 'Ke rak akhir' });
+        reasons.set(mover, { reason: `Ada di kombinasi / sell out → maju menggantikan ${layout[idle]!.sku}`, group: reasons.get(mover)?.group ?? '', kind: 'Maju ke depan' });
+      });
+    }
   }
 
   const moves: ComboMove[] = [];
