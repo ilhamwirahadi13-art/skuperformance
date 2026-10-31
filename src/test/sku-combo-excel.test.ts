@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import { computeAll } from '@/lib/sku-combo';
-import { readComboFile } from '@/lib/sku-combo-excel';
+import { excelToCSV } from '@/lib/sku-combo-excel';
 
 const header = ['AWB_CODE', 'SKU', 'VARIANT_FULLNAME', 'QUANTITY', 'MARKETPLACE_STATUS', 'ORDER_TIMESTAMP', 'BRAND_NAME'];
 const body: unknown[][] = [
@@ -11,16 +11,15 @@ const body: unknown[][] = [
   ['A3', 'S2', 'KAHF SUNSCREEN 30 ML, NEW', 3, 'cancelled', new Date(2026, 8, 10, 9, 0, 0), 'KAHF'],
 ];
 
-function excelFile(name: string, bookType: 'xlsx' | 'xls') {
+function excelFile(bookType: 'xlsx' | 'xls') {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([header, ...body], { cellDates: true }), 'transaction_line');
-  const data = XLSX.write(book, { type: 'array', bookType }) as ArrayBuffer;
-  return new File([data], name);
+  return XLSX.write(book, { type: 'array', bookType }) as ArrayBuffer;
 }
 
 describe('upload Excel kombinasi SKU dari laptop', () => {
   it('reads an .xlsx export with the same result as the CSV path, keeping barcodes and dates', async () => {
-    const text = await readComboFile(excelFile('export.xlsx', 'xlsx'));
+    const text = await excelToCSV(excelFile('xlsx'));
     const out = computeAll(text, 'export.xlsx');
     const kpi = out.kpi.find(k => k.scope === 'Semua PO')!;
     expect(kpi.total_po).toBe(3);
@@ -30,7 +29,7 @@ describe('upload Excel kombinasi SKU dari laptop', () => {
   });
 
   it('also reads old .xls files', async () => {
-    const text = await readComboFile(excelFile('export.xls', 'xls'));
+    const text = await excelToCSV(excelFile('xls'));
     expect(computeAll(text, 'export.xls').kpi.find(k => k.scope === 'Semua PO')!.total_po).toBe(3);
   });
 });

@@ -21,13 +21,17 @@ export function rowsToCSV(rows: unknown[][]): string {
 
 export const isExcelFile = (name: string) => /\.(xlsx|xlsm|xls)$/i.test(name);
 
-/** Baca file dari laptop (CSV atau Excel lembar pertama) menjadi teks CSV. */
-export async function readComboFile(file: File): Promise<string> {
-  if (!isExcelFile(file.name)) return file.text();
+/** Lembar pertama file Excel menjadi teks CSV. */
+export async function excelToCSV(buffer: ArrayBuffer): Promise<string> {
   const XLSX = await import('xlsx');
-  const book = XLSX.read(await file.arrayBuffer(), { cellDates: true });
+  const book = XLSX.read(buffer, { cellDates: true });
   const sheet = book.Sheets[book.SheetNames[0] ?? ''];
   if (!sheet) throw new Error('Lembar data tidak ditemukan di file Excel.');
   const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: '', blankrows: false });
   return rowsToCSV(rows);
+}
+
+/** Baca file dari laptop (CSV atau Excel) menjadi teks CSV. */
+export async function readComboFile(file: File): Promise<string> {
+  return isExcelFile(file.name) ? excelToCSV(await file.arrayBuffer()) : file.text();
 }
