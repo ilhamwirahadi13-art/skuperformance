@@ -1,6 +1,10 @@
 export type KoliSize = { sku: string; name: string; brand: string; length_cm: number; width_cm: number; height_cm: number };
 export type SizeClass = 'Besar' | 'Sedang' | 'Kecil';
 
+/** Ukuran koli default (cm) untuk SKU yang belum punya P × L × T di tab Ukuran Koli. */
+export const DEFAULT_KOLI_SIZE = { length_cm: 26, width_cm: 18, height_cm: 16 } as const;
+export const defaultKoliSize = (sku: string): KoliSize => ({ sku, name: sku, brand: '-', ...DEFAULT_KOLI_SIZE });
+
 export const sizeTemplateHeaders = ['sku', 'name', 'brand', 'panjang_cm', 'lebar_cm', 'tinggi_cm'] as const;
 
 type Field = 'sku' | 'name' | 'brand' | 'length_cm' | 'width_cm' | 'height_cm';

@@ -5,16 +5,19 @@ import { koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/ko
 /** Conveyor Ambalan 2 punya area Depan dan Belakang terpisah. */
 export type ShelfArea = 'Depan' | 'Belakang';
 export type KoliStatus = 'Koli' | 'Keranjang' | 'Tanpa isi koli' | 'Tanpa sell out';
-export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
+export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; sellOutMonth?: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
 export type KoliShelf = { key: string; label: string; location_type: string; zone: string; side: string; rack: number; shelving: number; koli: number; keranjang: number; sellOut: number; slots: KoliSlot[] };
 
+/** Sell out adalah angka satu bulan; rak diisi untuk kebutuhan satu hari (sell out ÷ 30, dibulatkan ke atas). */
+export const SELL_OUT_DAYS = 30;
+
 /**
- * Ringkasan sell-out ÷ pcs per koli, applied to Layout Gudang slots.
+ * Ringkasan sell-out ÷ hari ÷ pcs per koli, applied to Layout Gudang slots (`sellOut` = pcs per hari).
  * - A SKU in several layout slots gets its Ringkasan total split by each slot's layout stock
  *   (evenly when the SKU has no layout stock), using the full layout so filters never change shares.
  * - Share below one koli → 1 keranjang; otherwise koli rounded up.
  */
-export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[]): KoliSlot[] {
+export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_DAYS): KoliSlot[] {
   const sellOut = new Map<string, number>();
   for (const row of summaryRows) sellOut.set(row.sku, (sellOut.get(row.sku) ?? 0) + row.qty);
   const pcs = new Map(packs.map(pack => [pack.sku, pack.pcs_per_koli]));
@@ -22,8 +25,10 @@ export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]
   for (const row of layoutRows) bySku.set(row.sku, [...(bySku.get(row.sku) ?? []), row]);
 
   const share = new Map<string, number>();
+  const month = new Map<string, number>();
   for (const [sku, slots] of bySku) {
-    const total = sellOut.get(sku) ?? 0;
+    const monthly = sellOut.get(sku) ?? 0;
+    const total = monthly > 0 ? Math.ceil(monthly / Math.max(1, days)) : 0;
     const stock = slots.reduce((sum, row) => sum + Math.max(0, row.qty), 0);
     const exact = slots.map(row => stock > 0 ? total * Math.max(0, row.qty) / stock : total / slots.length);
     // Largest remainder: whole pcs per slot that still add up to the Ringkasan total.
@@ -31,13 +36,13 @@ export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]
     let left = Math.round(total - whole.reduce((a, b) => a + b, 0));
     exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).sort((a, b) => b.rest - a.rest || a.index - b.index)
       .forEach(({ index }) => { if (left > 0) { whole[index]! += 1; left--; } });
-    slots.forEach((row, index) => share.set(locationKey(row), whole[index] ?? 0));
+    slots.forEach((row, index) => { share.set(locationKey(row), whole[index] ?? 0); month.set(locationKey(row), stock > 0 ? monthly * Math.max(0, row.qty) / stock : monthly / slots.length); });
   }
 
   return layoutRows.map(row => {
     const qty = share.get(locationKey(row)) ?? 0;
     const perKoli = pcs.get(row.sku) ?? null;
-    const base = { ...row, coordinate: coordinateLabel(row), sellOut: qty, pcsPerKoli: perKoli, koli: 0, keranjang: 0 };
+    const base = { ...row, coordinate: coordinateLabel(row), sellOut: qty, sellOutMonth: Math.round(month.get(locationKey(row)) ?? 0), pcsPerKoli: perKoli, koli: 0, keranjang: 0 };
     if (qty <= 0) return { ...base, status: 'Tanpa sell out' as const };
     if (!perKoli) return { ...base, status: 'Tanpa isi koli' as const };
     if (qty < perKoli) return { ...base, keranjang: 1, status: 'Keranjang' as const };

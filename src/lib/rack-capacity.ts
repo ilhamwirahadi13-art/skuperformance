@@ -1,6 +1,6 @@
 import { coordinateLabel, locationKey, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import { koliAisleKey, physicalShelfKey, type KoliSlot, type ShelfArea } from '@/lib/koli-plan';
-import type { KoliSize } from '@/lib/koli-sizes';
+import { DEFAULT_KOLI_SIZE, defaultKoliSize, type KoliSize } from '@/lib/koli-sizes';
 
 /** Master Rack Configuration — dimensi dasar rak picking (cm). */
 export const RACK_LENGTH_CM = 190;
@@ -252,7 +252,10 @@ export function capacityReport(slots: KoliSlot[], sizes: KoliSize[], config: Rac
   const slotCaps = new Map<KoliSlot, SlotCapacity>();
   const shelves = new Map<string, KoliSlot[]>();
   for (const slot of slots) {
-    slotCaps.set(slot, slotCapacity(slot, bySku.get(slot.sku), config, layoutShelves));
+    // SKU tanpa ukuran di tab Ukuran Koli memakai ukuran koli default.
+    const own = bySku.get(slot.sku);
+    const cap = slotCapacity(slot, own ?? defaultKoliSize(slot.sku), config, layoutShelves);
+    slotCaps.set(slot, own || cap.status === 'Tidak dihitung' ? cap : { ...cap, note: [cap.note, `Ukuran default ${DEFAULT_KOLI_SIZE.length_cm} × ${DEFAULT_KOLI_SIZE.width_cm} × ${DEFAULT_KOLI_SIZE.height_cm} cm`].filter(Boolean).join(' · ') });
     shelves.set(physicalShelfKey(slot), [...(shelves.get(physicalShelfKey(slot)) ?? []), slot]);
   }
   const shelfCaps = new Map<string, ShelfCapacity>();
