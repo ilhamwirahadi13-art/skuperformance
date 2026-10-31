@@ -21,7 +21,7 @@ export function ComboRelocationSection() {
   const [data, setData] = useState<ComboDataset | null>(null);
   const [failed, setFailed] = useState(false);
   const [brand, setBrand] = useState('all');
-  const [scope, setScope] = useState<string>(SCOPES[0]);
+  const [scope, setScope] = useState<string>('Semua PO');
   const [view, setView] = useState<'moves' | 'groups'>('moves');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
