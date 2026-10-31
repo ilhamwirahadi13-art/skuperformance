@@ -43,8 +43,10 @@ export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[]
   const bySku = new Map<string, number[]>();
   layout.forEach((row, index) => { const list = bySku.get(row.sku) ?? []; list.push(index); bySku.set(row.sku, list); });
   const results: GroupResult[] = [];
-  const current = (sku: string) => content.flatMap((orig, slot) => layout[orig]!.sku === sku ? [slot] : []);
-  const slotsOf = (sku: string) => bySku.has(sku) ? current(sku) : [];
+  // where[sku] = slot yang saat ini ditempati SKU itu (diperbarui setiap tukar posisi).
+  const where = new Map([...bySku.entries()].map(([sku, list]) => [sku, [...list]]));
+  const slotsOf = (sku: string) => where.get(sku) ?? [];
+  const relocate = (sku: string, fromSlot: number, toSlot: number) => { const list = where.get(sku)!; list[list.indexOf(fromSlot)] = toSlot; };
 
   for (const group of groups) {
     const present = group.skus.filter(sku => bySku.has(sku));
@@ -90,6 +92,7 @@ export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[]
         if (swap == null) { missed++; result.members.push({ sku, name: layout[content[from]!]!.name, from: coordinateLabel(layout[from]!), to: coordinateLabel(layout[from]!), note: 'Ambalan tujuan penuh / tidak ada SKU merek sama untuk ditukar' }); continue; }
         const mover = content[from]!, displaced = content[swap]!;
         content[swap] = mover; content[from] = displaced;
+        relocate(layout[mover]!.sku, from, swap); relocate(layout[displaced]!.sku, swap, from);
         reasons.set(mover, { reason: `Disatukan dengan kombinasi di ${result.shelf}`, group: group.label });
         reasons.set(displaced, { reason: `Tukar posisi dengan ${layout[mover]!.sku}`, group: group.label });
         locked.add(swap); moved++;
