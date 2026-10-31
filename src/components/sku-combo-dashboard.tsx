@@ -4,7 +4,7 @@ import { AppShell } from '@/components/app-shell';
 import { ABC_LEGEND, AffinityHeatmap, CoverageChart, CurveChart, DistChart, F, SkuBarChart } from '@/components/sku-combo-charts';
 import { brandOptions, bundleQtyRows, computeAll, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
 import { fetchComboDataset, saveComboDataset } from '@/lib/sku-combo-sync';
-import { readComboFile } from '@/lib/sku-combo-excel';
+import { processComboFile } from '@/lib/sku-combo-excel';
 
 type Tab = 'kombinasi' | 'sku' | 'afinitas' | 'metode';
 const TABS: [Tab, string][] = [['kombinasi', 'Pareto kombinasi'], ['sku', 'SKU & slotting'], ['afinitas', 'Afinitas SKU'], ['metode', 'Metode & rekomendasi']];
@@ -117,10 +117,8 @@ export function SkuComboDashboard() {
     const say = (text: string, cls?: string) => { lines.push({ text, cls }); setLog([...lines]); };
     const tick = () => new Promise(r => setTimeout(r, 30));
     try {
-      say('Membaca ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB)…'); await tick();
-      const text = await readComboFile(file);
-      say('Mengolah kombinasi SKU…'); await tick();
-      const out = computeAll(text, file.name);
+      say('Membaca ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB)… file Excel besar bisa butuh 1 menit.'); await tick();
+      const out = await processComboFile(file, text => say(text));
       const k = out.kpi[0]!;
       say('Menyimpan ke data bersama…'); await tick();
       await saveComboDataset(out, file.name);
