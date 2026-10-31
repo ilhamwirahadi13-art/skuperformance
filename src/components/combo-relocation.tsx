@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Download, Search, Shuffle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { comboGroups, comboResultRows, downloadComboMovesCsv, downloadComboResultCsv, planComboRelocation, skuPickCounts, type GroupStatus } from '@/lib/combo-relocation';
+import { comboGroups, comboResultRows, comboSkuQtyRows, downloadComboMovesCsv, downloadComboResultCsv, planComboRelocation, skuPickCounts, type GroupStatus } from '@/lib/combo-relocation';
 import { ComboRelocationHeatmap } from '@/components/combo-relocation-heatmap';
 import { koliAisleKey, planKoli } from '@/lib/koli-plan';
 import type { KoliSize } from '@/lib/koli-sizes';
@@ -24,7 +24,7 @@ function Pager({ page, count, total, onPage }: { page: number; count: number; to
 }
 
 /** Rekomendasi perpindahan SKU di Ringkasan: kombinasi yang sering dipicking bersama disatukan dalam satu ambalan Layout Gudang (simulasi). */
-export function ComboRelocationSection({ summaryRows }: { summaryRows: WarehouseRow[] }) {
+export function ComboRelocationSection() {
   const [layout, setLayout] = useState<WarehouseRow[] | null>(null);
   const [data, setData] = useState<ComboDataset | null>(null);
   const [failed, setFailed] = useState(false);
@@ -62,9 +62,11 @@ export function ComboRelocationSection({ summaryRows }: { summaryRows: Warehouse
 
   const resultRows = useMemo(() => {
     if (!plan || !layout?.length) return [];
-    const koliSlots = planKoli(plan.after, summaryRows, packs);
+    if (!data) return [];
+    // Koli dari qty Kombinasi SKU (cakupan terpilih) ÷ pcs per koli; di bawah isi satu koli = keranjang.
+    const koliSlots = planKoli(plan.after, comboSkuQtyRows(data, scope), packs);
     return comboResultRows(layout, plan, koliSlots, capacityReport(koliSlots, sizes, rackConfig, layoutShelfCounts(layout)));
-  }, [plan, layout, summaryRows, packs, sizes, rackConfig]);
+  }, [plan, layout, data, scope, packs, sizes, rackConfig]);
   const aisles = useMemo(() => [...new Set((layout ?? []).map(koliAisleKey))].sort(), [layout]);
   const shownResult = useMemo(() => aisle === 'all' ? resultRows : resultRows.filter(r => koliAisleKey(layout![r.slot]!) === aisle), [resultRows, aisle, layout]);
   const aisleLabel = (key: string) => { const [type, letter] = key.split('|'); return `${locationLabel({ location_type: type as LocationType })} · Zona ${zoneAisle(letter)}`; };
@@ -115,8 +117,9 @@ export function ComboRelocationSection({ summaryRows }: { summaryRows: Warehouse
             </div>
           </div>
           <ComboRelocationHeatmap layout={layout} rows={shownResult} aisle={aisle} selected={selectedShelf} onSelect={setSelectedShelf} />
-          {!summaryRows.length && <p className="data-note">Ringkasan belum berisi sell out, jadi jumlah koli dan kapasitas per ambalan belum bisa dihitung. Koordinat Before/After tetap bisa diunduh.</p>}
-          {!!summaryRows.length && !sizes.length && <p className="data-note">Ukuran koli (P×L×T) belum diisi, jadi kapasitas maksimum per SKU belum bisa dihitung. Isi di tab Ukuran Koli.</p>}
+          <p className="data-note">Koli = qty SKU di Kombinasi SKU ({scope}) ÷ pcs per koli, dibulatkan ke atas; jika qty di bawah isi satu koli dihitung 1 keranjang. Kapasitas dihitung di koordinat After menurut Master Rack Configuration.</p>
+          {!packs.length && <p className="data-note">Pcs per koli belum diisi, jadi koli belum bisa dihitung. Isi di tab Pcs per Koli.</p>}
+          {!sizes.length && <p className="data-note">Ukuran koli (P×L×T) belum diisi, jadi kapasitas maksimum per SKU belum bisa dihitung. Isi di tab Ukuran Koli.</p>}
         </div>
 
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

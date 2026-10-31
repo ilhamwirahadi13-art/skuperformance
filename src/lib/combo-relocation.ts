@@ -126,6 +126,16 @@ export function planComboRelocation(layout: WarehouseRow[], groups: ComboGroup[]
   return { results, moves, after, outcomes };
 }
 
+/**
+ * Qty (pcs) per SKU dari Kombinasi SKU untuk cakupan terpilih, dalam bentuk baris yang dibaca `planKoli`:
+ * qty ÷ pcs per koli → koli (dibulatkan ke atas); di bawah isi satu koli → keranjang.
+ */
+export function comboSkuQtyRows(data: ComboDataset, scope: string): WarehouseRow[] {
+  const qty = new Map<string, number>();
+  for (const row of data.sku) if (row.scope === scope) qty.set(row.sku, Math.max(qty.get(row.sku) ?? 0, row.qty));
+  return [...qty].map(([sku, value]) => ({ sku, name: '', brand: '', zone: '', side: '', rack: 0, shelving: 0, qty: value }));
+}
+
 /** PO per SKU dari Kombinasi SKU (cakupan terpilih, per brand) untuk memilih SKU yang paling jarang ikut tergeser. */
 export function skuPickCounts(data: ComboDataset, scope: string) {
   const map = new Map<string, number>();
@@ -145,14 +155,14 @@ export function downloadComboMovesCsv(moves: ComboMove[]) {
 
 export type ComboResultRow = {
   slot: number; sku: string; name: string; brand: string; before: string; after: string; kind: SlotOutcomeKind; group: string; qty: number;
-  replacedSku: string; rackType: RackType; clearanceCm: number | null; sellOut: number; pcsPerKoli: number | null; koli: number; koliStatus: KoliSlot['status'];
+  replacedSku: string; rackType: RackType; clearanceCm: number | null; comboQty: number; pcsPerKoli: number | null; koli: number; koliStatus: KoliSlot['status'];
   capacityKoli: number | null; usedCm: number; capacityStatus: SlotCapacity['status']; shelfKey: string; shelfUsedCm: number | null; shelfRemainingCm: number | null; shelfRemainingM2: number | null; shelfStatus: ShelfCapacity['status'] | null; note: string;
 };
 
 /**
  * Satu baris per slot Layout Gudang (semua slot, termasuk yang tidak termasuk kombinasi):
  * koordinat Before (asal SKU) dan After (slot hasil rekomendasi), plus kapasitas nyata di koordinat After
- * menurut Master Rack Configuration, sell out Ringkasan, pcs per koli dan ukuran koli.
+ * menurut Master Rack Configuration, qty Kombinasi SKU ÷ pcs per koli (di bawah satu koli = keranjang) dan ukuran koli.
  */
 export function comboResultRows(
   layout: WarehouseRow[],
@@ -169,21 +179,23 @@ export function comboResultRows(
     const counted = shelf && shelf.status !== 'Tidak dihitung';
     return {
       slot, sku: row.sku, name: row.name, brand: row.brand, before: coordinateLabel(layout[outcome.from]!), after: coordinateLabel(layout[slot]!), kind: outcome.kind, group: outcome.group, qty: row.qty,
-      replacedSku: layout[slot]!.sku, rackType: cap?.rackType ?? 'Non-Conveyor', clearanceCm: cap?.clearanceCm ?? null, sellOut: k.sellOut, pcsPerKoli: k.pcsPerKoli, koli: k.koli || k.keranjang, koliStatus: k.status,
+      replacedSku: layout[slot]!.sku, rackType: cap?.rackType ?? 'Non-Conveyor', clearanceCm: cap?.clearanceCm ?? null, comboQty: k.sellOut, pcsPerKoli: k.pcsPerKoli, koli: k.koli || k.keranjang, koliStatus: k.status,
       capacityKoli: cap?.capacityKoli ?? null, usedCm: cap?.widthCm ?? 0, capacityStatus: cap?.status ?? 'Tidak dihitung', shelfKey,
       shelfUsedCm: counted ? shelf.usedCm : null, shelfRemainingCm: counted ? shelf.remainingCm : null, shelfRemainingM2: counted ? shelf.remainingAreaM2 : null, shelfStatus: shelf?.status ?? null, note: cap?.note ?? '',
     };
   });
 }
 
+export const koliStatusLabel = (status: KoliSlot['status']) => status === 'Tanpa sell out' ? 'Tanpa qty kombinasi' : status === 'Tanpa isi koli' ? 'Pcs per koli belum diisi' : status;
+
 const dec = (value: number | null) => value == null ? '' : value.toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
 export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil-perpindahan-kombinasi.csv') {
   const header = ['Barcode', 'Nama SKU', 'Merek', 'Koordinat Before', 'Koordinat After', 'Status', 'Kombinasi', 'Qty stok (pcs)', 'Barcode sebelumnya di koordinat After',
-    'Tipe rak', 'Jarak bersih (cm)', 'Sell out Ringkasan (pcs)', 'Pcs per koli', 'Koli / keranjang', 'Jenis', 'Kapasitas maks (koli)', 'Panjang terpakai SKU (cm)', 'Status kapasitas SKU',
+    'Tipe rak', 'Jarak bersih (cm)', 'Qty Kombinasi SKU (pcs)', 'Pcs per koli', 'Koli / keranjang', 'Jenis', 'Kapasitas maks (koli)', 'Panjang terpakai SKU (cm)', 'Status kapasitas SKU',
     'Ambalan terpakai (cm)', `Sisa ambalan dari ${RACK_LENGTH_CM} cm`, 'Sisa luas ambalan (m²)', 'Status ambalan', 'Catatan'];
   const sorted = [...rows].sort((a, b) => a.after.localeCompare(b.after, 'id', { numeric: true }));
-  const csv = [header, ...sorted.map(r => [r.sku, r.name, r.brand, r.before, r.after, r.kind, r.group, r.qty, r.replacedSku, r.rackType, dec(r.clearanceCm), r.sellOut, r.pcsPerKoli ?? '', r.koli, r.koliStatus,
+  const csv = [header, ...sorted.map(r => [r.sku, r.name, r.brand, r.before, r.after, r.kind, r.group, r.qty, r.replacedSku, r.rackType, dec(r.clearanceCm), r.comboQty, r.pcsPerKoli ?? '', r.koli, koliStatusLabel(r.koliStatus),
     dec(r.capacityKoli), dec(r.usedCm), r.capacityStatus, dec(r.shelfUsedCm), dec(r.shelfRemainingCm), dec(r.shelfRemainingM2), r.shelfStatus ?? '', r.note])]
     .map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));

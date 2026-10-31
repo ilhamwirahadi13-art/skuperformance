@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Download, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { downloadComboResultCsv, type ComboResultRow, type SlotOutcomeKind } from '@/lib/combo-relocation';
+import { downloadComboResultCsv, koliStatusLabel, type ComboResultRow, type SlotOutcomeKind } from '@/lib/combo-relocation';
 import { koliAisleKey, physicalShelfKey } from '@/lib/koli-plan';
 import { formatCm, formatM2 } from '@/lib/rack-capacity';
 import { locationLabel, number, shortName, zoneAisle, type LocationType, type WarehouseRow } from '@/lib/warehouse';
@@ -91,7 +91,7 @@ function ShelfDetail({ shelf, layout, onClose }: { shelf: Shelf; layout: Warehou
           <div className="text-sm font-semibold">Ambalan {shelf.label} · Before → After</div>
           <div className="text-xs text-muted-foreground">
             {first?.rackType} · jarak bersih {clearance != null ? formatCm(clearance) : 'belum diisi'}
-            {cap ? <> · terpakai {formatCm(cap.shelfUsedCm!)} · sisa {formatCm(cap.shelfRemainingCm!)} ({formatM2(cap.shelfRemainingM2!)}) · {cap.shelfStatus}</> : ' · kapasitas belum bisa dihitung (perlu sell out, pcs per koli dan ukuran koli)'}
+            {cap ? <> · terpakai {formatCm(cap.shelfUsedCm!)} · sisa {formatCm(cap.shelfRemainingCm!)} ({formatM2(cap.shelfRemainingM2!)}) · {cap.shelfStatus}</> : ' · kapasitas belum bisa dihitung (perlu qty kombinasi, pcs per koli dan ukuran koli)'}
           </div>
         </div>
         <div className="flex gap-2">
@@ -106,7 +106,7 @@ function ShelfDetail({ shelf, layout, onClose }: { shelf: Shelf; layout: Warehou
           <td className="product-cell"><div className="product-name" title={r.name}>{shortName(r.name)}</div><div className="sku-code">{r.sku}{r.before !== r.after && <> · dari {r.before}</>}</div>{r.group && <div className="text-xs text-muted-foreground" title={r.group}>{shortName(r.group)}</div>}</td>
           <td><span className={`abc-badge ${kindTone[r.kind]}`}>{r.kind}</span></td>
           <td className="number-cell">{number(r.qty)}</td>
-          <td className="number-cell">{r.koliStatus === 'Koli' ? `${number(r.koli)} koli` : r.koliStatus === 'Keranjang' ? '1 krj' : '—'}</td>
+          <td className="number-cell">{r.koliStatus === 'Koli' ? `${number(r.koli)} koli` : r.koliStatus === 'Keranjang' ? '1 krj' : <span className="text-xs text-muted-foreground">{koliStatusLabel(r.koliStatus)}</span>}</td>
           <td className="text-xs">{r.capacityKoli != null ? <>maks {number(r.capacityKoli)} koli · {formatCm(r.usedCm)}<div className="text-muted-foreground">{r.capacityStatus}</div></> : <span className="text-muted-foreground">{r.capacityStatus}</span>}</td>
         </tr>; })}
       </tbody></table></div>
