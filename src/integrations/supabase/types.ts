@@ -77,6 +77,27 @@ export type Database = {
         }
         Relationships: []
       }
+      sku_combo_dataset: {
+        Row: {
+          data: Json
+          file_name: string
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          data: Json
+          file_name?: string
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          data?: Json
+          file_name?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sku_koli_sizes: {
         Row: {
           brand: string
