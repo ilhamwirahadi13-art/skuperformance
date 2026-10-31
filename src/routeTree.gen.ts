@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as KombinasiSkuRouteImport } from './routes/kombinasi-sku'
 import { Route as LayoutGudangRouteImport } from './routes/layout-gudang'
 import { Route as PcsPerKoliRouteImport } from './routes/pcs-per-koli'
 import { Route as UkuranKoliRouteImport } from './routes/ukuran-koli'
@@ -17,6 +18,11 @@ import { Route as UkuranKoliRouteImport } from './routes/ukuran-koli'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KombinasiSkuRoute = KombinasiSkuRouteImport.update({
+  id: '/kombinasi-sku',
+  path: '/kombinasi-sku',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LayoutGudangRoute = LayoutGudangRouteImport.update({
@@ -37,12 +43,14 @@ const UkuranKoliRoute = UkuranKoliRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/kombinasi-sku': typeof KombinasiSkuRoute
   '/layout-gudang': typeof LayoutGudangRoute
   '/pcs-per-koli': typeof PcsPerKoliRoute
   '/ukuran-koli': typeof UkuranKoliRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/kombinasi-sku': typeof KombinasiSkuRoute
   '/layout-gudang': typeof LayoutGudangRoute
   '/pcs-per-koli': typeof PcsPerKoliRoute
   '/ukuran-koli': typeof UkuranKoliRoute
@@ -50,20 +58,30 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/kombinasi-sku': typeof KombinasiSkuRoute
   '/layout-gudang': typeof LayoutGudangRoute
   '/pcs-per-koli': typeof PcsPerKoliRoute
   '/ukuran-koli': typeof UkuranKoliRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/layout-gudang' | '/pcs-per-koli' | '/ukuran-koli'
+  fullPaths:
+    '/' | '/kombinasi-sku' | '/layout-gudang' | '/pcs-per-koli' | '/ukuran-koli'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/layout-gudang' | '/pcs-per-koli' | '/ukuran-koli'
-  id: '__root__' | '/' | '/layout-gudang' | '/pcs-per-koli' | '/ukuran-koli'
+  to:
+    '/' | '/kombinasi-sku' | '/layout-gudang' | '/pcs-per-koli' | '/ukuran-koli'
+  id:
+    | '__root__'
+    | '/'
+    | '/kombinasi-sku'
+    | '/layout-gudang'
+    | '/pcs-per-koli'
+    | '/ukuran-koli'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  KombinasiSkuRoute: typeof KombinasiSkuRoute
   LayoutGudangRoute: typeof LayoutGudangRoute
   PcsPerKoliRoute: typeof PcsPerKoliRoute
   UkuranKoliRoute: typeof UkuranKoliRoute
@@ -76,6 +94,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/kombinasi-sku': {
+      id: '/kombinasi-sku'
+      path: '/kombinasi-sku'
+      fullPath: '/kombinasi-sku'
+      preLoaderRoute: typeof KombinasiSkuRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/layout-gudang': {
@@ -104,6 +129,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  KombinasiSkuRoute: KombinasiSkuRoute,
   LayoutGudangRoute: LayoutGudangRoute,
   PcsPerKoliRoute: PcsPerKoliRoute,
   UkuranKoliRoute: UkuranKoliRoute,
