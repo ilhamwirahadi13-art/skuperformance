@@ -1,0 +1,33 @@
+/** Excel (.xlsx/.xls) export transaction_line → teks CSV, supaya perhitungan computeAll tetap sama persis dengan versi CSV. */
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Nilai sel apa adanya; tanggal Excel menjadi yyyy-mm-dd hh:mm:ss agar ORDER_TIMESTAMP tetap terbaca. */
+export function cellText(value: unknown): string {
+  if (value == null) return '';
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())} ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`;
+  }
+  if (typeof value === 'number') return Number.isInteger(value) ? value.toFixed(0) : String(value);
+  return String(value);
+}
+
+const quote = (text: string) => (/[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text);
+
+export function rowsToCSV(rows: unknown[][]): string {
+  return rows.map(row => row.map(cell => quote(cellText(cell))).join(',')).join('\n');
+}
+
+export const isExcelFile = (name: string) => /\.(xlsx|xlsm|xls)$/i.test(name);
+
+/** Baca file dari laptop (CSV atau Excel lembar pertama) menjadi teks CSV. */
+export async function readComboFile(file: File): Promise<string> {
+  if (!isExcelFile(file.name)) return file.text();
+  const XLSX = await import('xlsx');
+  const book = XLSX.read(await file.arrayBuffer(), { cellDates: true });
+  const sheet = book.Sheets[book.SheetNames[0] ?? ''];
+  if (!sheet) throw new Error('Lembar data tidak ditemukan di file Excel.');
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: '', blankrows: false });
+  return rowsToCSV(rows);
+}
