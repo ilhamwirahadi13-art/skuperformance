@@ -26,4 +26,4 @@
 - [x] Koli per ambalan: clicking a heatmap cell shows a physical rack drawing with koli boxes and baskets per item position; click shows name and qty.
 - [x] Master Rack Configuration: rack 190×60 cm (1,14 m²), Non-Conveyor/Conveyor types, shelf clearance heights, koli capacity per shelf from P×L×T with rotation (Conveyor A2 depan max 1 koli), used/remaining capacity and placement status; no capacity without koli size.
 - [x] Kombinasi SKU tab: port of dashboardkombinasisku (Pareto kombinasi, SKU & slotting, Afinitas, Metode), CSV transaction_line upload saved to shared data, Excel export.
-- [x] Database Kombinasi SKU tab (Barcode Bundle, Barcode BOM, Nama SKU; template + bulk upload); Kombinasi SKU Excel export reduced to Bundle SKU + QTY (pcs).
+- [x] Kombinasi SKU Excel export reduced to Bundle SKU + QTY (pcs). Database Kombinasi tab removed on request.

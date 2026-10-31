@@ -92,6 +92,13 @@
       "when": 1793450702518,
       "tag": "0012_sku_combo_dataset_compressed",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793451147378,
+      "tag": "0013_deprecate_sku_bundles",
+      "breakpoints": true
     }
   ]
 }
