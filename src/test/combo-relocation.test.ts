@@ -59,6 +59,15 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
     expect(skus.map(sku => at(result, sku).slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(1)]);
   });
 
+  it('puts at most 10 keranjang on one shelf, the 11th goes to the shelf beside it', () => {
+    const skus = Array.from({ length: 11 }, (_, i) => `B${String(i).padStart(2, '0')}`);
+    const layout = [...racks(2), ...skus.map((sku, i) => slot(sku, 2, 1, 4 + i))];
+    const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 5])), [], Object.fromEntries(skus.map(sku => [sku, 12])));
+    expect(skus.slice(0, 10).every(sku => at(result, sku).slots[0]?.coordinate.startsWith('DAAL-1.3.'))).toBe(true);
+    expect(at(result, 'B09').slots[0]?.coordinate).toBe('DAAL-1.3.10');
+    expect(at(result, 'B10').slots[0]?.coordinate).toBe('DAAL-2.3.1');
+  });
+
   it('never mixes koli and keranjang on one shelf', () => {
     const layout = [...racks(2), slot('K', 2, 1, 4), slot('B', 2, 1, 5)];
     const result = pack(layout, { K: 2, B: 5 }, [], { K: 1, B: 12 });
