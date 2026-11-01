@@ -2,14 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Download, Search, Shuffle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { comboGroups, comboResultRows, comboSkuQtyRows, downloadComboMovesCsv, downloadComboResultCsv, planComboRelocation, skuPickCounts, type GroupStatus } from '@/lib/combo-relocation';
+import { comboGroups, comboResultRows, comboSkuQtyRows, downloadComboMovesCsv, downloadComboResultCsv, planComboPacking, skuPickCounts, type GroupStatus } from '@/lib/combo-relocation';
 import { ComboRelocationHeatmap } from '@/components/combo-relocation-heatmap';
 import { koliAisleKey, planKoli } from '@/lib/koli-plan';
+import type { ComboResultRow } from '@/lib/combo-relocation';
 import type { KoliSize } from '@/lib/koli-sizes';
 import { fetchKoliSizes } from '@/lib/koli-size-sync';
 import type { PackSize } from '@/lib/pack-sizes';
 import { fetchPackSizes } from '@/lib/pack-sync';
-import { capacityReport, DEFAULT_RACK_CONFIG, layoutShelfCounts, type RackConfig } from '@/lib/rack-capacity';
+import { DEFAULT_RACK_CONFIG, layoutShelfCounts, type RackConfig } from '@/lib/rack-capacity';
 import { fetchRackConfig } from '@/lib/rack-config-sync';
 import { RackConfigPanel } from '@/components/rack-config-panel';
 import { brandOptions, SCOPES, type ComboDataset } from '@/lib/sku-combo';
@@ -18,7 +19,7 @@ import { fetchSharedRows } from '@/lib/sync';
 import { locationLabel, number, shortName, zoneAisle, type LocationType, type WarehouseRow } from '@/lib/warehouse';
 
 const PAGE = 10;
-const statusTone: Record<GroupStatus, string> = { 'Dipindah': 'a', 'Sudah satu ambalan': 'b', 'Sebagian': 'c', 'Bentrok': 'c', 'Kurang dari 2 SKU di layout': 'c' };
+const statusTone: Record<GroupStatus, string> = { 'Satu ambalan': 'a', 'Sebagian': 'b', 'Kurang dari 2 SKU di layout': 'c' };
 
 function Pager({ page, count, total, onPage }: { page: number; count: number; total: number; onPage: (page: number) => void }) {
   return <div className="table-footer"><span>{total ? `${number((page - 1) * PAGE + 1)}–${number(Math.min(page * PAGE, total))}` : '0'} dari {number(total)}</span><div className="flex items-center gap-3"><Button variant="outline" size="icon" aria-label="Halaman sebelumnya" disabled={page === 1} onClick={() => onPage(page - 1)}><ChevronLeft /></Button><span>Halaman {page} dari {count}</span><Button variant="outline" size="icon" aria-label="Halaman berikutnya" disabled={page >= count} onClick={() => onPage(page + 1)}><ChevronRight /></Button></div></div>;
@@ -55,25 +56,22 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
   }, []);
 
   const brands = useMemo(() => data ? brandOptions(data).filter(b => b !== 'Semua brand') : [], [data]);
+  const layoutShelves = useMemo(() => layoutShelfCounts(layout ?? []), [layout]);
+  // Kebutuhan koli = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ 2 shift ÷ pcs per koli; di bawah isi satu koli = keranjang.
+  const koliSlots = useMemo(() => layout && data ? planKoli(layout, comboSkuQtyRows(data, scope), packs) : [], [layout, data, scope, packs]);
   const plan = useMemo(() => {
     if (!layout || !data) return null;
     const groups = comboGroups(data, scope, brand);
     // SKU aktif = ada qty di Kombinasi SKU (cakupan terpilih) atau ada sell out di Ringkasan; sisanya ke rak paling akhir.
     const active = new Set([...comboSkuQtyRows(data, scope), ...summaryRows].filter(row => row.qty > 0).map(row => row.sku));
-    return planComboRelocation(layout, groups, skuPickCounts(data, scope), { active, brand });
-  }, [layout, data, scope, brand, summaryRows]);
-
-  const layoutShelves = useMemo(() => layoutShelfCounts(layout ?? []), [layout]);
-  // Koli = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ pcs per koli; di bawah isi satu koli = keranjang.
-  const koliSlots = useMemo(() => plan && data ? planKoli(plan.after, comboSkuQtyRows(data, scope), packs) : [], [plan, data, scope, packs]);
-  const resultRows = useMemo(() => {
-    if (!plan || !layout?.length || !koliSlots.length) return [];
-    return comboResultRows(layout, plan, koliSlots, capacityReport(koliSlots, sizes, rackConfig, layoutShelves));
-  }, [plan, layout, koliSlots, sizes, rackConfig, layoutShelves]);
+    return planComboPacking(layout, groups, { koliSlots, sizes, config: rackConfig, layoutShelves, pickPo: skuPickCounts(data, scope), active, brand });
+  }, [layout, data, scope, brand, summaryRows, koliSlots, sizes, rackConfig, layoutShelves]);
+  const resultRows = useMemo(() => plan ? comboResultRows(plan) : [], [plan]);
   const overShelves = useMemo(() => new Set(resultRows.filter(r => r.shelfStatus === 'Tidak layak').map(r => r.shelfKey)).size, [resultRows]);
-  const toBack = useMemo(() => (plan?.outcomes ?? []).filter(o => o.kind === 'Ke rak akhir').length, [plan]);
+  const toBack = useMemo(() => (plan?.units ?? []).filter(u => u.outcome === 'Ke rak akhir').length, [plan]);
+  const unplaced = useMemo(() => resultRows.filter(r => r.kind === 'Tidak mendapat ambalan'), [resultRows]);
   const aisles = useMemo(() => [...new Set((layout ?? []).map(koliAisleKey))].sort(), [layout]);
-  const shownResult = useMemo(() => aisle === 'all' ? resultRows : resultRows.filter(r => koliAisleKey(layout![r.slot]!) === aisle), [resultRows, aisle, layout]);
+  const shownResult = useMemo(() => aisle === 'all' ? resultRows : resultRows.filter(r => r.aisleKey === aisle), [resultRows, aisle]);
   const aisleLabel = (key: string) => { const [type, letter] = key.split('|'); return `${locationLabel({ location_type: type as LocationType })} · Zona ${zoneAisle(letter)}`; };
 
   const q = search.trim().toLowerCase();
@@ -83,15 +81,15 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE));
   const safePage = Math.min(page, pageCount);
   const counts = useMemo(() => {
-    const out = { total: 0, done: 0, moved: 0, partial: 0 };
-    for (const r of plan?.results ?? []) { if (r.status === 'Kurang dari 2 SKU di layout') continue; out.total++; if (r.status === 'Sudah satu ambalan') out.done++; else if (r.status === 'Dipindah') out.moved++; else out.partial++; }
+    const out = { total: 0, done: 0, partial: 0 };
+    for (const r of plan?.results ?? []) { if (r.status === 'Kurang dari 2 SKU di layout') continue; out.total++; if (r.status === 'Satu ambalan') out.done++; else out.partial++; }
     return out;
   }, [plan]);
 
   return (
     <section className="ranking-section" id="kombinasi-rekomendasi">
       <div className="ranking-toolbar">
-        <div><h2 className="section-title">Rekomendasi perpindahan dari Kombinasi SKU</h2><p className="section-caption">SKU yang sering dipicking bersama disatukan dalam satu ambalan · SKU tanpa kombinasi/sell out ke rak paling akhir · posisi dari Layout Gudang · hanya dalam merek yang sama</p></div>
+        <div><h2 className="section-title">Rekomendasi perpindahan dari Kombinasi SKU</h2><p className="section-caption">Kebutuhan koli per shift satu SKU masuk satu ambalan · kombinasi disatukan dalam satu ambalan · SKU tanpa kombinasi/sell out ke rak paling akhir · Layout Gudang hanya untuk Before dan posisi rak/merek</p></div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={brand} onValueChange={value => { setBrand(value); setPage(1); }}><SelectTrigger className="w-40 bg-card text-xs" aria-label="Merek kombinasi"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua merek</SelectItem>{brands.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>
           <Select value={scope} onValueChange={value => { setScope(value); setPage(1); }}><SelectTrigger className="w-36 bg-card text-xs" aria-label="Cakupan PO"><SelectValue /></SelectTrigger><SelectContent>{SCOPES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>
@@ -107,9 +105,9 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
         <div className="metrics">
           {[
             { label: 'Kombinasi dianalisis', value: number(counts.total), foot: 'Pareto 80% + pasangan afinitas, ≥2 SKU ada di layout' },
-            { label: 'Sudah satu ambalan', value: number(counts.done), foot: 'Tidak perlu dipindah' },
-            { label: 'Perlu dipindah', value: number(counts.moved + counts.partial), foot: `${number(counts.partial)} hanya sebagian bisa disatukan` },
+            { label: 'Kombinasi satu ambalan', value: number(counts.done), foot: `${number(counts.partial)} hanya sebagian bisa disatukan` },
             { label: 'SKU berpindah', value: number(plan.moves.length), foot: `${number(toBack)} SKU tanpa kombinasi/sell out ke rak paling akhir` },
+            { label: 'Tidak mendapat ambalan', value: number(unplaced.length), foot: 'Kebutuhan per shift tidak muat / ambalan merek penuh' },
           ].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><Shuffle size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
         </div>
 
@@ -117,14 +115,15 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
 
         <div className="mb-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="text-sm font-semibold">Heatmap Before → After</h3><p className="text-xs text-muted-foreground">Before = Layout Gudang saat ini · After = hasil rekomendasi · semua ambalan ditampilkan, termasuk yang sudah satu ambalan dan yang tidak termasuk. Klik ambalan untuk detail per posisi.</p></div>
+            <div><h3 className="text-sm font-semibold">Heatmap Before → After</h3><p className="text-xs text-muted-foreground">Before = isi ambalan di Layout Gudang saat ini · After = susunan baru menurut kebutuhan koli per shift (urutan item disusun ulang). Klik ambalan untuk detail Before dan After.</p></div>
             <div className="flex flex-wrap items-center gap-2">
               <Select value={aisle} onValueChange={value => { setAisle(value); setSelectedShelf(null); }}><SelectTrigger className="w-52 bg-card text-xs" aria-label="Lorong heatmap"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua lorong</SelectItem>{aisles.map(a => <SelectItem key={a} value={a}>{aisleLabel(a)}</SelectItem>)}</SelectContent></Select>
               <Button size="sm" disabled={!shownResult.length} onClick={() => downloadComboResultCsv(shownResult, aisle === 'all' ? 'hasil-perpindahan-kombinasi.csv' : `hasil-perpindahan-${aisle.replace('|', '')}.csv`)}><Download />Unduh hasil (koordinat + kapasitas)</Button>
             </div>
           </div>
           <ComboRelocationHeatmap layout={layout} rows={shownResult} aisle={aisle} selected={selectedShelf} onSelect={setSelectedShelf} />
-          <p className="data-note">Koli = qty SKU di Kombinasi SKU ({scope}) ÷ 30 hari (rak diisi untuk 1 hari) ÷ pcs per koli, dibulatkan ke atas; jika di bawah isi satu koli dihitung 1 keranjang. Kapasitas dihitung di koordinat After menurut Master Rack Configuration; SKU tanpa ukuran koli memakai ukuran default 26 × 18 × 16 cm. SKU yang tidak ada di kombinasi maupun sell out ditukar ke rak paling akhir (nomor rak terbesar, ambalan 1 terakhir) dalam merek dan lorong yang sama.{overShelves > 0 && <> <strong>{number(overShelves)} ambalan</strong> melebihi kapasitas setelah rekomendasi (ditandai ⚠).</>}</p>
+          {unplaced.length > 0 && <UnplacedList rows={aisle === 'all' ? unplaced : unplaced.filter(r => r.aisleKey === aisle)} />}
+          <p className="data-note">Koli per shift = qty SKU di Kombinasi SKU ({scope}) per bulan ÷ 30 hari ÷ 2 shift ÷ pcs per koli, dibulatkan ke atas; jika di bawah isi satu koli dihitung 1 keranjang. Rak di-replenish setiap shift. Seluruh koli satu SKU harus muat dalam satu ambalan: panjang rak 190 cm ÷ L koli, lebar 60 cm ÷ P koli, jarak bersih ÷ T koli (Master Rack Configuration); SKU tanpa ukuran koli memakai 26 × 18 × 16 cm. Ambalan diisi dari rak terdepan dengan urutan ambalan 3 &gt; 2 &gt; 4 &gt; 1, hanya di ambalan merek yang sama; koli dan keranjang tidak dicampur. Keranjang dan SKU tanpa kebutuhan dihitung per posisi sebanyak posisi ambalan itu di Layout Gudang. SKU yang tidak ada di kombinasi maupun sell out diisi dari rak paling akhir.{overShelves > 0 && <> <strong>{number(overShelves)} ambalan</strong> melebihi kapasitas (ditandai ⚠).</>}</p>
           {!packs.length && <p className="data-note">Pcs per koli belum diisi, jadi koli belum bisa dihitung. Isi di tab Pcs per Koli.</p>}
         </div>
 
@@ -161,8 +160,26 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
           </tbody></table></div>
         )}
         <Pager page={safePage} count={pageCount} total={list.length} onPage={setPage} />
-        <p className="data-note">Simulasi saja — data Layout Gudang tidak berubah. Kombinasi diproses dari PO terbesar; ambalan tujuan = ambalan yang sudah memuat anggota kombinasi terbanyak. SKU di ambalan tujuan yang ditukar adalah SKU merek sama yang paling jarang dipicking. Kombinasi yang sudah disatukan dikunci agar tidak tergeser kombinasi berikutnya. Display, Storage dan Promotion tidak dicampur.</p>
+        <p className="data-note">Simulasi saja — data Layout Gudang tidak berubah. Kombinasi diproses dari PO terbesar dan ditaruh di ambalan terdepan yang muat untuk semua anggotanya; SKU lain diurutkan dari yang paling sering dipicking. Display, Storage dan Promotion tidak dicampur.</p>
       </>}
     </section>
+  );
+}
+
+function UnplacedList({ rows }: { rows: ComboResultRow[] }) {
+  if (!rows.length) return null;
+  return (
+    <div className="mt-4 rounded-md border bg-card p-3">
+      <div className="mb-2 text-sm font-semibold">Tidak mendapat ambalan ({number(rows.length)} SKU)</div>
+      <div className="table-scroll"><table className="sku-table"><thead><tr><th>Produk / SKU</th><th>Before</th><th className="number-cell">Kebutuhan per shift</th><th>Alasan</th></tr></thead><tbody>
+        {rows.slice(0, 50).map(r => <tr key={`${r.sku}-${r.aisleKey}`}>
+          <td className="product-cell"><div className="product-name" title={r.name}>{shortName(r.name)}</div><div className="sku-code">{r.sku}</div></td>
+          <td className="font-mono text-xs">{r.before}</td>
+          <td className="number-cell">{r.koliStatus === 'Koli' ? `${number(r.koli)} koli` : r.koliStatus === 'Keranjang' ? '1 krj' : '—'}<div className="text-xs text-muted-foreground">{number(r.comboQty)} pcs</div></td>
+          <td className="text-xs">{r.reason}</td>
+        </tr>)}
+      </tbody></table></div>
+      {rows.length > 50 && <p className="mt-2 text-xs text-muted-foreground">50 pertama ditampilkan; semuanya ada di file unduhan.</p>}
+    </div>
   );
 }
