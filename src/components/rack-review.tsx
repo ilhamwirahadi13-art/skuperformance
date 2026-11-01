@@ -62,9 +62,8 @@ export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly, s
     return { racks, maxRack: Math.max(0, ...racks.map(rack => rack.qty)) };
   }, [rows, fullDataset]);
   const zone = rows[0]?.zone ?? '';
-  // Kelompok heatmap bisa berisi Display (D) dan Promotion Display (L) — satu heatmap berlabel Display.
-  const types = new Set(rows.map(row => row.location_type ?? 'D'));
-  const location = types.size === 1 ? locationLabel({ location_type: [...types][0] ?? 'D' }) : 'Display';
+  // Display (D) dan Promotion Display (L) satu rak fisik — satu heatmap.
+  const location = physicalLocationLabel(rows[0]?.location_type);
   const [side, setSide] = useState('all');
   const [selectedKey, setSelectedKey] = useState(racks[0]?.key ?? '');
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
