@@ -1,8 +1,9 @@
 import type { ComboDataset } from '@/lib/sku-combo';
 import { coordinateLabel, physicalLocation, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
-import { physicalShelfKey, type KoliSlot, type KoliStatus } from '@/lib/koli-plan';
+import { physicalShelfKey, planKoli, type KoliSlot, type KoliStatus } from '@/lib/koli-plan';
+import type { PackSize } from '@/lib/pack-sizes';
 import { defaultKoliSize, type KoliSize } from '@/lib/koli-sizes';
-import { capacityReport, RACK_LENGTH_CM, slotCapacity, type RackConfig, type RackType, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
+import { capacityReport, layoutShelfCounts, RACK_LENGTH_CM, slotCapacity, type RackConfig, type RackType, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
 
 /** Satu kelompok SKU yang sering dipicking bersama (kombinasi Pareto 80% atau pasangan afinitas). */
 export type ComboGroup = { key: string; brand: string; source: 'Pareto 80%' | 'Afinitas' | 'Pareto 80% + Afinitas'; label: string; skus: string[]; po: number };
@@ -344,4 +345,16 @@ export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil
   const link = document.createElement('a');
   link.href = url; link.download = filename; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** Semua masukan rekomendasi Kombinasi SKU dalam satu panggilan, agar Ringkasan dan heatmap picking Layout Gudang memakai hasil yang sama. */
+export function buildComboPlan(input: { layout: WarehouseRow[]; data: ComboDataset; scope: string; brand?: string; summaryRows: WarehouseRow[]; packs: PackSize[]; sizes: KoliSize[]; config: RackConfig }) {
+  const { layout, data, scope, brand = 'all', summaryRows, packs, sizes, config } = input;
+  const layoutShelves = layoutShelfCounts(layout);
+  // Kebutuhan koli = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ 2 shift ÷ pcs per koli; di bawah isi satu koli = keranjang.
+  const koliSlots = planKoli(layout, comboSkuQtyRows(data, scope), packs);
+  // SKU aktif = ada qty di Kombinasi SKU (cakupan terpilih) atau ada sell out di Ringkasan; sisanya ke rak paling akhir.
+  const active = new Set([...comboSkuQtyRows(data, scope), ...summaryRows].filter(row => row.qty > 0).map(row => row.sku));
+  const plan = planComboPacking(layout, comboGroups(data, scope, brand), { koliSlots, sizes, config, layoutShelves, pickPo: skuPickCounts(data, scope), active, brand });
+  return { koliSlots, layoutShelves, plan };
 }
