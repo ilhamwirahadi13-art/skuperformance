@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Download, Layers, Package, Search, ShoppingBasket } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Layers, Package, Search, ShoppingBasket } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -7,11 +7,9 @@ import { KoliHeatmap } from '@/components/koli-heatmap';
 import { KoliRackAisles, KoliRackVisual } from '@/components/koli-rack-visual';
 import { arrangeBySize, koliAisleKey, koliPerShelf, physicalShelfKey, planKoli, separateKoli, shelfKind, type KoliSlot } from '@/lib/koli-plan';
 import { fetchPackSizes } from '@/lib/pack-sync';
-import { RackConfigPanel } from '@/components/rack-config-panel';
-import { ManualPlacementPanel, ShelfCapacityLine } from '@/components/manual-placement';
-import { toast } from 'sonner';
-import { applyManualPlacements, capacityReport, layoutShelfCounts, DEFAULT_RACK_CONFIG, formatCm, rackTypeOf, type ManualPlacement, type RackConfig, type SlotCapacity } from '@/lib/rack-capacity';
-import { clearManualPlacements, deleteManualPlacement, fetchManualPlacements, fetchRackConfig, saveManualPlacement } from '@/lib/rack-config-sync';
+import { ShelfCapacityLine } from '@/components/manual-placement';
+import { capacityReport, layoutShelfCounts, DEFAULT_RACK_CONFIG, formatCm, rackTypeOf, type RackConfig, type SlotCapacity } from '@/lib/rack-capacity';
+import { fetchRackConfig } from '@/lib/rack-config-sync';
 import { fetchKoliSizes } from '@/lib/koli-size-sync';
 import type { KoliSize } from '@/lib/koli-sizes';
 import type { PackSize } from '@/lib/pack-sizes';
@@ -20,15 +18,6 @@ import { locationKey, number, shortName, type WarehouseRow } from '@/lib/warehou
 
 const PAGE = 15;
 const statusClass: Record<KoliSlot['status'], string> = { Koli: 'a', Keranjang: 'b', 'Tanpa isi koli': 'c', 'Tanpa sell out': 'c' };
-
-function exportMovesCsv(slots: KoliSlot[]) {
-  const lines = [['Barcode', 'Nama produk', 'Koordinat lama', 'Koordinat baru', 'Keterangan'], ...slots.map(slot => [slot.sku, slot.name, slot.from ?? '', slot.coordinate, slot.status])];
-  const csv = lines.map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
-  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url; link.download = 'perpindahan-koli-keranjang.csv'; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
 
 function exportCsv(slots: KoliSlot[], caps: Map<KoliSlot, SlotCapacity>) {
   const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out per bulan (pcs)', 'Kebutuhan per shift (pcs)', 'Pcs per koli', 'Jumlah', 'Keterangan', 'Tipe rak', 'Jarak bersih (cm)', 'Panjang rak dipakai (cm)', 'Kapasitas maks (koli)', 'Status kapasitas'],
@@ -53,20 +42,11 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   const [cell, setCell] = useState<string | null>(null);
   const [view, setView] = useState<'gambar' | 'tabel'>('gambar');
   const [config, setConfig] = useState<RackConfig>(DEFAULT_RACK_CONFIG);
-  const [placements, setPlacements] = useState<ManualPlacement[]>([]);
-  const applyPlacement = async (placement: ManualPlacement) => {
-    try { await saveManualPlacement(placement); setPlacements(list => [...list.filter(p => p.originKey !== placement.originKey), placement]); toast.success('Penempatan manual tersimpan'); }
-    catch { toast.error('Penempatan manual gagal disimpan. Coba lagi.'); }
-  };
-  const removePlacement = async (originKey: string) => {
-    try { await deleteManualPlacement(originKey); setPlacements(list => list.filter(p => p.originKey !== originKey)); }
-    catch { toast.error('Penempatan manual gagal dihapus. Coba lagi.'); }
-  };
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchSharedRows('summary'), fetchPackSizes(), fetchKoliSizes().catch(() => [] as KoliSize[]), fetchRackConfig(), fetchManualPlacements().catch(() => [] as ManualPlacement[])])
-      .then(([summary, packSizes, koliSizes, rackConfig, manualPlacements]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setSizes(koliSizes); setConfig(rackConfig); setPlacements(manualPlacements); setState('ready'); } })
+    Promise.all([fetchSharedRows('summary'), fetchPackSizes(), fetchKoliSizes().catch(() => [] as KoliSize[]), fetchRackConfig()])
+      .then(([summary, packSizes, koliSizes, rackConfig]) => { if (!cancelled) { setSummaryRows(summary); setPacks(packSizes); setSizes(koliSizes); setConfig(rackConfig); setState('ready'); } })
       .catch(() => { if (!cancelled) setState('error'); });
     return () => { cancelled = true; };
   }, []);
@@ -78,13 +58,11 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   // Selalu tampilkan penempatan yang sudah dipisah: tidak ada ambalan campur koli & keranjang.
   // Lalu SKU koli dengan ukuran koli terbesar ditaruh di ambalan 3 > 2 > 4 > 1 (hanya antar slot koli).
   const arranged = useMemo(() => arrangeBySize(separation.after, sizes), [separation, sizes]);
-  // Penempatan manual (simulasi) diterapkan terakhir; kapasitas dihitung dari Master Rack Configuration.
-  const manual = useMemo(() => applyManualPlacements(arranged, placements), [arranged, placements]);
-  const shownSlots = manual.slots;
+  // Kapasitas tetap dihitung dari konfigurasi rak yang tersimpan.
+  const shownSlots = arranged;
   // Jumlah ambalan per rak dibaca dari Layout Gudang (struktur layout tidak diubah).
   const layoutShelves = useMemo(() => layoutShelfCounts(fullDataset), [fullDataset]);
   const report = useMemo(() => capacityReport(shownSlots, sizes, config, layoutShelves), [shownSlots, sizes, config, layoutShelves]);
-  const evaluate = useCallback((next: ManualPlacement[]) => { const result = applyManualPlacements(arranged, next); return { slots: result.slots, ...capacityReport(result.slots, sizes, config, layoutShelves) }; }, [arranged, sizes, config, layoutShelves]);
   const conveyorRacks = useMemo(() => new Set(Object.entries(config.racks).filter(([, setting]) => setting.type === 'Conveyor').map(([id]) => id)), [config]);
   const scopeKeys = useMemo(() => new Set(rows.map(locationKey)), [rows]);
   const scopedSlots = useMemo(() => shownSlots.filter(slot => scopeKeys.has(slot.originKey ?? locationKey(slot))), [shownSlots, scopeKeys]);
@@ -154,9 +132,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
         {totals.missing > 0 && <p className="mb-4 text-xs text-muted-foreground">{number(totals.missing)} SKU belum punya pcs per koli — lengkapi di tab <Link to="/pcs-per-koli" className="font-medium text-primary underline">Pcs per Koli</Link>.</p>}
         <p className="mb-4 text-xs text-muted-foreground">Ukuran koli: koli terbesar ditaruh di ambalan 3, lalu 2, 4, dan 1 terakhir (hanya antar ambalan koli).{sizes.length ? ` ${number(totals.noSize)} SKU koli belum punya ukuran dan tetap di tempatnya (kapasitasnya memakai ukuran default 26 × 18 × 16 cm)` : ' Belum ada data ukuran koli; kapasitas memakai ukuran default 26 × 18 × 16 cm'} — lengkapi di tab <Link to="/ukuran-koli" className="font-medium text-primary underline">Ukuran Koli</Link>.</p>
 
-        <RackConfigPanel config={config} slots={allSlots} layoutShelves={layoutShelves} onSaved={setConfig} />
         <p className="mb-4 text-xs text-muted-foreground">Kapasitas ambalan (panjang 190 cm × lebar 60 cm, tinggi = jarak bersih): <b>{number(capacityTotals.layak)}</b> layak · <b className={capacityTotals.tidak ? 'text-destructive' : ''}>{number(capacityTotals.tidak)}</b> tidak layak · <b>{number(capacityTotals.belum)}</b> belum lengkap (ukuran koli atau jarak bersih belum diisi). Keranjang tidak dihitung karena ukurannya belum ada.</p>
-        {manual.errors.length > 0 && <p className="mb-3 text-xs text-destructive">{manual.errors.join(' · ')}</p>}
 
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <span className="abc-badge">Koli & keranjang terpisah · koli besar di ambalan 3 &gt; 2 &gt; 4 &gt; 1</span>
@@ -184,7 +160,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
               {<td className="text-xs text-muted-foreground">{slot.from !== slot.coordinate ? slot.from : 'tetap'}</td>}
               <td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td>
               <td className="number-cell font-semibold">{slot.koli ? `${number(slot.koli)} koli` : slot.keranjang ? '1 keranjang' : '—'}</td>
-              <td className="whitespace-nowrap"><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span>{slot.sizeClass && <span className="ml-1 text-xs text-muted-foreground">Koli {slot.sizeClass.toLowerCase()}</span>}{slot.manual && <span className="ml-1 text-xs text-primary">manual</span>}</td>
+              <td className="whitespace-nowrap"><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span>{slot.sizeClass && <span className="ml-1 text-xs text-muted-foreground">Koli {slot.sizeClass.toLowerCase()}</span>}</td>
               {(() => { const cap = report.slotCaps.get(slot); return <>
                 <td className="number-cell">{cap?.widthCm ? formatCm(cap.widthCm) : '—'}</td>
                 <td className="number-cell">{cap?.capacityKoli != null ? number(cap.capacityKoli) : '—'}</td>
@@ -192,19 +168,6 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
               </>; })()}
             </tr>)}</tbody>
           </table></div>
-        </div>}
-        <ManualPlacementPanel slots={aisleSlots} placements={placements} config={config} onApply={applyPlacement} onRemove={removePlacement} evaluate={evaluate}
-          onClear={async () => { const keys = placements.map(p => p.originKey); try { await clearManualPlacements(keys); setPlacements([]); } catch { toast.error('Penempatan manual gagal dihapus. Coba lagi.'); } }} />
-        {<div className="mb-6 mt-4">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Perpindahan SKU ({number(moves.length)})</h3><Button variant="outline" size="sm" disabled={!moves.length} onClick={() => exportMovesCsv(moves)}><Download />Unduh perpindahan</Button></div>
-          {moves.length ? <div className="table-scroll max-h-80 overflow-y-auto"><table className="sku-table">
-            <thead><tr><th>Produk / SKU</th><th>Pindah</th><th>Keterangan</th></tr></thead>
-            <tbody>{moves.map(slot => <tr key={`${slot.from}-${slot.sku}`}>
-              <td className="product-cell"><div className="product-name" title={slot.name}>{shortName(slot.name)}</div><div className="sku-code">{slot.sku}</div></td>
-              <td className="whitespace-nowrap text-xs"><span className="text-muted-foreground">{slot.from}</span> <ArrowRight size={12} className="inline" /> <span className="font-semibold">{slot.coordinate}</span></td>
-              <td className="whitespace-nowrap"><span className={`abc-badge ${statusClass[slot.status]}`}>{slot.status}</span>{slot.sizeClass && <span className="ml-1 text-xs text-muted-foreground">Koli {slot.sizeClass.toLowerCase()}</span>}</td>
-            </tr>)}</tbody>
-          </table></div> : <p className="text-xs text-muted-foreground">Tidak ada SKU yang perlu dipindah.</p>}
         </div>}
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
