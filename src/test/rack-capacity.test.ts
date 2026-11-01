@@ -43,8 +43,8 @@ describe('master rack configuration', () => {
     expect(result.capacityKoli).toBeNull();
   });
 
-  it('memutar koli bila menghemat panjang rak', () => {
-    // 20 × 50 × 30 cm, 6 koli, jarak bersih 37: diputar 50 × 20 → 3 baris ke dalam → 2 lajur × 50 = 100 cm.
+  it('panjang rak 190 cm dibagi L koli, lebar rak 60 cm dibagi P koli', () => {
+    // P 20 × L 50 × T 30 cm, 6 koli, jarak bersih 37: 60 ÷ 20 = 3 ke dalam, 190 ÷ 50 = 3 lajur → 2 lajur × 50 = 100 cm.
     const result = slotCapacity(koli('A', 1, 6), size('A', 20, 50, 30), DEFAULT_RACK_CONFIG, layout4);
     expect(result.widthCm).toBe(100);
     expect(result.orientation).toEqual({ along: 50, deep: 20, high: 30 });
@@ -55,9 +55,9 @@ describe('master rack configuration', () => {
   it('Conveyor Ambalan 2: Depan maksimal 1 koli, sisanya di Belakang sesuai dimensi koli', () => {
     const result = slotCapacity(koli('A', 2, 4), size('A', 30, 20, 15), conveyor(), layout4);
     expect(result.rackType).toBe('Conveyor');
-    expect(result.front).toMatchObject({ koli: 1, clearanceCm: 20, depthCm: 20 });
-    // Belakang 40 cm × (60 − 20) cm: 2 ke dalam × 2 tumpuk per lajur → 3 koli muat dalam 1 lajur × 30 cm.
-    expect(result.back).toMatchObject({ koli: 3, clearanceCm: 40, depthCm: 40, widthCm: 30 });
+    expect(result.front).toMatchObject({ koli: 1, clearanceCm: 20, depthCm: 30 });
+    // Belakang 40 cm × (60 − 30) cm: 1 ke dalam (P 30) × 2 tumpuk per lajur → 3 koli = 2 lajur × L 20 = 40 cm.
+    expect(result.back).toMatchObject({ koli: 3, clearanceCm: 40, depthCm: 30, widthCm: 40 });
     expect(result.status).toBe('Layak');
   });
 
@@ -77,7 +77,8 @@ describe('master rack configuration', () => {
     const slots = [koli('A', 1, 3, 1), koli('B', 1, 3, 2)];
     const { shelfCaps } = capacityReport(slots, [size('A', 40, 60, 30), size('B', 40, 60, 30)], DEFAULT_RACK_CONFIG, layout4);
     const shelf = [...shelfCaps.values()][0]!;
-    expect(shelf.usedCm).toBe(240);
+    // L 60 cm sepanjang rak: 3 lajur × 60 cm per SKU → 360 cm.
+    expect(shelf.usedCm).toBe(360);
     expect(shelf.remainingCm).toBe(0);
     expect(shelf.status).toBe('Tidak layak');
   });
@@ -86,7 +87,7 @@ describe('master rack configuration', () => {
     const slots = [koli('A', 2, 1, 1, 1, 'Depan'), koli('B', 2, 2, 2, 1, 'Belakang')];
     const { shelfCaps } = capacityReport(slots, [size('A', 30, 20, 15), size('B', 30, 20, 15)], conveyor(), layout4);
     const shelf = [...shelfCaps.values()][0]!;
-    expect(shelf.areas?.depan.usedCm).toBe(30);
+    expect(shelf.areas?.depan.usedCm).toBe(20);
     expect(shelf.areas?.belakang.usedCm).toBe(20);
   });
 
@@ -99,6 +100,13 @@ describe('master rack configuration', () => {
 });
 
 describe('ukuran koli default', () => {
+  it('26 × 18 × 16 cm di rak 4 ambalan (37 cm): 190 ÷ 18 = 10 lajur, 60 ÷ 26 = 2 ke dalam, 37 ÷ 16 = 2 tumpuk → 40 koli', () => {
+    const result = slotCapacity(koli('A', 1, 4), size('A', 26, 18, 16), DEFAULT_RACK_CONFIG, layout4);
+    expect(result.orientation).toEqual({ along: 18, deep: 26, high: 16 });
+    expect(result.capacityKoli).toBe(40);
+    expect(result.widthCm).toBe(18);
+  });
+
   it('uses 26 × 18 × 16 cm when a SKU has no koli size', async () => {
     const { capacityReport } = await import('@/lib/rack-capacity');
     const slot = koli('A', 1, 3);

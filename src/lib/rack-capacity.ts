@@ -23,7 +23,7 @@ export type RackConfig = {
   conveyorClearance: Record<ConveyorShelf, number | null>;
   /** Opsional: kedalaman area Depan Conveyor Ambalan 2 (cm). Kosong = sedalam koli yang ditaruh di depan. */
   conveyorFrontDepthCm: number | null;
-  /** true: koli boleh dibalik (tinggi berubah); false: hanya diputar mendatar. */
+  /** true: koli boleh dibalik (tinggi berubah); false: orientasi tetap L sepanjang rak, P ke dalam, T tinggi. */
   allowTipping: boolean;
   /** Pengaturan per rak (`rackId`); rak tanpa pengaturan = Non-Conveyor dengan jumlah ambalan dari layout. */
   racks: Record<string, RackSetting>;
@@ -86,7 +86,8 @@ export type Orientation = { along: number; deep: number; high: number };
 
 export function orientations(size: Pick<KoliSize, 'length_cm' | 'width_cm' | 'height_cm'>, allowTipping: boolean): Orientation[] {
   const { length_cm: p, width_cm: l, height_cm: t } = size;
-  const list: [number, number, number][] = allowTipping ? [[p, l, t], [l, p, t], [p, t, l], [t, p, l], [l, t, p], [t, l, p]] : [[p, l, t], [l, p, t]];
+  // Aturan tetap: L koli sepanjang rak (190 cm ÷ L), P koli ke dalam rak (60 cm ÷ P), T = tinggi.
+  const list: [number, number, number][] = allowTipping ? [[l, p, t], [p, l, t], [p, t, l], [t, p, l], [l, t, p], [t, l, p]] : [[l, p, t]];
   const seen = new Set<string>();
   return list.filter(o => { const key = o.join('x'); if (seen.has(key)) return false; seen.add(key); return true; }).map(([along, deep, high]) => ({ along, deep, high }));
 }
