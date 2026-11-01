@@ -1,44 +1,77 @@
 import { describe, expect, it } from 'vitest';
 import type { WarehouseRow } from '@/lib/warehouse';
-import { comboGroups, planComboRelocation, type ComboGroup } from '@/lib/combo-relocation';
+import { comboGroups, planComboPacking, type ComboGroup } from '@/lib/combo-relocation';
+import { planKoli } from '@/lib/koli-plan';
+import { DEFAULT_RACK_CONFIG, layoutShelfCounts } from '@/lib/rack-capacity';
 import type { ComboDataset } from '@/lib/sku-combo';
 
 const slot = (sku: string, rack: number, shelving: number, item_position: number, brand = 'Wardah', location_type: WarehouseRow['location_type'] = 'D'): WarehouseRow =>
   ({ sku, name: sku, brand, location_type, zone: 'AA', side: 'L', rack, shelving, item_position, qty: 10 });
 const group = (skus: string[], po = 100, brand = 'WARDAH'): ComboGroup => ({ key: skus.join('+'), brand, source: 'Pareto 80%', label: skus.join(' + '), skus, po });
+/** Rak 1–n dengan 4 ambalan (jarak bersih 37 cm) berisi SKU pengisi tanpa kebutuhan. */
+const racks = (count: number, brand = 'Wardah') => Array.from({ length: count }, (_, r) => [1, 2, 3, 4].flatMap(shelving => [1, 2, 3].map(pos => slot(`F${r + 1}${shelving}${pos}`, r + 1, shelving, pos, brand)))).flat();
+/** need = pcs per shift; pcs per koli 1 → koli = need. Ukuran default 26 × 18 × 16 cm. */
+function pack(layout: WarehouseRow[], need: Record<string, number>, groups: ComboGroup[] = [], perKoli: Record<string, number> = {}) {
+  const qty = Object.entries(need).map(([sku, value]) => ({ ...slot(sku, 0, 0, 0), qty: value }));
+  const packs = Object.keys(need).map(sku => ({ sku, pcs_per_koli: perKoli[sku] ?? 1 })) as never;
+  const koliSlots = planKoli(layout, qty, packs, 1);
+  return planComboPacking(layout, groups, { koliSlots, sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout), active: new Set(Object.keys(need)) });
+}
+const at = (result: ReturnType<typeof pack>, sku: string) => result.units.find(u => u.sku === sku)!;
 
-describe('Rekomendasi perpindahan dari kombinasi SKU', () => {
-  it('collects every SKU of a combination on one shelf by swapping positions', () => {
-    const layout = [slot('A', 1, 3, 1), slot('X', 1, 3, 2), slot('B', 5, 1, 1)];
-    const { results, moves } = planComboRelocation(layout, [group(['A', 'B'])]);
-    expect(results[0]?.status).toBe('Dipindah');
-    expect(moves.find(m => m.sku === 'B')).toMatchObject({ from: 'DAAL-5.1.1', to: 'DAAL-1.3.2' });
-    expect(moves.find(m => m.sku === 'X')).toMatchObject({ from: 'DAAL-1.3.2', to: 'DAAL-5.1.1' });
+describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', () => {
+  it('puts all per-shift koli of one SKU on a single shelf, even when the layout has it in several positions', () => {
+    const layout = [...racks(3), slot('A', 2, 1, 4), slot('A', 3, 4, 4)];
+    const unit = at(pack(layout, { A: 6 }), 'A');
+    expect(unit.slots).toHaveLength(1);
+    expect(unit.slots[0]).toMatchObject({ koli: 6, status: 'Koli' });
   });
 
-  it('only swaps with a SKU of the same brand', () => {
-    const layout = [slot('A', 1, 3, 1), slot('X', 1, 3, 2, 'Emina'), slot('B', 5, 1, 1)];
-    const { results, moves } = planComboRelocation(layout, [group(['A', 'B'])]);
-    expect(moves).toHaveLength(0);
-    expect(results[0]?.status).toBe('Sebagian');
+  it('places a combination together on the front-most shelf, ambalan 3 first', () => {
+    const layout = [...racks(5), slot('A', 5, 1, 4), slot('B', 4, 4, 4)];
+    const result = pack(layout, { A: 2, B: 2 }, [group(['A', 'B'])]);
+    expect(at(result, 'A').slots[0]?.coordinate).toBe('DAAL-1.3.1');
+    expect(at(result, 'B').slots[0]?.coordinate).toBe('DAAL-1.3.2');
+    expect(result.results[0]?.status).toBe('Satu ambalan');
+    expect(at(result, 'A').outcome).toBe('Satu ambalan kombinasi');
   });
 
-  it('reports a combination already on one shelf without moves', () => {
-    const { results, moves } = planComboRelocation([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], [group(['A', 'B'])]);
-    expect(results[0]?.status).toBe('Sudah satu ambalan');
-    expect(moves).toHaveLength(0);
+  it('reports a SKU whose per-shift koli do not fit in one shelf instead of splitting it', () => {
+    // 26 × 18 × 16 cm di jarak bersih 37 cm: 190 ÷ 18 = 10 lajur × (60 ÷ 26 = 2) × (37 ÷ 16 = 2) = 40 koli per ambalan.
+    const layout = [...racks(2), slot('A', 1, 3, 4)];
+    const fits = at(pack(layout, { A: 40 }), 'A');
+    const tooMany = at(pack(layout, { A: 41 }), 'A');
+    expect(fits.slots).toHaveLength(1);
+    expect(tooMany.outcome).toBe('Tidak mendapat ambalan');
+    expect(tooMany.slots).toHaveLength(0);
   });
 
-  it('keeps an earlier (higher PO) combination locked in place', () => {
-    const layout = [slot('A', 1, 3, 1), slot('B', 1, 3, 2), slot('C', 5, 1, 1)];
-    const { moves } = planComboRelocation(layout, [group(['A', 'B'], 200), group(['B', 'C'], 50)]);
-    expect(moves.some(m => m.sku === 'A' || m.sku === 'B')).toBe(false);
+  it('does not exceed the 190 cm shelf length when filling a shelf', () => {
+    // 24 koli = 6 lajur × 18 cm = 108 cm; dua SKU = 216 cm > 190 cm → ambalan berbeda.
+    const layout = [...racks(2), slot('A', 2, 1, 4), slot('B', 2, 1, 5)];
+    const result = pack(layout, { A: 24, B: 24 });
+    expect(at(result, 'A').shelf).not.toBe(at(result, 'B').shelf);
   });
 
-  it('never mixes Display and Storage locations', () => {
-    const layout = [slot('A', 1, 3, 1), slot('X', 1, 3, 2), slot('B', 5, 1, 1, 'Wardah', 'S')];
-    const { moves } = planComboRelocation(layout, [group(['A', 'B'])]);
-    expect(moves).toHaveLength(0);
+  it('never mixes koli and keranjang on one shelf', () => {
+    const layout = [...racks(2), slot('K', 2, 1, 4), slot('B', 2, 1, 5)];
+    const result = pack(layout, { K: 2, B: 5 }, [], { K: 1, B: 12 });
+    expect(at(result, 'B').status).toBe('Keranjang');
+    expect(at(result, 'K').shelf).not.toBe(at(result, 'B').shelf);
+  });
+
+  it('puts SKUs without combination or sell out on the last racks', () => {
+    const result = pack([...racks(4), slot('A', 4, 1, 4)], { A: 1 });
+    expect(at(result, 'A').slots[0]?.rack).toBe(1);
+    expect(at(result, 'F113').slots[0]?.rack).toBe(4);
+    expect(at(result, 'F113').outcome).toBe('Ke rak akhir');
+  });
+
+  it('only uses shelves of the same brand and never mixes Display and Storage', () => {
+    const layout = [...racks(1, 'Emina'), ...racks(2).map(r => ({ ...r, rack: r.rack + 1, sku: `W${r.sku}` })), slot('A', 3, 1, 4), slot('S', 1, 3, 1, 'Wardah', 'S')];
+    const result = pack(layout, { A: 1, S: 1 });
+    expect(at(result, 'A').slots[0]?.rack).toBe(2);
+    expect(at(result, 'S').slots[0]?.location_type).toBe('S');
   });
 
   it('uses both Pareto 80% combinations and affinity pairs, merging duplicates', () => {
@@ -58,18 +91,6 @@ describe('Rekomendasi perpindahan dari kombinasi SKU', () => {
   });
 });
 
-describe('Heatmap Before → After kombinasi', () => {
-  it('labels every layout slot: moved in, swapped, already on one shelf, or not included', () => {
-    const layout = [slot('A', 1, 3, 1), slot('X', 1, 3, 2), slot('B', 5, 1, 1), slot('C', 2, 3, 1), slot('D', 2, 3, 2), slot('Z', 9, 1, 1)];
-    const { outcomes, after } = planComboRelocation(layout, [group(['A', 'B']), group(['C', 'D'], 50)]);
-    expect(outcomes).toHaveLength(layout.length);
-    expect(after[1]?.sku).toBe('B');
-    expect(outcomes[1]).toMatchObject({ kind: 'Dipindah', from: 2 });
-    expect(outcomes[2]).toMatchObject({ kind: 'Tukar posisi', from: 1 });
-    expect(outcomes[0]?.kind).toBe('Sudah satu ambalan');
-    expect(outcomes[3]).toMatchObject({ kind: 'Sudah satu ambalan', group: 'C + D' });
-    expect(outcomes[5]).toMatchObject({ kind: 'Tidak termasuk', from: 5 });
-  });
 });
 
 describe('Koli dari qty Kombinasi SKU', () => {
@@ -88,25 +109,3 @@ describe('Koli dari qty Kombinasi SKU', () => {
   });
 });
 
-describe('SKU tanpa kombinasi / sell out ke rak paling akhir', () => {
-  it('swaps idle SKUs in front racks with active SKUs from the last racks, within brand and aisle', () => {
-    const layout = [slot('IDLE', 1, 3, 1), slot('ACT', 9, 3, 1), slot('OTHER', 10, 3, 1, 'Emina')];
-    const { outcomes, after, moves } = planComboRelocation(layout, [], new Map(), { active: new Set(['ACT', 'OTHER']) });
-    expect(after.map(r => r.sku)).toEqual(['ACT', 'IDLE', 'OTHER']);
-    expect(outcomes[1]?.kind).toBe('Ke rak akhir');
-    expect(outcomes[0]?.kind).toBe('Maju ke depan');
-    expect(moves.find(m => m.sku === 'IDLE')).toMatchObject({ from: 'DAAL-1.3.1', to: 'DAAL-9.3.1' });
-  });
-
-  it('puts idle SKUs on ambalan 1 of the last rack after shelves 3 > 2 > 4', () => {
-    const layout = [slot('IDLE', 5, 3, 1), slot('ACT', 5, 1, 1)];
-    const { after } = planComboRelocation(layout, [], new Map(), { active: new Set(['ACT']) });
-    expect(after.map(r => r.sku)).toEqual(['ACT', 'IDLE']);
-  });
-
-  it('never moves SKUs locked by a combination', () => {
-    const layout = [slot('A', 1, 3, 1), slot('B', 1, 3, 2), slot('ACT', 9, 3, 1)];
-    const { after } = planComboRelocation(layout, [group(['A', 'B'])], new Map(), { active: new Set(['ACT']) });
-    expect(after.map(r => r.sku)).toEqual(['A', 'B', 'ACT']);
-  });
-});
