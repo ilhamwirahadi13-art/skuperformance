@@ -1,4 +1,4 @@
-import { coordinateLabel, locationKey, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
+import { physicalLocation, coordinateLabel, locationKey, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import { koliAisleKey, physicalShelfKey, type KoliSlot, type ShelfArea } from '@/lib/koli-plan';
 import { DEFAULT_KOLI_SIZE, defaultKoliSize, type KoliSize } from '@/lib/koli-sizes';
 
@@ -46,7 +46,9 @@ export function normalizeRackConfig(raw: unknown): RackConfig {
   const pick = <K extends string>(defaults: Record<K, number | null>, given: Record<string, unknown> | undefined) =>
     Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, given && key in given ? positive(given[key]) : value])) as Record<K, number | null>;
   const racks: Record<string, RackSetting> = {};
-  for (const [id, setting] of Object.entries(input.racks ?? {})) {
+  for (const [rawId, setting] of Object.entries(input.racks ?? {})) {
+    const id = rawId.startsWith('L|') ? `D|${rawId.slice(2)}` : rawId;
+    if (racks[id] && rawId !== id) continue;
     if (setting?.type === 'Conveyor') racks[id] = { type: 'Conveyor' };
     else if (setting?.type === 'Non-Conveyor') racks[id] = NON_CONVEYOR_SHELF_COUNTS.includes(Number(setting.shelves) as 3) ? { type: 'Non-Conveyor', shelves: Number(setting.shelves) } : { type: 'Non-Conveyor' };
   }
@@ -64,7 +66,8 @@ export function normalizeRackConfig(raw: unknown): RackConfig {
 
 type RackRef = Pick<WarehouseRow, 'location_type' | 'zone' | 'side' | 'rack'>;
 /** One physical rack: location type, aisle (zone leading letter), side and rack number. */
-export const rackId = (row: RackRef) => [row.location_type ?? 'D', zoneAisle(row.zone), row.side, row.rack].join('|');
+/** Display dan Promotion Display memakai rak fisik yang sama, jadi satu pengaturan rak. */
+export const rackId = (row: RackRef) => [physicalLocation(row.location_type), zoneAisle(row.zone), row.side, row.rack].join('|');
 export const rackTypeOf = (row: RackRef, config: RackConfig): RackType => config.racks[rackId(row)]?.type ?? 'Non-Conveyor';
 
 /** Jumlah ambalan tiap rak menurut Layout Gudang (struktur layout tidak diubah). */

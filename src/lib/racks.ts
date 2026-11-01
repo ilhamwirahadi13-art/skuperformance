@@ -1,10 +1,10 @@
-import { rankSkus, uniqueBrands, type WarehouseRow } from '@/lib/warehouse';
+import { physicalLocation, rankSkus, uniqueBrands, type WarehouseRow } from '@/lib/warehouse';
 
 export function reviewRacks(input: WarehouseRow[], fullDataset: WarehouseRow[] = input) {
   const total = fullDataset.reduce((sum, row) => sum + row.qty, 0);
   const fullRackTotals = new Map<string, number>();
   // Promotion Display (L) berbagi heatmap yang sama dengan Display: koordinat fisiknya dihitung satu rak.
-  const rackKey = (row: WarehouseRow) => `${row.location_type === 'L' ? 'D' : row.location_type ?? 'D'}-${row.zone}-${row.side}-${row.rack}`;
+  const rackKey = (row: WarehouseRow) => `${physicalLocation(row.location_type)}-${row.zone}-${row.side}-${row.rack}`;
   for (const row of fullDataset) fullRackTotals.set(rackKey(row), (fullRackTotals.get(rackKey(row)) ?? 0) + row.qty);
   const groups = new Map<string, WarehouseRow[]>();
   for (const row of input) {

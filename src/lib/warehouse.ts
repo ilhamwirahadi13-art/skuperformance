@@ -8,6 +8,9 @@ export const number = (value: number) => new Intl.NumberFormat('id-ID').format(v
 export const percent = (value: number) => `${value.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 
 export const locationLabel = (row: Pick<WarehouseRow, 'location_type'>) => row.location_type === 'Y' ? 'Promotion Storage' : row.location_type === 'L' ? 'Promotion Display' : row.location_type === 'S' ? 'Storage' : 'Display';
+/** Display (D) dan Promotion Display (L) ada di rak fisik yang sama: digabung jadi satu rak dan satu heatmap. */
+export const physicalLocation = (type?: string | null): LocationType => type === 'L' ? 'D' : type === 'S' || type === 'Y' ? type : 'D';
+export const physicalLocationLabel = (type?: string | null) => physicalLocation(type) === 'D' ? 'Display & Promotion Display' : locationLabel({ location_type: physicalLocation(type) });
 export const locationKey = (row: WarehouseRow) => [row.sku, row.location_type ?? 'D', row.zone, row.side, row.rack, row.shelving, row.item_position ?? 'unknown'].join('|');
 
 /** Full coordinate label, e.g. DDR-4.3.1 (item position appended when known). */
