@@ -98,10 +98,12 @@ describe('ukuran koli menentukan ambalan', () => {
 });
 
 describe('sell out satu bulan', () => {
-  it('divides monthly sell out by 30 days so the rack holds one day', () => {
-    const [koli] = planKoliDays([slot('A', 1, 3, 50)], [sold('A', 720)], [pack('A', 12)]);
-    expect(koli).toMatchObject({ sellOut: 24, sellOutMonth: 720, koli: 2, status: 'Koli' });
-    const [basket] = planKoliDays([slot('B', 1, 3, 50)], [sold('B', 300)], [pack('B', 12)]);
+  it('divides monthly sell out by 30 days and 2 shifts so the rack holds one shift', () => {
+    // 1.440 pcs ÷ 30 hari ÷ 2 shift = 24 pcs per shift → 2 koli isi 12.
+    const [koli] = planKoliDays([slot('A', 1, 3, 50)], [sold('A', 1440)], [pack('A', 12)]);
+    expect(koli).toMatchObject({ sellOut: 24, sellOutMonth: 1440, koli: 2, status: 'Koli' });
+    // 600 pcs ÷ 60 = 10 pcs per shift, di bawah isi 12 → keranjang.
+    const [basket] = planKoliDays([slot('B', 1, 3, 50)], [sold('B', 600)], [pack('B', 12)]);
     expect(basket).toMatchObject({ sellOut: 10, keranjang: 1, status: 'Keranjang' });
   });
 });
