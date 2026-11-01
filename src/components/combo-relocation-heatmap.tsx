@@ -113,7 +113,7 @@ function ShelfDetail({ shelf, onClose }: { shelf: Shelf; onClose: () => void }) 
           <Button size="icon" variant="ghost" aria-label="Tutup detail ambalan" onClick={onClose}><X /></Button>
         </div>
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="space-y-4">
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Before · Layout Gudang ({number(before.length)} SKU)</p>
           <div className="table-scroll"><table className="sku-table"><thead><tr><th>Posisi</th><th>Produk / SKU</th><th className="number-cell">Stok</th></tr></thead><tbody>
