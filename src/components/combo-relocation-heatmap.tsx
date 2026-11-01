@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { downloadComboResultCsv, koliStatusLabel, type ComboResultRow, type PackOutcome } from '@/lib/combo-relocation';
 import { koliAisleKey, physicalShelfKey } from '@/lib/koli-plan';
 import { formatCm, formatM2 } from '@/lib/rack-capacity';
-import { coordinateLabel, locationLabel, number, shortName, zoneAisle, type LocationType, type WarehouseRow } from '@/lib/warehouse';
+import { physicalLocationLabel, coordinateLabel, number, shortName, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 
 type Shelf = { key: string; label: string; side: string; rack: number; shelving: number; before: WarehouseRow[]; after: ComboResultRow[]; koli: number; keranjang: number; combos: number; over: boolean; changed: boolean };
 
@@ -49,7 +49,7 @@ export function ComboRelocationHeatmap({ layout, rows, aisle, selected, onSelect
       const lines = [...new Set(list.map(s => `${s.side}|${s.shelving}`))].map(l => { const [side, shelving] = l.split('|'); return { side: side!, shelving: Number(shelving) }; })
         .sort((a, b) => a.side.localeCompare(b.side) || b.shelving - a.shelving);
       const cell = new Map(list.map(s => [`${s.side}|${s.shelving}|${s.rack}`, s]));
-      return { key, title: `${locationLabel({ location_type: type as LocationType })} · Zona ${letter}`, racks, lines, cell, changed: list.filter(s => s.changed).length, total: list.length, shelves };
+      return { key, title: `${physicalLocationLabel(type)} · Zona ${letter}`, racks, lines, cell, changed: list.filter(s => s.changed).length, total: list.length, shelves };
     });
   }, [layout, rows, aisle]);
 

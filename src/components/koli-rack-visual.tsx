@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { koliAisleKey, physicalShelfKey, type KoliSlot } from '@/lib/koli-plan';
-import { locationLabel, number, zoneAisle, type LocationType } from '@/lib/warehouse';
+import { physicalLocationLabel, number, zoneAisle } from '@/lib/warehouse';
 import { formatCm, orientationLabel, RACK_LENGTH_CM, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
 
 export type RackCapacity = { slotCaps: Map<KoliSlot, SlotCapacity>; shelfCaps: Map<string, ShelfCapacity> };
@@ -149,7 +149,7 @@ export function KoliRackAisles({ slots, aisles, selected, onSelect, capacity, co
           const racks = [...new Set(sideSlots.map(slot => slot.rack))].sort((a, b) => a - b).map(rack => ({ rack, slots: sideSlots.filter(slot => slot.rack === rack) }));
           return { side, racks };
         });
-        return { aisle, zone: zoneAisle(sample.zone), title: `${locationLabel({ location_type: (sample.location_type ?? 'D') as LocationType })} · Zona ${zoneAisle(sample.zone)}`, sides, maxKoli: Math.max(0, ...list.map(slot => slot.koli)) };
+        return { aisle, zone: zoneAisle(sample.zone), title: `${physicalLocationLabel(sample.location_type)} · Zona ${zoneAisle(sample.zone)}`, sides, maxKoli: Math.max(0, ...list.map(slot => slot.koli)) };
       });
   }, [slots, aisles]);
 

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { koliAisleKey, physicalShelfKey, shelfKind, type KoliSlot, type ShelfKind } from '@/lib/koli-plan';
-import { locationLabel, number, zoneAisle, type LocationType } from '@/lib/warehouse';
+import { physicalLocationLabel, number, zoneAisle } from '@/lib/warehouse';
 
 type Cell = { key: string; kind: ShelfKind; koli: number; keranjang: number; slots: KoliSlot[] };
 
@@ -33,7 +33,7 @@ export function KoliHeatmap({ slots, aisles, selected, onSelect }: { slots: Koli
       const maxKeranjang = Math.max(0, ...[...cells.values()].map(cell => cell.keranjang));
       const mixed = [...cells.values()].filter(cell => cell.kind === 'Campur').length;
       const active = [...cells.values()].some(cell => cell.kind !== 'Netral');
-      return { active, aisle, title: `${locationLabel({ location_type: (sample.location_type ?? 'D') as LocationType })} · Zona ${zoneAisle(sample.zone)}`, cells, racks, lines, maxKoli, maxKeranjang, mixed };
+      return { active, aisle, title: `${physicalLocationLabel(sample.location_type)} · Zona ${zoneAisle(sample.zone)}`, cells, racks, lines, maxKoli, maxKeranjang, mixed };
     }).filter(group => group.active);
   }, [slots, aisles]);
 

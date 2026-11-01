@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { koliAisleKey, type KoliSlot } from '@/lib/koli-plan';
 import { CONVEYOR_FRONT_MAX_KOLI, CONVEYOR_SHELVES, formatCm, formatM2, NON_CONVEYOR_SHELF_COUNTS, normalizeRackConfig, RACK_AREA_M2, RACK_DEPTH_CM, RACK_LENGTH_CM, rackId, type ConveyorShelf, type RackConfig, type RackSetting } from '@/lib/rack-capacity';
 import { saveRackConfig } from '@/lib/rack-config-sync';
-import { locationLabel, zoneAisle, type LocationType } from '@/lib/warehouse';
+import { physicalLocationLabel, zoneAisle, type LocationType } from '@/lib/warehouse';
 
 const cmValue = (value: string) => { const n = Number(value.replace(',', '.')); return value.trim() && Number.isFinite(n) && n > 0 ? n : null; };
 const conveyorLabel: Record<ConveyorShelf, string> = { '1': 'Ambalan 1', '2-depan': `Ambalan 2 Depan (maks ${CONVEYOR_FRONT_MAX_KOLI} koli)`, '2-belakang': 'Ambalan 2 Belakang (sesuai dimensi koli)', '3': 'Ambalan 3', '4': 'Ambalan 4' };
@@ -35,7 +35,7 @@ export function RackConfigPanel({ config, slots, layoutShelves, onSaved }: { con
     const map = new Map<string, { label: string; sides: Map<string, Set<number>> }>();
     for (const slot of slots) {
       const key = koliAisleKey(slot);
-      const entry = map.get(key) ?? { label: `${locationLabel({ location_type: (slot.location_type ?? 'D') as LocationType })} · Zona ${zoneAisle(slot.zone)}`, sides: new Map() };
+      const entry = map.get(key) ?? { label: `${physicalLocationLabel(slot.location_type)} · Zona ${zoneAisle(slot.zone)}`, sides: new Map() };
       entry.sides.set(slot.side, (entry.sides.get(slot.side) ?? new Set()).add(slot.rack));
       map.set(key, entry);
     }

@@ -16,7 +16,7 @@ import { RackConfigPanel } from '@/components/rack-config-panel';
 import { brandOptions, SCOPES, type ComboDataset } from '@/lib/sku-combo';
 import { fetchComboDataset } from '@/lib/sku-combo-sync';
 import { fetchSharedRows } from '@/lib/sync';
-import { locationLabel, number, shortName, zoneAisle, type LocationType, type WarehouseRow } from '@/lib/warehouse';
+import { physicalLocationLabel, number, shortName, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 
 const PAGE = 10;
 const statusTone: Record<GroupStatus, string> = { 'Satu ambalan': 'a', 'Sebagian': 'b', 'Kurang dari 2 SKU di layout': 'c' };
@@ -72,7 +72,7 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
   const unplaced = useMemo(() => resultRows.filter(r => r.kind === 'Tidak mendapat ambalan'), [resultRows]);
   const aisles = useMemo(() => [...new Set((layout ?? []).map(koliAisleKey))].sort(), [layout]);
   const shownResult = useMemo(() => aisle === 'all' ? resultRows : resultRows.filter(r => r.aisleKey === aisle), [resultRows, aisle]);
-  const aisleLabel = (key: string) => { const [type, letter] = key.split('|'); return `${locationLabel({ location_type: type as LocationType })} · Zona ${zoneAisle(letter)}`; };
+  const aisleLabel = (key: string) => { const [type, letter] = key.split('|'); return `${physicalLocationLabel(type)} · Zona ${zoneAisle(letter)}`; };
 
   const q = search.trim().toLowerCase();
   const moves = useMemo(() => (plan?.moves ?? []).filter(m => !q || m.sku.toLowerCase().includes(q) || m.name.toLowerCase().includes(q) || m.from.toLowerCase().includes(q) || m.to.toLowerCase().includes(q)), [plan, q]);
@@ -153,7 +153,7 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
               </td>
               <td className="number-cell font-semibold">{number(r.group.po)}</td>
               <td className="text-xs">{r.group.source}<div className="text-muted-foreground">{r.group.brand}</div></td>
-              <td className="font-mono text-xs">{r.shelf || '—'}{r.location && <div className="font-sans text-muted-foreground">{locationLabel({ location_type: r.location as LocationType })}</div>}</td>
+              <td className="font-mono text-xs">{r.shelf || '—'}{r.location && <div className="font-sans text-muted-foreground">{physicalLocationLabel(r.location)}</div>}</td>
               <td><span className={`abc-badge ${statusTone[r.status]}`}>{r.status}</span></td>
             </tr>)}
             {!groups.length && <tr><td colSpan={5} className="py-10 text-center text-muted-foreground">Tidak ada kombinasi yang sesuai.</td></tr>}
