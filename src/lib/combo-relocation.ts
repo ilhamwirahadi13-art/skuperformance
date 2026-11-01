@@ -32,7 +32,7 @@ export function comboGroups(data: ComboDataset, scope: string, brand = 'all'): C
 
 
 export type GroupStatus = 'Satu ambalan' | 'Sebagian' | 'Kurang dari 2 SKU di layout';
-export type GroupResult = { group: ComboGroup; status: GroupStatus; shelf: string; location: string; members: { sku: string; name: string; from: string; to: string; note?: string }[] };
+export type GroupResult = { group: ComboGroup; status: GroupStatus; shelf: string; location: string; members: { sku: string; name: string; from: string; to: string; note?: string | undefined }[] };
 export type ComboMove = { sku: string; name: string; brand: string; from: string; to: string; reason: string; group: string };
 /** Jenis isi satu ambalan After: koli, keranjang, atau SKU tanpa kebutuhan koli (tidak pernah dicampur). */
 export type UnitKind = 'Koli' | 'Keranjang' | 'Lainnya';
@@ -252,10 +252,10 @@ export type ComboResultRow = {
 
 /** Satu baris per SKU (per lorong): koordinat Before (semua posisi di Layout Gudang) dan After, plus kapasitas nyata di ambalan After. */
 export function comboResultRows(pack: ComboPack): ComboResultRow[] {
-  return pack.units.flatMap(unit => {
+  return pack.units.flatMap((unit): ComboResultRow[] => {
     const base = { sku: unit.sku, name: unit.name, brand: unit.brand, aisleKey: `${unit.location_type}|${unit.aisle}`, before: unit.before.map(r => coordinateLabel(r)).join(', '), kind: unit.outcome, group: unit.group, qty: unit.qty, reason: unit.reason,
       comboQty: unit.need, comboQtyMonth: Math.round(unit.sellOutMonth), pcsPerKoli: unit.pcsPerKoli, koli: unit.koli || unit.keranjang, koliStatus: unit.status };
-    if (!unit.slots.length) return [{ ...base, after: '—', shelfKey: null, rackType: 'Non-Conveyor' as RackType, clearanceCm: null, capacityKoli: null, usedCm: 0, capacityStatus: 'Tidak mendapat ambalan' as const, shelfUsedCm: null, shelfRemainingCm: null, shelfRemainingM2: null, shelfStatus: null, note: unit.reason }];
+    if (!unit.slots.length) return [{ ...base, after: '—', shelfKey: null, rackType: 'Non-Conveyor', clearanceCm: null, capacityKoli: null, usedCm: 0, capacityStatus: 'Tidak mendapat ambalan', shelfUsedCm: null, shelfRemainingCm: null, shelfRemainingM2: null, shelfStatus: null, note: unit.reason }];
     return unit.slots.map(slot => {
       const cap = pack.report.slotCaps.get(slot);
       const shelfKey = physicalShelfKey(slot);
