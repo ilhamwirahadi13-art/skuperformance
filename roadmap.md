@@ -33,3 +33,4 @@
 - [x] Combo recommendation: per-shift koli of one SKU on one shelf (not layout slots), sell out ÷ 30 days ÷ 2 shifts.
 - [x] Combo recommendation: fill shelves to full in order; overflow koli shift to the next rack beside.
 - [x] Combo recommendation: every shelf filled to its current SKU count, leftover koli space filled, every SKU gets a coordinate.
+- [x] Combo recommendation: max 6 coordinates per shelf, ambalan 1–4 all used.
