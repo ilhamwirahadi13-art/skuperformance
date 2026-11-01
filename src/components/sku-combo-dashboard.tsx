@@ -338,23 +338,25 @@ export function SkuComboDashboard() {
           </section>}
 
           {tab === 'afinitas' && <section className="sk-page">
+            {!pairQty && <p className="sk-note sk-warn">Data order ini diolah sebelum ada hitungan pcs bersama, jadi pasangan masih diurutkan menurut jumlah PO. Unggah ulang file order agar diurutkan menurut pcs dibeli bersama.</p>}
             <div className="sk-card">
               <h2>Matriks afinitas 15 SKU teratas</h2>
-              <p className="sk-note">Angka = jumlah PO yang memuat kedua SKU sekaligus. Pasangan dengan angka tinggi sebaiknya diletakkan bersebelahan / satu aisle. Sel kosong = di bawah 30 PO.</p>
+              <p className="sk-note">{pairQty ? 'Angka = total pcs kedua SKU yang dibeli dalam PO yang sama.' : 'Angka = jumlah PO yang memuat kedua SKU sekaligus.'} Pasangan dengan angka tinggi sebaiknya diletakkan bersebelahan / satu aisle. Sel kosong = di bawah {MIN_PAIR_PO} PO bersama.</p>
               <AffinityHeatmap skus={view.skuAll} pairs={view.pairsAll} />
             </div>
             <div className="sk-card">
-              <h2>Pasangan SKU yang sering dibeli bersama</h2>
-              <p className="sk-note">Support = % PO berisi keduanya. Confidence A→B = dari PO yang berisi A, berapa % juga berisi B. Lift &gt; 1 = muncul bersama lebih sering dari kebetulan. Hanya pasangan ≥ 30 PO.</p>
+              <h2>Pasangan SKU dengan pembelian bersama terbesar</h2>
+              <p className="sk-note">Diurutkan dari pcs dibeli bersama terbanyak (pcs SKU A + SKU B dalam PO yang memuat keduanya). Support = % PO berisi keduanya. Confidence A→B = dari PO yang berisi A, berapa % juga berisi B. Lift &gt; 1 = muncul bersama lebih sering dari kebetulan. Hanya pasangan ≥ {MIN_PAIR_PO} PO bersama.</p>
               <div className="sk-tools">
                 <input type="search" placeholder="Cari nama SKU…" aria-label="Cari pasangan" value={pairQ} onChange={e => setPairQ(e.target.value)} />
                 <span className="sk-count">{F.int(view.pairs.length)} pasangan</span>
               </div>
-              <SortTable rows={view.pairs} cfg={{
-                sort: ['po_bersama', 'desc'], num: ['po_bersama', 'support', 'conf_a_ke_b', 'conf_b_ke_a', 'lift'], bar: 'po_bersama', rowKey: d => d.brand + d.scope + d.pair,
+              <SortTable key={pairQty ? 'qty' : 'po'} rows={view.pairs} cfg={{
+                sort: [pairQty ? 'qty_bersama' : 'po_bersama', 'desc'], num: ['qty_bersama', 'po_bersama', 'support', 'conf_a_ke_b', 'conf_b_ke_a', 'lift'], bar: pairQty ? 'qty_bersama' : 'po_bersama', rowKey: d => d.brand + d.scope + d.pair,
                 cols: [
                   { field: 'nama_a', label: 'SKU A', fmt: id_, cls: 'wrap' },
                   { field: 'nama_b', label: 'SKU B', fmt: id_, cls: 'wrap' },
+                  ...(pairQty ? [{ field: 'qty_bersama' as const, label: 'Pcs dibeli bersama', fmt: int, cls: 'num' }] : []),
                   { field: 'po_bersama', label: 'PO bersama', fmt: int, cls: 'num' },
                   { field: 'support', label: 'Support', fmt: pct, cls: 'num' },
                   { field: 'conf_a_ke_b', label: 'Conf A→B', fmt: pct, cls: 'num sk-hide-sm' },
