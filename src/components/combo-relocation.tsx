@@ -2,15 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Download, Search, Shuffle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { comboGroups, comboResultRows, comboSkuQtyRows, downloadComboMovesCsv, downloadComboResultCsv, planComboPacking, skuPickCounts, type GroupStatus } from '@/lib/combo-relocation';
+import { buildComboPlan, comboResultRows, downloadComboMovesCsv, downloadComboResultCsv, type GroupStatus } from '@/lib/combo-relocation';
 import { ComboRelocationHeatmap } from '@/components/combo-relocation-heatmap';
-import { koliAisleKey, planKoli } from '@/lib/koli-plan';
+import { koliAisleKey } from '@/lib/koli-plan';
 import type { ComboResultRow } from '@/lib/combo-relocation';
 import type { KoliSize } from '@/lib/koli-sizes';
 import { fetchKoliSizes } from '@/lib/koli-size-sync';
 import type { PackSize } from '@/lib/pack-sizes';
 import { fetchPackSizes } from '@/lib/pack-sync';
-import { DEFAULT_RACK_CONFIG, layoutShelfCounts, type RackConfig } from '@/lib/rack-capacity';
+import { DEFAULT_RACK_CONFIG, type RackConfig } from '@/lib/rack-capacity';
 import { fetchRackConfig } from '@/lib/rack-config-sync';
 import { RackConfigPanel } from '@/components/rack-config-panel';
 import { brandOptions, SCOPES, type ComboDataset } from '@/lib/sku-combo';
@@ -60,16 +60,10 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
   }, []);
 
   const brands = useMemo(() => data ? brandOptions(data).filter(b => b !== 'Semua brand') : [], [data]);
-  const layoutShelves = useMemo(() => layoutShelfCounts(layout ?? []), [layout]);
-  // Kebutuhan koli = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ 2 shift ÷ pcs per koli; di bawah isi satu koli = keranjang.
-  const koliSlots = useMemo(() => layout && data ? planKoli(layout, comboSkuQtyRows(data, scope), packs) : [], [layout, data, scope, packs]);
-  const plan = useMemo(() => {
-    if (!layout || !data) return null;
-    const groups = comboGroups(data, scope, brand);
-    // SKU aktif = ada qty di Kombinasi SKU (cakupan terpilih) atau ada sell out di Ringkasan; sisanya ke rak paling akhir.
-    const active = new Set([...comboSkuQtyRows(data, scope), ...summaryRows].filter(row => row.qty > 0).map(row => row.sku));
-    return planComboPacking(layout, groups, { koliSlots, sizes, config: rackConfig, layoutShelves, pickPo: skuPickCounts(data, scope), active, brand });
-  }, [layout, data, scope, brand, summaryRows, koliSlots, sizes, rackConfig, layoutShelves]);
+  const built = useMemo(() => layout && data ? buildComboPlan({ layout, data, scope, brand, summaryRows, packs, sizes, config: rackConfig }) : null, [layout, data, scope, brand, summaryRows, packs, sizes, rackConfig]);
+  const plan = built?.plan ?? null;
+  const koliSlots = built?.koliSlots ?? [];
+  const layoutShelves = built?.layoutShelves ?? new Map<string, number>();
   const resultRows = useMemo(() => plan ? comboResultRows(plan) : [], [plan]);
   const overShelves = useMemo(() => new Set(resultRows.filter(r => r.shelfStatus === 'Tidak layak').map(r => r.shelfKey)).size, [resultRows]);
   const toBack = useMemo(() => (plan?.units ?? []).filter(u => u.outcome === 'Ke rak akhir').length, [plan]);
