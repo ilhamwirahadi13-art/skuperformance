@@ -209,6 +209,15 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const ordered = sequence.map((u, i) => ({ u, i })).sort((a, b) => kindOrder[a.u.kind] - kindOrder[b.u.kind] || a.i - b.i).map(x => x.u);
   ordered.forEach(place);
   rest.filter(u => !u.active).sort((a, b) => b.qty - a.qty || a.sku.localeCompare(b.sku)).forEach(place);
+  // Cadangan agar setiap SKU tetap punya koordinat: SKU yang ambalan mereknya penuh mengisi posisi kosong
+  // terdekat (urutan 3 > 2 > 4 > 1) di lorong dan jenis lokasi yang sama.
+  for (const unit of units.values()) {
+    if (unit.pieces.length || unit.kind === 'Koli' || !repack(unit)) continue;
+    const spare = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle && s.fill !== 'Koli' && s.pieces.length < s.maxPositions).sort(pickOrder)[0];
+    if (!spare) continue;
+    spare.fill = 'Posisi'; spare.pieces.push({ unit, koli: 0 }); unit.pieces.push({ shelf: spare.key, koli: 0 });
+    unit.outcome = 'Tetap'; unit.reason = 'Ambalan merek sendiri penuh → posisi kosong terdekat di lorong yang sama';
+  }
 
   // Slot After: urutan item 1..n per ambalan sesuai urutan pengisian. SKU merek lain (filter merek) tetap di posisi Before.
   const after: KoliSlot[] = [];
@@ -226,11 +235,12 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       const mine = memberships.get(unit);
       const mate = mine ? [...units.values()].find(u => u !== unit && [...shelfOfPiece(u)].some(k => onShelves.has(k)) && [...(memberships.get(u) ?? [])].some(label => mine.has(label))) : undefined;
       if (mate) unit.group = [...mine!].find(label => memberships.get(mate)!.has(label))!;
+      const spareNote = unit.reason.startsWith('Ambalan merek sendiri penuh') ? unit.reason : '';
       const split = unit.pieces.length > 1 ? `Digeser ke samping: ${unit.pieces.map(p => `${p.koli} koli di ${shelfName(shelves.get(p.shelf)!)}`).join(', ')}` : '';
       const fill = unit.pieces.some(p => p.filler) ? ' · mengisi sisa ambalan koli (dihitung 1 koli)' : '';
       const lost = unit.unplacedKoli ? ` · ${unit.unplacedKoli} koli tidak mendapat ambalan (ambalan merek penuh)` : '';
       unit.outcome = mate ? 'Satu ambalan kombinasi' : fill && !same ? 'Mengisi sisa ambalan' : !unit.active ? same ? 'Tetap' : 'Ke rak akhir' : same ? 'Tetap' : 'Dipindah';
-      unit.reason = (split || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : fill ? 'Tidak ada kebutuhan koli per shift' : !unit.active ? 'Tidak ada di kombinasi / sell out → rak paling akhir' : unit.kind === 'Koli' ? `${unit.koli} koli per shift dalam satu ambalan` : unit.kind === 'Keranjang' ? 'Kebutuhan per shift di bawah 1 koli → keranjang' : 'Pcs per koli belum diisi')) + fill + lost;
+      unit.reason = spareNote || (split || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : fill ? 'Tidak ada kebutuhan koli per shift' : !unit.active ? 'Tidak ada di kombinasi / sell out → rak paling akhir' : unit.kind === 'Koli' ? `${unit.koli} koli per shift dalam satu ambalan` : unit.kind === 'Keranjang' ? 'Kebutuhan per shift di bawah 1 koli → keranjang' : 'Pcs per koli belum diisi')) + fill + lost;
     } else if (!repack(unit)) {
       unit.outcome = 'Tidak dihitung ulang'; unit.reason = 'Merek lain — tetap di posisi Layout Gudang';
       unit.slots = unit.before.map(row => ({ ...row, coordinate: coordinateLabel(row), from: coordinateLabel(row), sellOut: unit.need, sellOutMonth: Math.round(unit.sellOutMonth), pcsPerKoli: unit.pcsPerKoli, koli: unit.koli, keranjang: unit.keranjang, status: unit.status, area: null }));
