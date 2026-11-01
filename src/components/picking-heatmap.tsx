@@ -72,7 +72,7 @@ export function PickingHeatmapSection({ rows, fullDataset }: { rows: WarehouseRo
       {diff && <div className="metrics mb-6">
         {[
           { label: 'SKU berpindah', value: number(diff.moved), foot: 'Posisi After berbeda dari Layout Gudang' },
-          { label: 'Picking di ambalan 3 & 2', value: `${percent(diff.primeBefore)} → ${percent(diff.primeAfter)}`, foot: 'Before → After, dari total pcs dipicking' },
+          { label: 'Picking di ambalan 3 & 2', value: `${percent(diff.primeBefore * 100)} → ${percent(diff.primeAfter * 100)}`, foot: 'Before → After, dari total pcs dipicking' },
           { label: 'Tidak mendapat ambalan', value: number(diff.unplaced), foot: 'SKU yang tidak muat di After' },
         ].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}</div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
       </div>}
