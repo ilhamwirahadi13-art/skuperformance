@@ -8,7 +8,7 @@ import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
 import { KoliShelfSection } from '@/components/koli-shelf';
 import { ComboRelocationSection } from '@/components/combo-relocation';
-import { rankSkus, summary, number, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
+import { rankSkus, summary, number, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, type WarehouseRow } from '@/lib/warehouse';
 import { reviewRacks } from '@/lib/racks';
 import { clearShared, fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
 import { inventoryConfig } from '@/lib/inventory-scope';
@@ -21,7 +21,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
   useEffect(() => {
     let cancelled = false;
     setRows(config.initialRows); setFileName(config.initialName);
-    setBrand('all'); setZone('all'); setLocation('all'); setPage(1); setSelected(null);
+    setBrand('all'); setZone('all'); setLocation('all');
     (async () => {
       try {
         const shared = await fetchSharedRows(view);
@@ -51,7 +51,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
     return () => { cancelled = true; };
   }, [view]);
   function persist(data: WarehouseRow[], name: string) {
-    setRows(data); setFileName(name); setPage(1); setSelected(null);
+    setRows(data); setFileName(name);
     try { localStorage.setItem(config.cacheKey, JSON.stringify({ rows: data, name })); } catch { /* cache penuh, data utama tetap di database */ }
   }
   async function handleLoaded(data: WarehouseRow[], name: string) {
@@ -65,14 +65,14 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
     try {
       await resetShared(config.initialRows, view);
       localStorage.removeItem(config.cacheKey);
-      setRows(config.initialRows); setFileName(config.initialName); setPage(1); setSelected(null);
+      setRows(config.initialRows); setFileName(config.initialName);
     } catch { toast.error('Gagal mengatur ulang data tab ini.'); }
   }
   async function handleClear() {
     try {
       await clearShared(view);
       localStorage.removeItem(config.cacheKey);
-      setRows([]); setFileName('Kosong'); setPage(1); setSelected(null);
+      setRows([]); setFileName('Kosong');
       toast.success(`Semua data ${config.label} dihapus. Data tab lain tidak berubah.`);
     } catch { toast.error('Gagal menghapus data bersama. Coba lagi.'); }
   }
@@ -83,14 +83,12 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
   const fullTotal = useMemo(() => rows.reduce((sum, row) => sum + row.qty, 0), [rows]);
   const ranked = useMemo(() => rankSkus(scopedRows, fullTotal), [scopedRows, fullTotal]);
   const stats = useMemo(() => summary(ranked), [ranked]);
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<RankedSku | null>(null);
   const locationRows = useMemo(() => filterWarehouse(rows, { location }), [rows, location]);
   const brands = useMemo(() => uniqueBrands(filterWarehouse(locationRows, { zone })), [locationRows, zone]);
   const zones = useMemo(() => uniqueZoneAisles(locationRows), [locationRows]);
   const hasPromotionStorage = rows.some(row => row.location_type === 'Y');
   const hasPromotionDisplay = rows.some(row => row.location_type === 'L');
-  function changeScope(setter: (value: string) => void, value: string) { setter(value); setPage(1); setSelected(null); }
+  function changeScope(setter: (value: string) => void, value: string) { setter(value); }
   function changeLocation(value: string) {
     const next = filterWarehouse(rows, { location: value });
     const nextZones = new Set(next.map(row => row.zone));
