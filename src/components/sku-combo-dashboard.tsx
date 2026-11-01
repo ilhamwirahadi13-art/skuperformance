@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as XLSX from 'xlsx';
+import { BarChart3, Boxes, Download, FileSpreadsheet, Layers, Lightbulb, Package, Percent, ShoppingCart, Target, Upload } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ABC_LEGEND, AffinityHeatmap, CoverageChart, CurveChart, DistChart, F, SkuBarChart } from '@/components/sku-combo-charts';
 import { brandOptions, bundleQtyRows, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
 import { fetchComboDataset, saveComboDataset } from '@/lib/sku-combo-sync';
@@ -45,8 +49,8 @@ function SortTable<T extends Record<string, unknown>>({ rows, cfg }: { rows: T[]
   );
 }
 
-function Kpi({ label, value, sub, hl }: { label: string; value: ReactNode; sub: ReactNode; hl?: boolean }) {
-  return <div className={`sk-kpi ${hl ? 'hl' : ''}`}><span className="lbl">{label}</span><span className="val">{value}</span><span className="sub">{sub}</span></div>;
+function Kpi({ label, value, sub, hl, icon: Icon = BarChart3 }: { label: string; value: ReactNode; sub: ReactNode; hl?: boolean; icon?: LucideIcon }) {
+  return <div className={`metric ${hl ? 'sk-metric-hl' : ''}`}><div className="metric-label">{label}<span className="metric-icon"><Icon size={16} /></span></div><div className="metric-value">{value}</div><div className="metric-foot">{sub}</div></div>;
 }
 
 function downloadExcel(data: ComboDataset, brand: string, scope: string) {
@@ -141,29 +145,32 @@ export function SkuComboDashboard() {
   return (
     <AppShell active="kombinasi">
       <div className="sk">
-        <header className="sk-head">
-          <h1 className="sk-title">Analisa kombinasi SKU per PO — DC Ecommerce Tegal</h1>
-          <p className="sk-take">
-            Dari {b(kpi && F.int(kpi.total_po))} PO, terdapat {b(kpi && F.int(kpi.kombinasi_unik))} kombinasi SKU unik. Cukup {b(kpi && F.int(kpi.kombinasi_pareto80))} kombinasi
-            ({b(kpi && F.pct(kpi.pct_kombinasi_pareto80))} dari seluruh kombinasi) sudah menutup {b(kpi && F.pct(kpi.pct_po_pareto80))} PO, dan kombinasi tersebut hanya memakai
-            {' '}{b(kpi && F.int(kpi.sku_dalam_pareto80))} SKU. Menaruh {b(kpi && F.int(kpi.top_n_cover80))} SKU teratas di zona dekat packing membuat 80% PO bisa dipicking komplit tanpa keluar zona.
-          </p>
-          <div className="sk-bar">
-            <div className="sk-tabs" role="tablist" aria-label="Halaman">
-              {TABS.map(([t, label]) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => show(t)}>{label}</button>)}
-            </div>
-            <div className="sk-right">
-              {opts.length > 1 && <label className="sk-seg-wrap">Brand
-                <select className="sk-brandsel" aria-label="Brand" value={brand} onChange={e => setBrandParam(e.target.value || null)}>{opts.map(n => <option key={n} value={n}>{n}</option>)}</select>
-              </label>}
-              <div className="sk-seg-wrap">Cakupan
-                <div className="sk-seg">{SCOPES.map(s => <button key={s} type="button" aria-pressed={scope === s} onClick={() => setScope(s)}>{s}</button>)}</div>
-              </div>
-              <button type="button" className="sk-upbtn" aria-expanded={upOpen} onClick={() => setUpOpen(o => !o)}>⤒ Update data</button>
+        <div className="page-heading">
+          <div><h1>Kombinasi SKU</h1><p>Pola SKU yang dipicking bersama dalam satu PO · DC Ecommerce Tegal</p></div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant={upOpen ? 'secondary' : 'outline'} size="sm" aria-expanded={upOpen} onClick={() => setUpOpen(o => !o)}><Upload />Update data</Button>
+            <Button size="sm" disabled={busy || !data} onClick={() => data && downloadExcel(data, brand, scope)}><Download />Unduh Excel</Button>
+          </div>
+        </div>
+        <div className="sk-toolbar">
+          <div className="flex flex-wrap items-end gap-4">
+            {opts.length > 1 && <div className="sk-field">Brand
+              <Select value={brand} onValueChange={value => setBrandParam(value || null)}><SelectTrigger className="w-48 bg-card text-xs" aria-label="Brand"><SelectValue /></SelectTrigger><SelectContent>{opts.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
+            </div>}
+            <div className="sk-field">Cakupan PO
+              <div className="sk-seg">{SCOPES.map(s => <Button key={s} type="button" size="sm" variant={scope === s ? 'secondary' : 'ghost'} className="h-7 px-3 text-xs" aria-pressed={scope === s} onClick={() => setScope(s)}>{s}</Button>)}</div>
             </div>
           </div>
-          <p className="sk-meta">Brand: <b>{brand || '—'}</b> · Data: <b>{kpi?.periode ?? '—'}</b> · file <span>{kpi?.nama_file ?? '—'}</span></p>
-        </header>
+          <span className="source-label"><FileSpreadsheet size={13} />{kpi?.nama_file ?? '—'} · {kpi?.periode ?? '—'}</span>
+        </div>
+        <div className="sk-insight"><Lightbulb size={18} /><p>
+          Dari {b(kpi && F.int(kpi.total_po))} PO {brand ? <>brand {b(brand)}</> : null} ada {b(kpi && F.int(kpi.kombinasi_unik))} kombinasi SKU unik. Hanya {b(kpi && F.int(kpi.kombinasi_pareto80))} kombinasi
+          ({b(kpi && F.pct(kpi.pct_kombinasi_pareto80))}) yang sudah mencakup {b(kpi && F.pct(kpi.pct_po_pareto80))} PO, dengan {b(kpi && F.int(kpi.sku_dalam_pareto80))} SKU.
+          Taruh {b(kpi && F.int(kpi.top_n_cover80))} SKU teratas di zona dekat packing agar 80% PO bisa dipicking komplit tanpa keluar zona.
+        </p></div>
+        <div className="sk-tabs" role="tablist" aria-label="Halaman">
+          {TABS.map(([t, label]) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => show(t)}>{label}</button>)}
+        </div>
 
         {upOpen && <section className="sk-card">
           <h2>Update data order</h2>
@@ -172,8 +179,7 @@ export function SkuComboDashboard() {
             onDrop={e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}>
             <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,.ods,.csv,text/csv,application/vnd.oasis.opendocument.spreadsheet,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" aria-label="Pilih file Excel atau CSV" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
             {file && <span className="sk-meta">{file.name}</span>}
-            <button type="button" className="sk-upbtn primary" disabled={busy || !file} onClick={run}>Proses data</button>
-            <button type="button" className="sk-upbtn" disabled={busy || !data} onClick={() => data && downloadExcel(data, brand, scope)}>Unduh Excel</button>
+            <Button size="sm" disabled={busy || !file} onClick={run}>Proses data</Button>
           </div>
           {log.length > 0 && <ol className="sk-log">{log.map((l, i) => <li key={i} className={l.cls}>{l.text}</li>)}</ol>}
         </section>}
@@ -202,13 +208,13 @@ export function SkuComboDashboard() {
               }} />
             </div>
             <div className="sk-kpis">
-              <Kpi label="Total PO (AWB)" value={kpi ? F.int(kpi.total_po) : '—'} sub={kpi?.periode ?? '—'} />
-              <Kpi label="Kombinasi SKU unik" value={kpi ? F.int(kpi.kombinasi_unik) : '—'} sub="set SKU berbeda per PO" />
-              <Kpi hl label="Kombinasi Pareto 80%" value={kpi ? F.int(kpi.kombinasi_pareto80) : '—'} sub={<>{kpi ? F.pct(kpi.pct_kombinasi_pareto80) : '—'} dari kombinasi unik</>} />
-              <Kpi label="SKU di kombinasi Pareto" value={kpi ? F.int(kpi.sku_dalam_pareto80) : '—'} sub={<>dari {kpi ? F.int(kpi.sku_aktif) : '—'} SKU aktif</>} />
+              <Kpi icon={ShoppingCart} label="Total PO (AWB)" value={kpi ? F.int(kpi.total_po) : '—'} sub={kpi?.periode ?? '—'} />
+              <Kpi icon={Layers} label="Kombinasi SKU unik" value={kpi ? F.int(kpi.kombinasi_unik) : '—'} sub="set SKU berbeda per PO" />
+              <Kpi hl icon={Target} label="Kombinasi Pareto 80%" value={kpi ? F.int(kpi.kombinasi_pareto80) : '—'} sub={<>{kpi ? F.pct(kpi.pct_kombinasi_pareto80) : '—'} dari kombinasi unik</>} />
+              <Kpi icon={Boxes} label="SKU di kombinasi Pareto" value={kpi ? F.int(kpi.sku_dalam_pareto80) : '—'} sub={<>dari {kpi ? F.int(kpi.sku_aktif) : '—'} SKU aktif</>} />
               <Kpi label="Rata-rata SKU per PO" value={kpi ? F.dec(kpi.avg_sku_per_po) : '—'} sub="SKU unik per PO" />
-              <Kpi label="Qty di kombinasi Pareto" value={kpi ? F.int(kpi.qty_pareto80) : '—'} sub={<>pcs, dari {kpi ? F.int(kpi.total_qty) : '—'} pcs total</>} />
-              <Kpi label="PO berisi 1 SKU" value={kpi ? F.pct(kpi.pct_po_single_sku) : '—'} sub="single-line, picking 1 lokasi" />
+              <Kpi icon={Package} label="Qty di kombinasi Pareto" value={kpi ? F.int(kpi.qty_pareto80) : '—'} sub={<>pcs, dari {kpi ? F.int(kpi.total_qty) : '—'} pcs total</>} />
+              <Kpi icon={Percent} label="PO berisi 1 SKU" value={kpi ? F.pct(kpi.pct_po_single_sku) : '—'} sub="single-line, picking 1 lokasi" />
             </div>
             <div className="sk-grid">
               <div className="sk-card">
@@ -387,7 +393,7 @@ export function SkuComboDashboard() {
             </div>
           </section>}
         </>}
-        <p className="sk-footer">Data tersimpan bersama di aplikasi. Gunakan tombol "Update data" untuk mengganti data dengan export Excel atau CSV terbaru.</p>
+        <p className="sk-footer">Data tersimpan bersama di aplikasi. Gunakan tombol Update data untuk mengganti data dengan export Excel atau CSV terbaru.</p>
       </div>
     </AppShell>
   );
