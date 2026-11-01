@@ -26,7 +26,10 @@ function Pager({ page, count, total, onPage }: { page: number; count: number; to
 }
 
 /** Rekomendasi perpindahan SKU di Ringkasan: kombinasi yang sering dipicking bersama disatukan dalam satu ambalan Layout Gudang (simulasi). */
-export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: WarehouseRow[] }) {
+export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly = false }: { summaryRows?: WarehouseRow[]; heatmapOnly?: boolean }) {
+  // Di Layout Gudang hanya heatmap hasil yang tampil; sell out Ringkasan dibaca sendiri (hanya baca).
+  const [ownSummary, setOwnSummary] = useState<WarehouseRow[]>([]);
+  const summaryRows = givenSummary ?? ownSummary;
   const [layout, setLayout] = useState<WarehouseRow[] | null>(null);
   const [data, setData] = useState<ComboDataset | null>(null);
   const [failed, setFailed] = useState(false);
@@ -45,6 +48,7 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
     let cancelled = false;
     // Ditunda sedikit agar Ringkasan tampil dulu; dataset kombinasi cukup besar.
     const timer = setTimeout(() => {
+      if (!givenSummary) fetchSharedRows('summary').then(rows => { if (!cancelled) setOwnSummary(rows); }).catch(() => {});
       Promise.all([fetchSharedRows('layout'), fetchComboDataset()])
         .then(([rows, combo]) => { if (!cancelled) { setLayout(rows); setData(combo); } })
         .catch(() => { if (!cancelled) setFailed(true); });
@@ -90,11 +94,11 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
   return (
     <section className="ranking-section" id="kombinasi-rekomendasi">
       <div className="ranking-toolbar">
-        <div><h2 className="section-title">Rekomendasi perpindahan dari Kombinasi SKU</h2><p className="section-caption">Maks 6 koordinat per ambalan (keranjang maks 10) · yang tidak muat digeser ke rak di sampingnya · kombinasi berdampingan · SKU tanpa kombinasi/sell out ke rak paling akhir · Layout Gudang hanya untuk Before dan posisi rak/merek</p></div>
+        <div><h2 className="section-title">{heatmapOnly ? 'Heatmap hasil Kombinasi SKU' : 'Rekomendasi perpindahan dari Kombinasi SKU'}</h2><p className="section-caption">{heatmapOnly ? 'Before = Layout Gudang saat ini · After = susunan hasil rekomendasi Kombinasi SKU · simulasi, data gudang tidak berubah' : <>Maks 6 koordinat per ambalan (keranjang maks 10) · yang tidak muat digeser ke rak di sampingnya · kombinasi berdampingan · SKU tanpa kombinasi/sell out ke rak paling akhir · Layout Gudang hanya untuk Before dan posisi rak/merek</>}</p></div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={brand} onValueChange={value => { setBrand(value); setPage(1); }}><SelectTrigger className="w-40 bg-card text-xs" aria-label="Merek kombinasi"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua merek</SelectItem>{brands.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>
           <Select value={scope} onValueChange={value => { setScope(value); setPage(1); }}><SelectTrigger className="w-36 bg-card text-xs" aria-label="Cakupan PO"><SelectValue /></SelectTrigger><SelectContent>{SCOPES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>
-          <Button variant="outline" size="sm" disabled={!plan?.moves.length} onClick={() => plan && downloadComboMovesCsv(plan.moves)}><Download />Unduh CSV</Button>
+          {!heatmapOnly && <Button variant="outline" size="sm" disabled={!plan?.moves.length} onClick={() => plan && downloadComboMovesCsv(plan.moves)}><Download />Unduh CSV</Button>}
         </div>
       </div>
 
@@ -103,16 +107,16 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
       {plan && !layout?.length && <p className="py-8 text-center text-sm text-muted-foreground">Layout Gudang masih kosong. Unggah data di tab Layout Gudang agar posisi rak bisa dibaca.</p>}
 
       {plan && !!layout?.length && <>
-        <div className="metrics">
+        {!heatmapOnly && <div className="metrics">
           {[
             { label: 'Kombinasi dianalisis', value: number(counts.total), foot: 'Pareto 80% + pasangan afinitas, ≥2 SKU ada di layout' },
             { label: 'Kombinasi satu ambalan', value: number(counts.done), foot: `${number(counts.partial)} hanya sebagian bisa disatukan` },
             { label: 'SKU berpindah', value: number(plan.moves.length), foot: `${number(toBack)} SKU tanpa kombinasi/sell out ke rak paling akhir` },
             { label: 'Tidak mendapat ambalan', value: number(unplaced.length), foot: 'Semua ambalan sudah penuh (6 barang / 10 keranjang)' },
           ].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><Shuffle size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
-        </div>
+        </div>}
 
-        <RackConfigPanel config={rackConfig} slots={koliSlots} layoutShelves={layoutShelves} onSaved={setRackConfig} />
+        {!heatmapOnly && <RackConfigPanel config={rackConfig} slots={koliSlots} layoutShelves={layoutShelves} onSaved={setRackConfig} />}
 
         <div className="mb-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -124,10 +128,11 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
           </div>
           <ComboRelocationHeatmap layout={layout} rows={shownResult} aisle={aisle} selected={selectedShelf} onSelect={setSelectedShelf} />
           {unplaced.length > 0 && <UnplacedList rows={aisle === 'all' ? unplaced : unplaced.filter(r => r.aisleKey === aisle)} />}
-          <p className="data-note">Koli per shift = qty SKU di Kombinasi SKU ({scope}) per bulan ÷ 30 hari ÷ 2 shift ÷ pcs per koli, dibulatkan ke atas; jika di bawah isi satu koli dihitung 1 keranjang. Rak di-replenish setiap shift. Ambalan diisi sampai penuh, maksimal 6 koordinat (barang) per ambalan dan 10 keranjang per ambalan keranjang; barang atau koli yang tidak muat digeser ke ambalan di sampingnya (rak berikutnya, tingkat dan sisi sama), sehingga ambalan 1–4 semuanya terpakai. Kapasitas: panjang rak 190 cm ÷ L koli, lebar 60 cm ÷ P koli, jarak bersih ÷ T koli (Master Rack Configuration); SKU tanpa ukuran koli memakai 26 × 18 × 16 cm. Urutan pengisian: ambalan 3 &gt; 2 &gt; 4 &gt; 1, lalu rak 1, 2, 3… per sisi, hanya di ambalan merek yang sama; koli dan keranjang tidak dicampur. Ambalan koli juga dibatasi panjang 190 cm; SKU tanpa kebutuhan juga mengisi sisa panjang ambalan koli (dihitung 1 koli). SKU yang ambalan mereknya penuh mendapat posisi kosong terdekat di lorong yang sama; bila lorong juga penuh, SKU tercantum di daftar Tidak mendapat ambalan. SKU yang tidak ada di kombinasi maupun sell out diisi paling akhir sehingga berada di rak belakang.{overShelves > 0 && <> <strong>{number(overShelves)} ambalan</strong> melebihi kapasitas (ditandai ⚠).</>}</p>
+          {!heatmapOnly && <p className="data-note">Koli per shift = qty SKU di Kombinasi SKU ({scope}) per bulan ÷ 30 hari ÷ 2 shift ÷ pcs per koli, dibulatkan ke atas; jika di bawah isi satu koli dihitung 1 keranjang. Rak di-replenish setiap shift. Ambalan diisi sampai penuh, maksimal 6 koordinat (barang) per ambalan dan 10 keranjang per ambalan keranjang; barang atau koli yang tidak muat digeser ke ambalan di sampingnya (rak berikutnya, tingkat dan sisi sama), sehingga ambalan 1–4 semuanya terpakai. Kapasitas: panjang rak 190 cm ÷ L koli, lebar 60 cm ÷ P koli, jarak bersih ÷ T koli (Master Rack Configuration); SKU tanpa ukuran koli memakai 26 × 18 × 16 cm. Urutan pengisian: ambalan 3 &gt; 2 &gt; 4 &gt; 1, lalu rak 1, 2, 3… per sisi, hanya di ambalan merek yang sama; koli dan keranjang tidak dicampur. Ambalan koli juga dibatasi panjang 190 cm; SKU tanpa kebutuhan juga mengisi sisa panjang ambalan koli (dihitung 1 koli). SKU yang ambalan mereknya penuh mendapat posisi kosong terdekat di lorong yang sama; bila lorong juga penuh, SKU tercantum di daftar Tidak mendapat ambalan. SKU yang tidak ada di kombinasi maupun sell out diisi paling akhir sehingga berada di rak belakang.{overShelves > 0 && <> <strong>{number(overShelves)} ambalan</strong> melebihi kapasitas (ditandai ⚠).</>}</p>}
           {!packs.length && <p className="data-note">Pcs per koli belum diisi, jadi koli belum bisa dihitung. Isi di tab Pcs per Koli.</p>}
         </div>
 
+        {!heatmapOnly && <>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-2">
             <Button size="sm" variant={view === 'moves' ? 'default' : 'outline'} onClick={() => { setView('moves'); setPage(1); }}>Daftar perpindahan ({number(moves.length)})</Button>
@@ -162,6 +167,7 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
         )}
         <Pager page={safePage} count={pageCount} total={list.length} onPage={setPage} />
         <p className="data-note">Simulasi saja — data Layout Gudang tidak berubah. Kombinasi diproses dari PO terbesar dan anggotanya diisi berdampingan; SKU lain diurutkan dari yang paling sering dipicking. Display, Storage dan Promotion tidak dicampur.</p>
+        </>}
       </>}
     </section>
   );
