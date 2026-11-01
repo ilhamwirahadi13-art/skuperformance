@@ -51,6 +51,11 @@ type PackShelf = { key: string; location_type: string; aisle: string; zone: stri
 
 /** Satu ambalan menampung paling banyak 6 koordinat (urutan item 1–6 = 6 barang/SKU); SKU berikutnya digeser ke ambalan di sampingnya. */
 export const MAX_ITEMS_PER_SHELF = 6;
+/** Ambalan keranjang menampung paling banyak 10 keranjang (koordinat). */
+export const MAX_KERANJANG_PER_SHELF = 10;
+const hasBasket = (shelf: { pieces: { unit: { kind: string } }[] }) => shelf.pieces.some(p => p.unit.kind === 'Keranjang');
+/** Batas koordinat ambalan posisi: 10 bila ambalan (atau SKU yang akan masuk) berisi keranjang, selain itu 6. */
+const positionLimit = (shelf: { pieces: { unit: { kind: string } }[] }, unit: { kind: string }) => unit.kind === 'Keranjang' || hasBasket(shelf) ? MAX_KERANJANG_PER_SHELF : MAX_ITEMS_PER_SHELF;
 
 const unitKind = (status: KoliStatus): UnitKind => status === 'Koli' ? 'Koli' : status === 'Keranjang' ? 'Keranjang' : 'Lainnya';
 /** Urutan pengisian: ambalan 3 > 2 > 4 > 1, lalu per sisi, lalu rak 1, 2, 3… (bergeser ke rak di sampingnya). */
@@ -71,7 +76,8 @@ export type PackOptions = {
  * - kombinasi (PO terbesar dulu) diisi berdampingan, lalu SKU aktif lain (paling sering dipicking dulu),
  *   terakhir SKU tanpa kombinasi / sell out sehingga berada di rak paling akhir;
  * - koli dan keranjang tidak dicampur; hanya di ambalan merek yang sama, lorong dan jenis lokasi yang sama.
- * Setiap ambalan berisi paling banyak 6 barang (koordinat urutan 1–6); ambalan koli juga dibatasi panjang 190 cm.
+ * Setiap ambalan berisi paling banyak 6 barang (koordinat urutan 1–6), ambalan keranjang paling banyak 10 keranjang;
+ * ambalan koli juga dibatasi panjang 190 cm.
  */
 export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], options: PackOptions) {
   const { koliSlots, sizes, config, layoutShelves } = options;
@@ -174,7 +180,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
         shelf.fill = 'Posisi'; shelf.pieces.push({ unit, koli: 0 }); unit.pieces.push({ shelf: shelf.key, koli: 0 });
         return true;
       } return false; };
-      tryPlace(() => MAX_ITEMS_PER_SHELF);
+      tryPlace(shelf => positionLimit(shelf, unit));
     }
     if (!unit.pieces.length) {
       unit.outcome = 'Tidak mendapat ambalan';
@@ -216,7 +222,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   // terdekat (urutan 3 > 2 > 4 > 1) di lorong dan jenis lokasi yang sama.
   for (const unit of units.values()) {
     if (unit.pieces.length || unit.kind === 'Koli' || !repack(unit)) continue;
-    const spare = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle && s.fill !== 'Koli' && s.pieces.length < MAX_ITEMS_PER_SHELF).sort(pickOrder)[0];
+    const spare = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle && s.fill !== 'Koli' && s.pieces.length < positionLimit(s, unit)).sort(pickOrder)[0];
     if (!spare) continue;
     spare.fill = 'Posisi'; spare.pieces.push({ unit, koli: 0 }); unit.pieces.push({ shelf: spare.key, koli: 0 });
     unit.outcome = 'Tetap'; unit.reason = 'Ambalan merek sendiri penuh → posisi kosong terdekat di lorong yang sama';
