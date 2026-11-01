@@ -333,13 +333,12 @@ export const koliStatusLabel = (status: KoliSlot['status']) => status === 'Tanpa
 
 const dec = (value: number | null) => value == null ? '' : value.toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
-export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil-perpindahan-kombinasi.csv') {
-  const header = ['Barcode', 'Nama SKU', 'Merek', 'Koordinat Before', 'Koordinat After', 'Status', 'Alasan', 'Kombinasi', 'Qty stok (pcs)',
-    'Tipe rak', 'Jarak bersih (cm)', 'Qty Kombinasi SKU per bulan (pcs)', 'Kebutuhan rak per shift (pcs)', 'Pcs per koli', 'Koli / keranjang per shift', 'Jenis', 'Kapasitas maks (koli)', 'Panjang terpakai SKU (cm)', 'Status kapasitas SKU',
-    'Ambalan terpakai (cm)', `Sisa ambalan dari ${RACK_LENGTH_CM} cm`, 'Sisa luas ambalan (m²)', 'Status ambalan', 'Catatan'];
+/** Unduhan hasil: No SKU, Kode SAP, Koordinat After dan rekomendasi kapasitas (koli/keranjang per shift). */
+export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil-perpindahan-kombinasi.csv', sap: Map<string, string> = new Map()) {
+  const header = ['No SKU', 'Kode SAP', 'Koordinat', 'Rekomendasi Capacity'];
   const sorted = [...rows].sort((a, b) => a.after.localeCompare(b.after, 'id', { numeric: true }));
-  const csv = [header, ...sorted.map(r => [r.sku, r.name, r.brand, r.before, r.after, r.kind, r.reason, r.group, r.qty, r.rackType, dec(r.clearanceCm), r.comboQtyMonth, r.comboQty, r.pcsPerKoli ?? '', r.koli, koliStatusLabel(r.koliStatus),
-    dec(r.capacityKoli), dec(r.usedCm), r.capacityStatus, dec(r.shelfUsedCm), dec(r.shelfRemainingCm), dec(r.shelfRemainingM2), r.shelfStatus ?? '', r.note])]
+  const capacity = (r: ComboResultRow) => r.koliStatus === 'Koli' ? `${r.koli} koli` : r.koliStatus === 'Keranjang' ? `${r.koli || 1} keranjang` : '';
+  const csv = [header, ...sorted.map(r => [r.sku, sap.get(r.sku) ?? '', r.after, capacity(r)])]
     .map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
