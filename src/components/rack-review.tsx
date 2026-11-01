@@ -4,7 +4,7 @@ import { Boxes, ChevronLeft, ChevronRight, Download, Search } from 'lucide-react
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { type WarehouseRow, downloadRowsCsv, locationLabel, number, percent, rankSkus, shortName } from '@/lib/warehouse';
+import { type WarehouseRow, downloadRowsCsv, number, percent, physicalLocationLabel, rankSkus, shortName } from '@/lib/warehouse';
 import { type PromotionAisleRow, type RackReview, heatLevel, promotionAisleGrid, rackReviewGroups, rackShelfItems, reviewRacks, storageRackGrid } from '@/lib/racks';
 
 // Popup daftar SKU — dipakai di kotak rak, ambalan, dan urutan item.
@@ -62,9 +62,8 @@ export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly, s
     return { racks, maxRack: Math.max(0, ...racks.map(rack => rack.qty)) };
   }, [rows, fullDataset]);
   const zone = rows[0]?.zone ?? '';
-  // Kelompok heatmap bisa berisi Display (D) dan Promotion Display (L) — satu heatmap berlabel Display.
-  const types = new Set(rows.map(row => row.location_type ?? 'D'));
-  const location = types.size === 1 ? locationLabel({ location_type: [...types][0] ?? 'D' }) : 'Display';
+  // Display (D) dan Promotion Display (L) satu rak fisik — satu heatmap.
+  const location = physicalLocationLabel(rows[0]?.location_type);
   const [side, setSide] = useState('all');
   const [selectedKey, setSelectedKey] = useState(racks[0]?.key ?? '');
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);

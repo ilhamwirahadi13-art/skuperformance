@@ -1,5 +1,5 @@
 import type { ComboDataset } from '@/lib/sku-combo';
-import { coordinateLabel, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
+import { coordinateLabel, physicalLocation, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import { physicalShelfKey, type KoliSlot, type KoliStatus } from '@/lib/koli-plan';
 import { defaultKoliSize, type KoliSize } from '@/lib/koli-sizes';
 import { capacityReport, RACK_LENGTH_CM, slotCapacity, type RackConfig, type RackType, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
@@ -90,7 +90,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const brandCount = new Map<string, Map<string, number>>();
   for (const row of layout) {
     const key = physicalShelfKey(row);
-    const shelf = shelves.get(key) ?? { key, location_type: row.location_type ?? 'D', aisle: zoneAisle(row.zone), zone: row.zone, side: row.side, rack: row.rack, shelving: row.shelving, owner: '', brands: new Set<string>(), positions: 0, maxPositions: 0, fill: null, usedCm: 0, koli: 0, pieces: [] };
+    const shelf = shelves.get(key) ?? { key, location_type: physicalLocation(row.location_type), aisle: zoneAisle(row.zone), zone: row.zone, side: row.side, rack: row.rack, shelving: row.shelving, owner: '', brands: new Set<string>(), positions: 0, maxPositions: 0, fill: null, usedCm: 0, koli: 0, pieces: [] };
     shelf.brands.add(norm(row.brand));
     // positions = jumlah SKU di ambalan itu sekarang (agar setiap ambalan terisi penuh); maxPositions = nomor urutan tertinggi.
     shelf.positions += 1; shelf.maxPositions = Math.max(shelf.positions, shelf.maxPositions, row.item_position ?? 0);
@@ -104,7 +104,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   // Unit = SKU per jenis lokasi + lorong; kebutuhan per shift dijumlahkan dari semua posisinya.
   const units = new Map<string, PackUnit>();
   layout.forEach((row, index) => {
-    const type = row.location_type ?? 'D', aisle = zoneAisle(row.zone);
+    const type = physicalLocation(row.location_type), aisle = zoneAisle(row.zone);
     const key = [row.sku, type, aisle].join('|');
     const k = koliSlots[index];
     const unit = units.get(key) ?? { key, sku: row.sku, name: row.name, brand: row.brand, location_type: type, aisle, before: [], qty: 0, sellOutMonth: 0, need: 0, pcsPerKoli: k?.pcsPerKoli ?? null, koli: 0, keranjang: 0, status: 'Tanpa sell out' as KoliStatus, kind: 'Lainnya' as UnitKind, active: options.active ? options.active.has(row.sku) : true, group: '', pieces: [], unplacedKoli: 0, outcome: 'Tetap' as PackOutcome, reason: '', slots: [] };
@@ -131,8 +131,10 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     areaCache.set(cacheKey, list);
     return list;
   };
+  // Prefix koordinat After mengikuti posisi SKU dengan stok terbanyak (D atau L tetap seperti asalnya).
+  const baseRow = (unit: PackUnit) => unit.before.reduce((best, row) => row.qty > best.qty ? row : best, unit.before[0]!);
   const probe = (unit: PackUnit, shelf: PackShelf, position: number, koli: number, filler = false): KoliSlot => ({
-    ...unit.before[0]!, zone: shelf.zone, side: shelf.side, rack: shelf.rack, shelving: shelf.shelving, item_position: position, qty: unit.qty,
+    ...baseRow(unit), zone: shelf.zone, side: shelf.side, rack: shelf.rack, shelving: shelf.shelving, item_position: position, qty: unit.qty,
     coordinate: '', sellOut: unit.koli ? Math.round(unit.need * koli / unit.koli) : unit.need, sellOutMonth: Math.round(unit.koli ? unit.sellOutMonth * koli / unit.koli : unit.sellOutMonth),
     pcsPerKoli: unit.pcsPerKoli, koli, keranjang: filler ? 0 : unit.keranjang, status: filler ? 'Koli' : unit.status, area: null,
   });

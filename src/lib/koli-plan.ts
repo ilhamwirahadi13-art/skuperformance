@@ -1,4 +1,4 @@
-import { coordinateLabel, locationKey, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
+import { coordinateLabel, locationKey, physicalLocation, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import type { PackSize } from '@/lib/pack-sizes';
 import { koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/koli-sizes';
 
@@ -72,9 +72,9 @@ export type ShelfKind = 'Koli' | 'Keranjang' | 'Netral' | 'Campur';
 export type KoliMove = { sku: string; name: string; brand: string; status: KoliStatus; from: string; to: string };
 export type KoliSeparation = { after: KoliSlot[]; moves: KoliMove[]; shelfKinds: Map<string, ShelfKind>; conflicts: string[]; unplaced: KoliSlot[] };
 
-/** One physical shelf: zones sharing a leading letter are one aisle, so their racks share heatmap cells. */
-export const physicalShelfKey = (row: WarehouseRow) => [row.location_type ?? 'D', zoneAisle(row.zone), row.side, row.rack, row.shelving].join('|');
-export const koliAisleKey = (row: WarehouseRow) => [row.location_type ?? 'D', zoneAisle(row.zone)].join('|');
+/** One physical shelf: zones sharing a leading letter are one aisle; Display and Promotion Display share racks. */
+export const physicalShelfKey = (row: WarehouseRow) => [physicalLocation(row.location_type), zoneAisle(row.zone), row.side, row.rack, row.shelving].join('|');
+export const koliAisleKey = (row: WarehouseRow) => [physicalLocation(row.location_type), zoneAisle(row.zone)].join('|');
 
 const category = (slot: KoliSlot) => slot.status === 'Koli' ? 'Koli' : slot.status === 'Keranjang' ? 'Keranjang' : null;
 
