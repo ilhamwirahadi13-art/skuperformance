@@ -31,3 +31,4 @@
 - [x] Default koli size, sell out ÷ 30 days, rack config + conveyor choice in Ringkasan, idle SKUs to the last racks in the combo recommendation.
 - [x] Remove product contribution metrics, Pareto, rack review and SKU ranking from Ringkasan on request.
 - [x] Combo recommendation: per-shift koli of one SKU on one shelf (not layout slots), sell out ÷ 30 days ÷ 2 shifts.
+- [x] Combo recommendation: fill shelves to full in order; overflow koli shift to the next rack beside.
