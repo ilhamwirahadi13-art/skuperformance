@@ -63,14 +63,26 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
     expect(at(result, 'B').slots[0]?.coordinate).toBe('DAAL-2.3.1');
   });
 
-  it('fills shelves in order with SKUs without combination or sell out after the active ones, leaving no gaps', () => {
+  it('fills every shelf to full in order 3 > 2 > 4 > 1, SKUs without need filling leftover koli space', () => {
     const result = pack([...racks(2), slot('A', 2, 1, 4)], { A: 1 });
     expect(at(result, 'A').slots[0]?.coordinate).toBe('DAAL-1.3.1');
-    // Rak 1 ambalan 3 dipakai koli A; SKU tanpa kebutuhan mulai di rak sebelahnya dan setiap ambalan berikutnya terisi penuh.
-    expect(at(result, 'F111').slots[0]?.coordinate).toBe('DAAL-2.3.1');
-    expect(at(result, 'F111').outcome).toBe('Ke rak akhir');
+    // Sisa 172 cm ambalan koli A diisi SKU tanpa kebutuhan (dihitung 1 koli 18 cm): 9 SKU → ambalan penuh 10 SKU.
+    const first = [...result.shelves.values()].find(s => s.key === 'D|A|L|1|3')!;
+    expect(first.pieces).toHaveLength(10);
+    expect(first.usedCm).toBe(180);
+    expect(at(result, 'F111').slots[0]?.coordinate).toBe('DAAL-1.3.2');
+    expect(at(result, 'F111').outcome).toBe('Mengisi sisa ambalan');
+    // Berikutnya: rak di sampingnya (rak 2, ambalan 3), lalu ambalan 2, 4, 1.
+    expect(at(result, 'F141').slots[0]?.coordinate).toBe('DAAL-2.3.1');
     const used = [...result.shelves.values()].filter(s => s.pieces.length);
     expect(used.filter(s => s.fill === 'Posisi').every(s => s.pieces.length === s.positions)).toBe(true);
+  });
+
+  it('gives every SKU a coordinate: a SKU whose brand shelves are full takes the nearest free position in the aisle', () => {
+    const layout = [...racks(1), slot('Z', 1, 3, 4, 'Emina')];
+    const result = pack(layout, {});
+    expect(at(result, 'Z').slots[0]?.coordinate).toBe('DAAL-1.1.3');
+    expect(result.units.every(u => u.slots.length > 0)).toBe(true);
   });
 
   it('only uses shelves of the same brand and never mixes Display and Storage', () => {

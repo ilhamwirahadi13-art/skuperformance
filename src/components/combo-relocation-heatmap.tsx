@@ -8,7 +8,7 @@ import { coordinateLabel, locationLabel, number, shortName, zoneAisle, type Loca
 
 type Shelf = { key: string; label: string; side: string; rack: number; shelving: number; before: WarehouseRow[]; after: ComboResultRow[]; koli: number; keranjang: number; combos: number; over: boolean; changed: boolean };
 
-const outcomeTone: Record<PackOutcome, string> = { 'Satu ambalan kombinasi': 'a', 'Dipindah': 'a', 'Tetap': 'b', 'Ke rak akhir': 'c', 'Tidak mendapat ambalan': 'c', 'Tidak dihitung ulang': 'c' };
+const outcomeTone: Record<PackOutcome, string> = { 'Satu ambalan kombinasi': 'a', 'Dipindah': 'a', 'Tetap': 'b', 'Ke rak akhir': 'c', 'Mengisi sisa ambalan': 'b', 'Tidak mendapat ambalan': 'c', 'Tidak dihitung ulang': 'c' };
 const position = (coordinate: string) => Number(coordinate.split('.').at(-1)) || 999;
 
 /**
