@@ -49,8 +49,8 @@ export type PackUnit = {
 /** `fill` = Koli (panjang rak) atau Posisi (keranjang & SKU tanpa kebutuhan, dihitung per posisi). */
 type PackShelf = { key: string; location_type: string; aisle: string; zone: string; side: string; rack: number; shelving: number; owner: string; brands: Set<string>; positions: number; maxPositions: number; fill: 'Koli' | 'Posisi' | null; usedCm: number; koli: number; pieces: { unit: PackUnit; koli: number; filler?: boolean }[] };
 
-/** Satu ambalan menampung paling banyak 6 koli (termasuk SKU tanpa kebutuhan yang dihitung 1 koli); sisanya digeser ke samping. */
-export const MAX_KOLI_PER_SHELF = 6;
+/** Satu ambalan menampung paling banyak 6 koordinat (urutan item 1–6 = 6 barang/SKU); SKU berikutnya digeser ke ambalan di sampingnya. */
+export const MAX_ITEMS_PER_SHELF = 6;
 
 const unitKind = (status: KoliStatus): UnitKind => status === 'Koli' ? 'Koli' : status === 'Keranjang' ? 'Keranjang' : 'Lainnya';
 /** Urutan pengisian: ambalan 3 > 2 > 4 > 1, lalu per sisi, lalu rak 1, 2, 3… (bergeser ke rak di sampingnya). */
@@ -61,27 +61,23 @@ export type PackOptions = {
   /** Koli per SKU dari `planKoli` pada Layout Gudang (qty Kombinasi SKU ÷ hari ÷ shift ÷ pcs per koli). */
   koliSlots: KoliSlot[]; sizes: KoliSize[]; config: RackConfig; layoutShelves: Map<string, number>;
   pickPo?: Map<string, number>; active?: Set<string>; brand?: string;
-  /** 'ambalan' = total koli satu ambalan ≤ 6; 'sku' = koli satu SKU per ambalan ≤ 6. */
-  koliLimit?: 'ambalan' | 'sku';
 };
 
 /**
  * Rekomendasi penempatan (simulasi). Layout Gudang hanya dipakai untuk Before dan untuk tahu rak/ambalan mana
  * milik merek apa; posisi After disusun ulang menurut kebutuhan koli per shift:
- * - ambalan diisi berurutan (ambalan 3 > 2 > 4 > 1, lalu rak 1, 2, 3… per sisi) sampai penuh, maksimal 6 koli per ambalan;
+ * - ambalan diisi berurutan (ambalan 3 > 2 > 4 > 1, lalu rak 1, 2, 3… per sisi) sampai penuh, maksimal 6 koordinat (barang) per ambalan;
  * - koli yang tidak muat di sisa ambalan digeser ke ambalan di sampingnya, jadi setiap ambalan terisi penuh;
  * - kombinasi (PO terbesar dulu) diisi berdampingan, lalu SKU aktif lain (paling sering dipicking dulu),
  *   terakhir SKU tanpa kombinasi / sell out sehingga berada di rak paling akhir;
  * - koli dan keranjang tidak dicampur; hanya di ambalan merek yang sama, lorong dan jenis lokasi yang sama.
- * Keranjang dan SKU tanpa kebutuhan dihitung per posisi: kapasitasnya = jumlah SKU ambalan itu sekarang di Layout Gudang
- * (bila semua penuh, sampai nomor urutan tertingginya), sehingga setiap ambalan terisi penuh dan tidak ada ambalan kosong di tengah.
+ * Setiap ambalan berisi paling banyak 6 barang (koordinat urutan 1–6); ambalan koli juga dibatasi panjang 190 cm.
  */
 export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], options: PackOptions) {
   const { koliSlots, sizes, config, layoutShelves } = options;
   const pickPo = options.pickPo ?? new Map<string, number>();
   const brandOnly = options.brand && options.brand !== 'all' ? norm(options.brand) : null;
   const sizeBySku = new Map(sizes.map(size => [size.sku, size]));
-  const perShelf = (options.koliLimit ?? 'ambalan') === 'ambalan';
 
   // Ambalan fisik dari Layout Gudang; pemilik = merek terbanyak di ambalan itu sekarang.
   const shelves = new Map<string, PackShelf>();
@@ -96,6 +92,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     counts.set(norm(row.brand), (counts.get(norm(row.brand)) ?? 0) + 1);
     brandCount.set(key, counts); shelves.set(key, shelf);
   }
+  for (const shelf of shelves.values()) shelf.positions = shelf.maxPositions = MAX_ITEMS_PER_SHELF;
   for (const [key, counts] of brandCount) shelves.get(key)!.owner = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0];
 
   // Unit = SKU per jenis lokasi + lorong; kebutuhan per shift dijumlahkan dari semua posisinya.
@@ -140,8 +137,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   };
   /** Koli terbanyak (≤ `want`) yang masih muat di sisa panjang ambalan. */
   const koliFitting = (unit: PackUnit, shelf: PackShelf, wanted: number) => {
-    const want = Math.min(wanted, MAX_KOLI_PER_SHELF - (perShelf ? shelf.koli : 0));
-    if (want <= 0) return 0;
+    const want = wanted;
     const room = RACK_LENGTH_CM - shelf.usedCm + 1e-9;
     const ok = (n: number) => { const w = widthFor(unit, shelf, n); return w != null && w <= room; };
     if (ok(want)) return want;
@@ -155,7 +151,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       let left = unit.koli;
       for (const shelf of area) {
         if (!left) break;
-        if (shelf.fill && shelf.fill !== 'Koli') continue;
+        if ((shelf.fill && shelf.fill !== 'Koli') || shelf.pieces.length >= MAX_ITEMS_PER_SHELF) continue;
         const n = koliFitting(unit, shelf, left);
         if (!n) continue;
         shelf.usedCm += widthFor(unit, shelf, n) ?? 0; shelf.koli += n; shelf.fill = 'Koli';
@@ -166,10 +162,9 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       // Ambalan pertama (urutan 3 > 2 > 4 > 1) yang masih punya ruang: sisa panjang ambalan koli (SKU tanpa kebutuhan
       // dihitung 1 koli) atau posisi kosong di ambalan keranjang / ambalan baru — agar setiap ambalan terisi penuh.
       const filler = unit.kind === 'Lainnya';
-      // Lintasan 1: isi sampai jumlah posisi sekarang; lintasan 2 (bila semua penuh): sampai nomor urutan tertinggi.
       const tryPlace = (limit: (shelf: PackShelf) => number) => { for (const shelf of area) {
         if (shelf.fill === 'Koli') {
-          if (!filler || (perShelf && shelf.koli >= MAX_KOLI_PER_SHELF)) continue;
+          if (!filler || shelf.pieces.length >= MAX_ITEMS_PER_SHELF) continue;
           const w = widthFor(unit, shelf, 1, true);
           if (w == null || shelf.usedCm + w > RACK_LENGTH_CM + 1e-9) continue;
           shelf.usedCm += w; shelf.koli += 1; shelf.pieces.push({ unit, koli: 1, filler: true }); unit.pieces.push({ shelf: shelf.key, koli: 1, filler: true });
@@ -179,7 +174,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
         shelf.fill = 'Posisi'; shelf.pieces.push({ unit, koli: 0 }); unit.pieces.push({ shelf: shelf.key, koli: 0 });
         return true;
       } return false; };
-      if (!tryPlace(shelf => shelf.positions)) tryPlace(shelf => shelf.maxPositions);
+      tryPlace(() => MAX_ITEMS_PER_SHELF);
     }
     if (!unit.pieces.length) {
       unit.outcome = 'Tidak mendapat ambalan';
@@ -221,7 +216,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   // terdekat (urutan 3 > 2 > 4 > 1) di lorong dan jenis lokasi yang sama.
   for (const unit of units.values()) {
     if (unit.pieces.length || unit.kind === 'Koli' || !repack(unit)) continue;
-    const spare = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle && s.fill !== 'Koli' && s.pieces.length < s.maxPositions).sort(pickOrder)[0];
+    const spare = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle && s.fill !== 'Koli' && s.pieces.length < MAX_ITEMS_PER_SHELF).sort(pickOrder)[0];
     if (!spare) continue;
     spare.fill = 'Posisi'; spare.pieces.push({ unit, koli: 0 }); unit.pieces.push({ shelf: spare.key, koli: 0 });
     unit.outcome = 'Tetap'; unit.reason = 'Ambalan merek sendiri penuh → posisi kosong terdekat di lorong yang sama';
@@ -248,7 +243,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       const spareNote = unit.reason.startsWith('Ambalan merek sendiri penuh') ? unit.reason : '';
       const split = unit.pieces.length > 1 ? `Digeser ke samping: ${unit.pieces.map(p => `${p.koli} koli di ${shelfName(shelves.get(p.shelf)!)}`).join(', ')}` : '';
       const fill = unit.pieces.some(p => p.filler) ? ' · mengisi sisa ambalan koli (dihitung 1 koli)' : '';
-      const lost = unit.unplacedKoli ? ` · ${unit.unplacedKoli} koli tidak mendapat ambalan (semua ambalan merek sudah ${MAX_KOLI_PER_SHELF} koli / penuh)` : '';
+      const lost = unit.unplacedKoli ? ` · ${unit.unplacedKoli} koli tidak mendapat ambalan (semua ambalan merek sudah penuh)` : '';
       unit.outcome = mate ? 'Satu ambalan kombinasi' : fill && !same ? 'Mengisi sisa ambalan' : !unit.active ? same ? 'Tetap' : 'Ke rak akhir' : same ? 'Tetap' : 'Dipindah';
       unit.reason = spareNote || (split || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : fill ? 'Tidak ada kebutuhan koli per shift' : !unit.active ? 'Tidak ada di kombinasi / sell out → rak paling akhir' : unit.kind === 'Koli' ? `${unit.koli} koli per shift dalam satu ambalan` : unit.kind === 'Keranjang' ? 'Kebutuhan per shift di bawah 1 koli → keranjang' : 'Pcs per koli belum diisi')) + fill + lost;
     } else if (!repack(unit)) {
