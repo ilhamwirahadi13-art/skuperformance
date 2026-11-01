@@ -91,7 +91,6 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
   });
 });
 
-});
 
 describe('Koli dari qty Kombinasi SKU', () => {
   it('divides combination qty by pcs per koli, rounding up, and uses a basket below one koli', async () => {
