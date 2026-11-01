@@ -61,6 +61,8 @@ export type PackOptions = {
   /** Koli per SKU dari `planKoli` pada Layout Gudang (qty Kombinasi SKU ÷ hari ÷ shift ÷ pcs per koli). */
   koliSlots: KoliSlot[]; sizes: KoliSize[]; config: RackConfig; layoutShelves: Map<string, number>;
   pickPo?: Map<string, number>; active?: Set<string>; brand?: string;
+  /** 'ambalan' = total koli satu ambalan ≤ 6; 'sku' = koli satu SKU per ambalan ≤ 6. */
+  koliLimit?: 'ambalan' | 'sku';
 };
 
 /**
@@ -79,6 +81,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const pickPo = options.pickPo ?? new Map<string, number>();
   const brandOnly = options.brand && options.brand !== 'all' ? norm(options.brand) : null;
   const sizeBySku = new Map(sizes.map(size => [size.sku, size]));
+  const perShelf = (options.koliLimit ?? 'ambalan') === 'ambalan';
 
   // Ambalan fisik dari Layout Gudang; pemilik = merek terbanyak di ambalan itu sekarang.
   const shelves = new Map<string, PackShelf>();
@@ -137,7 +140,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   };
   /** Koli terbanyak (≤ `want`) yang masih muat di sisa panjang ambalan. */
   const koliFitting = (unit: PackUnit, shelf: PackShelf, wanted: number) => {
-    const want = Math.min(wanted, MAX_KOLI_PER_SHELF - shelf.koli);
+    const want = Math.min(wanted, MAX_KOLI_PER_SHELF - (perShelf ? shelf.koli : 0));
     if (want <= 0) return 0;
     const room = RACK_LENGTH_CM - shelf.usedCm + 1e-9;
     const ok = (n: number) => { const w = widthFor(unit, shelf, n); return w != null && w <= room; };
@@ -166,7 +169,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       // Lintasan 1: isi sampai jumlah posisi sekarang; lintasan 2 (bila semua penuh): sampai nomor urutan tertinggi.
       const tryPlace = (limit: (shelf: PackShelf) => number) => { for (const shelf of area) {
         if (shelf.fill === 'Koli') {
-          if (!filler || shelf.koli >= MAX_KOLI_PER_SHELF) continue;
+          if (!filler || (perShelf && shelf.koli >= MAX_KOLI_PER_SHELF)) continue;
           const w = widthFor(unit, shelf, 1, true);
           if (w == null || shelf.usedCm + w > RACK_LENGTH_CM + 1e-9) continue;
           shelf.usedCm += w; shelf.koli += 1; shelf.pieces.push({ unit, koli: 1, filler: true }); unit.pieces.push({ shelf: shelf.key, koli: 1, filler: true });
