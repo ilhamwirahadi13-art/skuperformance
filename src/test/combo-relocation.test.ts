@@ -36,23 +36,24 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
     expect(at(result, 'A').outcome).toBe('Satu ambalan kombinasi');
   });
 
-  it('shifts koli that do not fit to the shelf beside it (next rack, same level)', () => {
-    // 26 × 18 × 16 cm di jarak bersih 37 cm: 190 ÷ 18 = 10 lajur × (60 ÷ 26 = 2) × (37 ÷ 16 = 2) = 40 koli per ambalan.
+  it('puts at most 6 koli on one shelf and shifts the rest to the shelf beside it, then 3 > 2 > 4 > 1', () => {
     const layout = [...racks(2), slot('A', 1, 3, 4)];
-    const fits = at(pack(layout, { A: 40 }), 'A');
-    const tooMany = at(pack(layout, { A: 41 }), 'A');
-    expect(fits.slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 40]]);
-    expect(tooMany.slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 40], ['DAAL-2.3.1', 1]]);
-    expect(tooMany.unplacedKoli).toBe(0);
+    const result = pack(layout, { A: 13 });
+    expect(at(result, 'A').slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 6], ['DAAL-2.3.1', 6], ['DAAL-1.2.1', 1]]);
+    expect(at(result, 'A').unplacedKoli).toBe(0);
   });
 
-  it('fills the remaining length of a shelf before moving to the next one, never over 190 cm', () => {
-    // A 24 koli = 6 lajur × 18 = 108 cm; sisa 82 cm muat 4 lajur = 16 koli B; 8 koli B sisanya ke rak di samping.
+  it('counts every SKU on the shelf toward the 6 koli limit', () => {
     const layout = [...racks(2), slot('A', 2, 1, 4), slot('B', 2, 1, 5)];
-    const result = pack(layout, { A: 24, B: 24 });
-    expect(at(result, 'A').slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 24]]);
-    expect(at(result, 'B').slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.2', 16], ['DAAL-2.3.1', 8]]);
-    for (const shelf of result.report.shelfCaps.values()) expect(shelf.usedCm).toBeLessThanOrEqual(190);
+    const result = pack(layout, { A: 4, B: 4 });
+    expect(at(result, 'A').slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 4]]);
+    expect(at(result, 'B').slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.2', 2], ['DAAL-2.3.1', 2]]);
+    for (const shelf of result.shelves.values()) expect(shelf.koli).toBeLessThanOrEqual(6);
+  });
+
+  it('uses ambalan 4 and 1 for koli once ambalan 3 and 2 are at 6 koli', () => {
+    const result = pack([...racks(1), slot('A', 1, 1, 4)], { A: 24 });
+    expect(at(result, 'A').slots.map(s => [s.shelving, s.koli])).toEqual([[3, 6], [2, 6], [4, 6], [1, 6]]);
   });
 
   it('never mixes koli and keranjang on one shelf', () => {
@@ -66,16 +67,17 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
   it('fills every shelf to full in order 3 > 2 > 4 > 1, SKUs without need filling leftover koli space', () => {
     const result = pack([...racks(2), slot('A', 2, 1, 4)], { A: 1 });
     expect(at(result, 'A').slots[0]?.coordinate).toBe('DAAL-1.3.1');
-    // Sisa 172 cm ambalan koli A diisi SKU tanpa kebutuhan (dihitung 1 koli 18 cm): 9 SKU → ambalan penuh 10 SKU.
+    // Sisa ambalan koli A (1 koli) diisi SKU tanpa kebutuhan, dihitung 1 koli: 5 SKU → ambalan penuh 6 koli.
     const first = [...result.shelves.values()].find(s => s.key === 'D|A|L|1|3')!;
-    expect(first.pieces).toHaveLength(10);
-    expect(first.usedCm).toBe(180);
+    expect(first.pieces).toHaveLength(6);
+    expect(first.koli).toBe(6);
     expect(at(result, 'F111').slots[0]?.coordinate).toBe('DAAL-1.3.2');
     expect(at(result, 'F111').outcome).toBe('Mengisi sisa ambalan');
     // Berikutnya: rak di sampingnya (rak 2, ambalan 3), lalu ambalan 2, 4, 1.
-    expect(at(result, 'F141').slots[0]?.coordinate).toBe('DAAL-2.3.1');
-    const used = [...result.shelves.values()].filter(s => s.pieces.length);
-    expect(used.filter(s => s.fill === 'Posisi').every(s => s.pieces.length === s.positions)).toBe(true);
+    expect(at(result, 'F123').slots[0]?.coordinate).toBe('DAAL-2.3.1');
+    // Semua ambalan posisi penuh kecuali ambalan terakhir yang terisi (ambalan 1 rak 2).
+    const partial = [...result.shelves.values()].filter(s => s.fill === 'Posisi' && s.pieces.length < s.positions).map(s => s.key);
+    expect(partial).toEqual(['D|A|L|2|1']);
   });
 
   it('gives every SKU a coordinate: a SKU whose brand shelves are full takes the nearest free position in the aisle', () => {
