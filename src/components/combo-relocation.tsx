@@ -73,8 +73,11 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
   const sapBySku = useMemo(() => new Map((data?.sku ?? []).filter(r => r.kode_sap).map(r => [r.sku, r.kode_sap])), [data]);
   const aisleLabel = (key: string) => { const [type, letter] = key.split('|'); return `${physicalLocationLabel(type)} · Zona ${zoneAisle(letter)}`; };
 
+  // Hanya SKU yang ada di tab Kombinasi SKU yang ditampilkan sebagai perpindahan.
+  const comboSkus = useMemo(() => new Set((data?.sku ?? []).map(r => r.sku)), [data]);
+  const comboMoves = useMemo(() => (plan?.moves ?? []).filter(m => comboSkus.has(m.sku)), [plan, comboSkus]);
   const q = search.trim().toLowerCase();
-  const moves = useMemo(() => (plan?.moves ?? []).filter(m => !q || m.sku.toLowerCase().includes(q) || m.name.toLowerCase().includes(q) || m.from.toLowerCase().includes(q) || m.to.toLowerCase().includes(q)), [plan, q]);
+  const moves = useMemo(() => comboMoves.filter(m => !q || m.sku.toLowerCase().includes(q) || m.name.toLowerCase().includes(q) || m.from.toLowerCase().includes(q) || m.to.toLowerCase().includes(q)), [comboMoves, q]);
   const groups = useMemo(() => (plan?.results ?? []).filter(r => !q || r.group.label.toLowerCase().includes(q) || r.group.skus.some(s => s.toLowerCase().includes(q)) || r.shelf.toLowerCase().includes(q)).sort((a, b) => Number(a.status === 'Kurang dari 2 SKU di layout') - Number(b.status === 'Kurang dari 2 SKU di layout')), [plan, q]);
   const list = view === 'moves' ? moves : groups;
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE));
