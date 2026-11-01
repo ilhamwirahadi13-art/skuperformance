@@ -36,7 +36,7 @@ export type GroupResult = { group: ComboGroup; status: GroupStatus; shelf: strin
 export type ComboMove = { sku: string; name: string; brand: string; from: string; to: string; reason: string; group: string };
 /** Jenis isi satu ambalan After: koli, keranjang, atau SKU tanpa kebutuhan koli. Koli tidak pernah dicampur dengan keranjang. */
 export type UnitKind = 'Koli' | 'Keranjang' | 'Lainnya';
-export type PackOutcome = 'Satu ambalan kombinasi' | 'Dipindah' | 'Tetap' | 'Ke rak akhir' | 'Tidak mendapat ambalan' | 'Tidak dihitung ulang';
+export type PackOutcome = 'Satu ambalan kombinasi' | 'Dipindah' | 'Tetap' | 'Ke rak akhir' | 'Mengisi sisa ambalan' | 'Tidak mendapat ambalan' | 'Tidak dihitung ulang';
 /** `filler` = SKU tanpa kebutuhan koli yang mengisi sisa panjang ambalan koli, dihitung 1 koli ukurannya (atau ukuran default). */
 type Piece = { shelf: string; koli: number; filler?: boolean };
 
@@ -225,8 +225,8 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       const split = unit.pieces.length > 1 ? `Digeser ke samping: ${unit.pieces.map(p => `${p.koli} koli di ${shelfName(shelves.get(p.shelf)!)}`).join(', ')}` : '';
       const fill = unit.pieces.some(p => p.filler) ? ' · mengisi sisa ambalan koli (dihitung 1 koli)' : '';
       const lost = unit.unplacedKoli ? ` · ${unit.unplacedKoli} koli tidak mendapat ambalan (ambalan merek penuh)` : '';
-      unit.outcome = mate ? 'Satu ambalan kombinasi' : !unit.active ? same ? 'Tetap' : 'Ke rak akhir' : same ? 'Tetap' : 'Dipindah';
-      unit.reason = (split || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : !unit.active ? 'Tidak ada di kombinasi / sell out → rak paling akhir' : unit.kind === 'Koli' ? `${unit.koli} koli per shift dalam satu ambalan` : unit.kind === 'Keranjang' ? 'Kebutuhan per shift di bawah 1 koli → keranjang' : 'Pcs per koli belum diisi')) + fill + lost;
+      unit.outcome = mate ? 'Satu ambalan kombinasi' : fill && !same ? 'Mengisi sisa ambalan' : !unit.active ? same ? 'Tetap' : 'Ke rak akhir' : same ? 'Tetap' : 'Dipindah';
+      unit.reason = (split || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : fill ? 'Tidak ada kebutuhan koli per shift' : !unit.active ? 'Tidak ada di kombinasi / sell out → rak paling akhir' : unit.kind === 'Koli' ? `${unit.koli} koli per shift dalam satu ambalan` : unit.kind === 'Keranjang' ? 'Kebutuhan per shift di bawah 1 koli → keranjang' : 'Pcs per koli belum diisi')) + fill + lost;
     } else if (!repack(unit)) {
       unit.outcome = 'Tidak dihitung ulang'; unit.reason = 'Merek lain — tetap di posisi Layout Gudang';
       unit.slots = unit.before.map(row => ({ ...row, coordinate: coordinateLabel(row), from: coordinateLabel(row), sellOut: unit.need, sellOutMonth: Math.round(unit.sellOutMonth), pcsPerKoli: unit.pcsPerKoli, koli: unit.koli, keranjang: unit.keranjang, status: unit.status, area: null }));
