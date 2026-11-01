@@ -31,7 +31,7 @@ function exportMovesCsv(slots: KoliSlot[]) {
 }
 
 function exportCsv(slots: KoliSlot[], caps: Map<KoliSlot, SlotCapacity>) {
-  const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out per bulan (pcs)', 'Kebutuhan per hari (pcs)', 'Pcs per koli', 'Jumlah', 'Keterangan', 'Tipe rak', 'Jarak bersih (cm)', 'Panjang rak dipakai (cm)', 'Kapasitas maks (koli)', 'Status kapasitas'],
+  const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out per bulan (pcs)', 'Kebutuhan per shift (pcs)', 'Pcs per koli', 'Jumlah', 'Keterangan', 'Tipe rak', 'Jarak bersih (cm)', 'Panjang rak dipakai (cm)', 'Kapasitas maks (koli)', 'Status kapasitas'],
     ...slots.map(slot => { const cap = caps.get(slot); return [slot.sku, slot.name, slot.coordinate, slot.sellOutMonth ?? '', slot.sellOut, slot.pcsPerKoli ?? '', slot.koli || slot.keranjang || '', slot.status, cap?.rackType ?? '', cap?.clearanceCm ?? '', cap && cap.widthCm ? String(cap.widthCm).replace('.', ',') : '', cap?.capacityKoli ?? '', cap?.status ?? '']; })];
   const csv = lines.map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
@@ -135,7 +135,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
       <div className="ranking-toolbar">
         <div>
           <h2 className="section-title flex items-center gap-2"><Package size={18} className="text-primary" />Koli per ambalan</h2>
-          <p className="section-caption">Sell out Ringkasan ÷ 30 hari (rak diisi untuk 1 hari) ÷ pcs per koli · kurang dari 1 koli masuk keranjang · dibulatkan ke atas</p>
+          <p className="section-caption">Sell out Ringkasan ÷ 30 hari ÷ 2 shift (replenishment tiap shift) ÷ pcs per koli · kurang dari 1 koli masuk keranjang · dibulatkan ke atas</p>
         </div>
         <Button variant="outline" size="sm" disabled={!filteredShelves.length} onClick={() => exportCsv(filteredShelves.flatMap(shelf => shelf.slots), report.slotCaps)}><Download />Unduh CSV</Button>
       </div>
