@@ -51,9 +51,9 @@ function PromotionAisleMap({ rows, racks, side, location, maxRack, selectedKey, 
   })}</tbody></table>;
 }
 
-export function RackReviewSection({ rows, fullDataset = rows, layoutOnly = false }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[]; layoutOnly?: boolean }) {
+export function RackReviewSection({ rows, fullDataset = rows, layoutOnly = false, title }: { rows: WarehouseRow[]; fullDataset?: WarehouseRow[]; layoutOnly?: boolean; title?: string }) {
   const groups = useMemo(() => rackReviewGroups(rows), [rows]);
-  return <section id="racks" className="rack-section"><h2 className="section-title mb-5">{layoutOnly ? 'Heatmap stok gudang' : 'Review per rak'}</h2>{groups.length ? groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={fullDataset} layoutOnly={layoutOnly} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
+  return <section id={title ? undefined : 'racks'} className="rack-section"><h2 className="section-title mb-5">{title ?? (layoutOnly ? 'Heatmap stok gudang' : 'Review per rak')}</h2>{groups.length ? groups.map(group => <RackLocationReview key={group.key} rows={group.rows} zoneLabel={group.label} fullDataset={fullDataset} layoutOnly={layoutOnly} />) : <p className="py-8 text-sm text-muted-foreground">Tidak ada data rak untuk pilihan ini.</p>}</section>;
 }
 
 export function RackLocationReview({ rows, zoneLabel, fullDataset, layoutOnly, structureRows }: { rows: WarehouseRow[]; zoneLabel: string; fullDataset: WarehouseRow[]; layoutOnly: boolean; structureRows?: WarehouseRow[] }) {

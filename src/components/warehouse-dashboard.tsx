@@ -8,6 +8,7 @@ import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
 import { KoliShelfSection } from '@/components/koli-shelf';
 import { ComboRelocationSection } from '@/components/combo-relocation';
+import { PickingHeatmapSection } from '@/components/picking-heatmap';
 import { rankSkus, summary, number, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, type WarehouseRow } from '@/lib/warehouse';
 import { reviewRacks } from '@/lib/racks';
 import { clearShared, fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
@@ -131,7 +132,7 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
             {[{ label: 'Total stok', value: number(stats.total), foot: 'Unit sesuai pilihan lokasi, zona & merek', icon: Boxes }, { label: 'SKU unik', value: number(ranked.length), foot: `${number(stats.active)} aktif · ${number(stats.zero)} stok nol`, icon: Layers }, { label: 'Lokasi rak', value: number(layoutRacks.length), foot: `${number(layoutRacks.filter(rack => rack.qty > 0).length)} rak dengan stok`, icon: LayoutDashboard }, { label: 'Lokasi ambalan', value: number(layoutRacks.reduce((total, rack) => total + rack.shelves.length, 0)), foot: `${number(new Set(scopedRows.map(row => row.location_type ?? 'D')).size)} jenis lokasi`, icon: FileSpreadsheet }].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><metric.icon size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
           </div>
           <RackReviewSection key={`${fileName}-${rows.length}-${zone}-${brand}-${location}`} rows={scopedRows} fullDataset={rows} layoutOnly />
-          <ComboRelocationSection heatmapOnly />
+          <PickingHeatmapSection rows={scopedRows} fullDataset={rows} />
           <KoliShelfSection rows={scopedRows} fullDataset={rows} />
           </>}
     </AppShell>
