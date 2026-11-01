@@ -47,7 +47,7 @@ export type PackUnit = {
 type PackShelf = { key: string; location_type: string; aisle: string; zone: string; side: string; rack: number; shelving: number; owner: string; brands: Set<string>; positions: number; kind: UnitKind | null; usedCm: number; units: PackUnit[] };
 
 const unitKind = (status: KoliStatus): UnitKind => status === 'Koli' ? 'Koli' : status === 'Keranjang' ? 'Keranjang' : 'Lainnya';
-const pickOrder = (a: PackShelf, b: PackShelf) => a.rack - b.rack || pickShelfRank(a.shelving) - pickShelfRank(b.shelving) || a.side.localeCompare(b.side);
+const pickOrder = (a: PackShelf, b: PackShelf) => pickShelfRank(a.shelving) - pickShelfRank(b.shelving) || a.rack - b.rack || a.side.localeCompare(b.side);
 const shelfName = (shelf: Pick<PackShelf, 'location_type' | 'aisle' | 'side' | 'rack' | 'shelving'>) => `${shelf.location_type}${shelf.aisle}${shelf.side}-${shelf.rack}.${shelf.shelving}`;
 
 export type PackOptions = {
