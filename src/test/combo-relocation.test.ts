@@ -98,6 +98,13 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
     expect(result.units.every(u => u.slots.length > 0)).toBe(true);
   });
 
+  it('treats Display and Promotion Display as one rack: same shelves, Promotion SKUs keep their L prefix', () => {
+    const result = pack([...racks(1), slot('P', 1, 3, 4, 'Wardah', 'L')], { P: 1 });
+    expect([...result.shelves.keys()].some(key => key.startsWith('L|'))).toBe(false);
+    expect(at(result, 'P').slots[0]?.coordinate).toBe('LAAL-1.3.1');
+    expect(result.shelves.get('D|A|L|1|3')?.pieces[0]?.unit.sku).toBe('P');
+  });
+
   it('only uses shelves of the same brand and never mixes Display and Storage', () => {
     const layout = [...racks(1, 'Emina'), ...racks(2).map(r => ({ ...r, rack: r.rack + 1, sku: `W${r.sku}` })), slot('A', 3, 1, 4), slot('S', 1, 3, 1, 'Wardah', 'S')];
     const result = pack(layout, { A: 1, S: 1 });
