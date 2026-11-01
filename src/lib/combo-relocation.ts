@@ -47,7 +47,7 @@ export type PackUnit = {
   group: string; pieces: Piece[]; unplacedKoli: number; outcome: PackOutcome; reason: string; slots: KoliSlot[];
 };
 /** `fill` = Koli (panjang rak) atau Posisi (keranjang & SKU tanpa kebutuhan, dihitung per posisi). */
-type PackShelf = { key: string; location_type: string; aisle: string; zone: string; side: string; rack: number; shelving: number; owner: string; brands: Set<string>; positions: number; fill: 'Koli' | 'Posisi' | null; usedCm: number; pieces: { unit: PackUnit; koli: number; filler?: boolean }[] };
+type PackShelf = { key: string; location_type: string; aisle: string; zone: string; side: string; rack: number; shelving: number; owner: string; brands: Set<string>; positions: number; maxPositions: number; fill: 'Koli' | 'Posisi' | null; usedCm: number; pieces: { unit: PackUnit; koli: number; filler?: boolean }[] };
 
 const unitKind = (status: KoliStatus): UnitKind => status === 'Koli' ? 'Koli' : status === 'Keranjang' ? 'Keranjang' : 'Lainnya';
 /** Urutan pengisian: ambalan 3 > 2 > 4 > 1, lalu per sisi, lalu rak 1, 2, 3… (bergeser ke rak di sampingnya). */
@@ -68,7 +68,8 @@ export type PackOptions = {
  * - kombinasi (PO terbesar dulu) diisi berdampingan, lalu SKU aktif lain (paling sering dipicking dulu),
  *   terakhir SKU tanpa kombinasi / sell out sehingga berada di rak paling akhir;
  * - koli dan keranjang tidak dicampur; hanya di ambalan merek yang sama, lorong dan jenis lokasi yang sama.
- * Keranjang dan SKU tanpa kebutuhan dihitung per posisi: kapasitasnya = jumlah posisi ambalan itu di Layout Gudang.
+ * Keranjang dan SKU tanpa kebutuhan dihitung per posisi: kapasitasnya = jumlah SKU ambalan itu sekarang di Layout Gudang
+ * (bila semua penuh, sampai nomor urutan tertingginya), sehingga setiap ambalan terisi penuh dan tidak ada ambalan kosong di tengah.
  */
 export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], options: PackOptions) {
   const { koliSlots, sizes, config, layoutShelves } = options;
@@ -81,9 +82,10 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const brandCount = new Map<string, Map<string, number>>();
   for (const row of layout) {
     const key = physicalShelfKey(row);
-    const shelf = shelves.get(key) ?? { key, location_type: row.location_type ?? 'D', aisle: zoneAisle(row.zone), zone: row.zone, side: row.side, rack: row.rack, shelving: row.shelving, owner: '', brands: new Set<string>(), positions: 0, fill: null, usedCm: 0, pieces: [] };
+    const shelf = shelves.get(key) ?? { key, location_type: row.location_type ?? 'D', aisle: zoneAisle(row.zone), zone: row.zone, side: row.side, rack: row.rack, shelving: row.shelving, owner: '', brands: new Set<string>(), positions: 0, maxPositions: 0, fill: null, usedCm: 0, pieces: [] };
     shelf.brands.add(norm(row.brand));
-    shelf.positions = Math.max(shelf.positions + 1, row.item_position ?? 0);
+    // positions = jumlah SKU di ambalan itu sekarang (agar setiap ambalan terisi penuh); maxPositions = nomor urutan tertinggi.
+    shelf.positions += 1; shelf.maxPositions = Math.max(shelf.positions, shelf.maxPositions, row.item_position ?? 0);
     const counts = brandCount.get(key) ?? new Map<string, number>();
     counts.set(norm(row.brand), (counts.get(norm(row.brand)) ?? 0) + 1);
     brandCount.set(key, counts); shelves.set(key, shelf);
@@ -156,18 +158,20 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       // Ambalan pertama (urutan 3 > 2 > 4 > 1) yang masih punya ruang: sisa panjang ambalan koli (SKU tanpa kebutuhan
       // dihitung 1 koli) atau posisi kosong di ambalan keranjang / ambalan baru — agar setiap ambalan terisi penuh.
       const filler = unit.kind === 'Lainnya';
-      for (const shelf of area) {
+      // Lintasan 1: isi sampai jumlah posisi sekarang; lintasan 2 (bila semua penuh): sampai nomor urutan tertinggi.
+      const tryPlace = (limit: (shelf: PackShelf) => number) => { for (const shelf of area) {
         if (shelf.fill === 'Koli') {
           if (!filler) continue;
           const w = widthFor(unit, shelf, 1, true);
           if (w == null || shelf.usedCm + w > RACK_LENGTH_CM + 1e-9) continue;
           shelf.usedCm += w; shelf.pieces.push({ unit, koli: 1, filler: true }); unit.pieces.push({ shelf: shelf.key, koli: 1, filler: true });
-          break;
+          return true;
         }
-        if (shelf.pieces.length >= shelf.positions) continue;
+        if (shelf.pieces.length >= limit(shelf)) continue;
         shelf.fill = 'Posisi'; shelf.pieces.push({ unit, koli: 0 }); unit.pieces.push({ shelf: shelf.key, koli: 0 });
-        break;
-      }
+        return true;
+      } return false; };
+      if (!tryPlace(shelf => shelf.positions)) tryPlace(shelf => shelf.maxPositions);
     }
     if (!unit.pieces.length) {
       unit.outcome = 'Tidak mendapat ambalan';
