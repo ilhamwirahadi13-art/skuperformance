@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
-import type { ComboKpi, CoverageRow, CurveRow, DistRow, PairRow, SkuRow } from '@/lib/sku-combo';
+import { MIN_PAIR_PO, pairStrength, type ComboKpi, type CoverageRow, type CurveRow, type DistRow, type PairRow, type SkuRow } from '@/lib/sku-combo';
 
 export const F = { int: d3.format(','), pct: d3.format('.1%'), pct0: d3.format('.0%'), dec: d3.format('.2f'), lift: d3.format('.2f') };
 const COLORS = ['var(--sk-c1)', 'var(--sk-c2)'];
@@ -176,13 +176,13 @@ export function AffinityHeatmap({ skus, pairs }: { skus: SkuRow[]; pairs: PairRo
     svg.append('g').selectAll('text').data(top).join('text').attr('x', (_d, i) => l + i * cell + cell / 2).attr('y', 12).attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', 'var(--sk-fg-muted)').text((_d, i) => i + 1);
     type Cell = { i: number; j: number; a: SkuRow; b: SkuRow; p?: PairRow | undefined; v: number };
     const cells: Cell[] = [];
-    top.forEach((a, i) => top.forEach((b, j) => { if (i !== j) { const p = map.get(a.sku + '|' + b.sku); cells.push({ i, j, a, b, p, v: p ? +p.po_bersama : 0 }); } }));
+    top.forEach((a, i) => top.forEach((b, j) => { if (i !== j) { const p = map.get(a.sku + '|' + b.sku); cells.push({ i, j, a, b, p, v: p ? pairStrength(p) : 0 }); } }));
     const mx = d3.max(cells, c => c.v) || 1;
     const op = d3.scaleSqrt([0, mx], [0.05, 1]);
     const tip = tipFor(box);
     svg.append('g').selectAll('rect').data(cells).join('rect').attr('x', c => l + c.j * cell + 1).attr('y', c => t + c.i * cell + 1).attr('width', cell - 2).attr('height', cell - 2).attr('rx', 3)
       .attr('fill', c => (c.v ? COLORS[0]! : 'var(--sk-chart-grid)')).attr('fill-opacity', c => (c.v ? op(c.v) : 0.5))
-      .on('mousemove', (e: MouseEvent, c) => { tipLines(tip, c.i + 1 + ' × ' + (c.j + 1), [c.a.nama, '+ ' + c.b.nama, c.p ? F.int(c.v) + ' PO bersama · lift ' + F.lift(+c.p.lift) : '< 30 PO bersama']); const [px, py] = d3.pointer(e, box); placeTip(box, tip, px, py); })
+      .on('mousemove', (e: MouseEvent, c) => { tipLines(tip, c.i + 1 + ' × ' + (c.j + 1), [c.a.nama, '+ ' + c.b.nama, c.p ? (c.p.qty_bersama != null ? F.int(c.p.qty_bersama) + ' pcs dibeli bersama · ' : '') + F.int(c.p.po_bersama) + ' PO bersama · lift ' + F.lift(+c.p.lift) : `< ${MIN_PAIR_PO} PO bersama`]); const [px, py] = d3.pointer(e, box); placeTip(box, tip, px, py); })
       .on('mouseleave', () => { tip.hidden = true; });
     if (cell >= 30) svg.append('g').selectAll('text').data(cells.filter(c => c.v)).join('text').attr('x', c => l + c.j * cell + cell / 2).attr('y', c => t + c.i * cell + cell / 2).attr('text-anchor', 'middle').attr('dominant-baseline', 'middle').attr('font-size', 10).attr('pointer-events', 'none')
       .attr('fill', c => (op(c.v) > 0.55 ? 'var(--sk-bg)' : 'var(--sk-fg)')).text(c => (c.v >= 1000 ? d3.format('.1s')(c.v) : String(c.v)));
