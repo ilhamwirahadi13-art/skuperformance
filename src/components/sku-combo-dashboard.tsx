@@ -6,7 +6,7 @@ import { AppShell } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ABC_LEGEND, AffinityHeatmap, CoverageChart, CurveChart, DistChart, F, SkuBarChart } from '@/components/sku-combo-charts';
-import { brandOptions, bundleQtyRows, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
+import { brandOptions, bundleQtyRows, MIN_PAIR_PO, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
 import { fetchComboDataset, saveComboDataset } from '@/lib/sku-combo-sync';
 import { processComboFile } from '@/lib/sku-combo-excel';
 
@@ -113,6 +113,8 @@ export function SkuComboDashboard() {
       curve: s(data.curve), dist: s(data.dist), coverage: s(data.coverage), skuAll: s(data.sku), pairsAll: s(data.pairs),
     };
   }, [data, scope, brand, comboKelas, comboN, comboQ, pskuTipe, pskuQ, skuKelas, skuTipe, skuQ, pairQ]);
+  /** Dataset lama belum punya pcs bersama; tabel lalu jatuh kembali ke urutan PO bersama. */
+  const pairQty = !view || !view.pairsAll.length || view.pairsAll.some(p => p.qty_bersama != null);
 
   const run = async () => {
     if (!file || busy) return;
@@ -338,7 +340,7 @@ export function SkuComboDashboard() {
           </section>}
 
           {tab === 'afinitas' && <section className="sk-page">
-            {!pairQty && <p className="sk-note sk-warn">Data order ini diolah sebelum ada hitungan pcs bersama, jadi pasangan masih diurutkan menurut jumlah PO. Unggah ulang file order agar diurutkan menurut pcs dibeli bersama.</p>}
+            {!pairQty && <p className="sk-note" style={{ color: 'var(--sk-warn)' }}>Data order ini diolah sebelum ada hitungan pcs bersama, jadi pasangan masih diurutkan menurut jumlah PO. Unggah ulang file order agar diurutkan menurut pcs dibeli bersama.</p>}
             <div className="sk-card">
               <h2>Matriks afinitas 15 SKU teratas</h2>
               <p className="sk-note">{pairQty ? 'Angka = total pcs kedua SKU yang dibeli dalam PO yang sama.' : 'Angka = jumlah PO yang memuat kedua SKU sekaligus.'} Pasangan dengan angka tinggi sebaiknya diletakkan bersebelahan / satu aisle. Sel kosong = di bawah {MIN_PAIR_PO} PO bersama.</p>

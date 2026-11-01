@@ -29,6 +29,25 @@ describe('kombinasi SKU per PO', () => {
   });
 });
 
+describe('afinitas SKU', () => {
+  const header = 'AWB_CODE,SKU,VARIANT_FULLNAME,QUANTITY,MARKETPLACE_STATUS,ORDER_TIMESTAMP,BRAND_NAME';
+  const po = (id: string, a: string, b: string, qty: number) => [`${id},${a},${a} NAME,${qty},completed,09 Sep 2026,KAHF`, `${id},${b},${b} NAME,${qty},completed,09 Sep 2026,KAHF`];
+  // P+Q: 40 PO × 1 pcs = 80 pcs bersama; R+S: 30 PO × 5 pcs = 300 pcs bersama; T+U: 29 PO (di bawah batas).
+  const lines = [header,
+    ...Array.from({ length: 40 }, (_, i) => po(`PQ${i}`, 'P', 'Q', 1)).flat(),
+    ...Array.from({ length: 30 }, (_, i) => po(`RS${i}`, 'R', 'S', 5)).flat(),
+    ...Array.from({ length: 29 }, (_, i) => po(`TU${i}`, 'T', 'U', 50)).flat()];
+  const pairs = computeAll(lines.join('\n'), 'x.csv').pairs.filter(p => p.scope === 'Semua PO');
+
+  it('ranks pairs by total pcs bought together, not by PO count', () => {
+    expect(pairs.map(p => [p.pair, p.qty_bersama, p.po_bersama])).toEqual([['R|S', 300, 30], ['P|Q', 80, 40]]);
+  });
+
+  it('only lists pairs bought together in at least 30 POs', () => {
+    expect(pairs.some(p => p.pair === 'T|U')).toBe(false);
+  });
+});
+
 describe('unduh Excel kombinasi SKU', () => {
   it('lists every combination as Bundle SKU with its total qty in pcs', async () => {
     const { bundleQtyRows } = await import('@/lib/sku-combo');
