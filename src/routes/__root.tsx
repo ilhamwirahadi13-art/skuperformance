@@ -79,9 +79,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Wardah Analytics | SKU Scope" },
+      { title: "Wardah Analytics | Provio Scope" },
       { name: "description", content: "Analisis kontribusi kuantitas produk Wardah." },
-      { property: "og:title", content: "Wardah Analytics | SKU Scope" },
+      { property: "og:title", content: "Wardah Analytics | Provio Scope" },
       { property: "og:description", content: "Analisis kontribusi kuantitas produk Wardah." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
