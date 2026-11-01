@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 export type AppTab = 'summary' | 'layout' | 'koli' | 'ukuran' | 'kombinasi';
 
 const tabs = [
-  { id: 'summary', to: '/', label: 'Ringkasan', crumb: 'Dasbor kuantitas', icon: LayoutDashboard },
+  { id: 'summary', to: '/', label: 'Ringkasan', crumb: 'Ringkasan', icon: LayoutDashboard },
   { id: 'layout', to: '/layout-gudang', label: 'Layout Gudang', crumb: 'Layout Gudang', icon: Boxes },
   { id: 'koli', to: '/pcs-per-koli', label: 'Pcs per Koli', crumb: 'Pcs per Koli', icon: Package },
   { id: 'ukuran', to: '/ukuran-koli', label: 'Ukuran Koli', crumb: 'Ukuran Koli', icon: Ruler },
