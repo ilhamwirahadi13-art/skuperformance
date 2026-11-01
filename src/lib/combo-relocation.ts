@@ -148,6 +148,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const results: GroupResult[] = [];
   const byKeySku = new Map<string, PackUnit[]>();
   for (const unit of units.values()) byKeySku.set(unit.sku, [...(byKeySku.get(unit.sku) ?? []), unit]);
+  const memberships = new Map<PackUnit, Set<string>>();
   for (const group of groups) {
     const present = group.skus.flatMap(sku => (byKeySku.get(sku) ?? []).filter(repack));
     const areas = new Map<string, PackUnit[]>();
@@ -170,7 +171,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
         const together = preferred.find(shelf => fitsAll(list, shelf));
         if (together) list.forEach(u => put(u, together)); else list.forEach(u => placeOne(u));
       }
-      for (const u of members) if (u.shelf && !u.group) u.group = group.label;
+      for (const u of members) if (u.shelf) { if (!u.group) u.group = group.label; memberships.set(u, (memberships.get(u) ?? new Set()).add(group.label)); }
       const kinds = new Set(members.map(u => u.kind));
       const onShelves = new Set(members.map(u => u.shelf));
       const main = [...onShelves].filter(Boolean)[0] ?? null;
@@ -199,7 +200,10 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     if (unit.shelf) {
       const beforeShelves = new Set(unit.before.map(physicalShelfKey));
       const same = beforeShelves.size === 1 && beforeShelves.has(unit.shelf);
-      const groupMates = unit.group && shelves.get(unit.shelf)!.units.some(u => u !== unit && u.group === unit.group);
+      const mine = memberships.get(unit);
+      const mate = mine ? shelves.get(unit.shelf)!.units.find(u => u !== unit && [...(memberships.get(u) ?? [])].some(label => mine.has(label))) : undefined;
+      if (mate) unit.group = [...mine!].find(label => memberships.get(mate)!.has(label))!;
+      const groupMates = !!mate;
       unit.outcome = groupMates ? 'Satu ambalan kombinasi' : !unit.active ? same ? 'Tetap' : 'Ke rak akhir' : same ? 'Tetap' : 'Dipindah';
       unit.reason = groupMates ? `Satu ambalan dengan kombinasi ${unit.group}` : !unit.active ? 'Tidak ada di kombinasi / sell out → rak paling akhir' : unit.kind === 'Koli' ? `${unit.koli} koli per shift dalam satu ambalan` : unit.kind === 'Keranjang' ? 'Kebutuhan per shift di bawah 1 koli → keranjang' : 'Pcs per koli belum diisi';
     } else if (!repack(unit)) {
