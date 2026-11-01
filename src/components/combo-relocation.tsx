@@ -72,6 +72,7 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
   const unplaced = useMemo(() => resultRows.filter(r => r.kind === 'Tidak mendapat ambalan'), [resultRows]);
   const aisles = useMemo(() => [...new Set((layout ?? []).map(koliAisleKey))].sort(), [layout]);
   const shownResult = useMemo(() => aisle === 'all' ? resultRows : resultRows.filter(r => r.aisleKey === aisle), [resultRows, aisle]);
+  const sapBySku = useMemo(() => new Map((data?.sku ?? []).filter(r => r.kode_sap).map(r => [r.sku, r.kode_sap])), [data]);
   const aisleLabel = (key: string) => { const [type, letter] = key.split('|'); return `${physicalLocationLabel(type)} · Zona ${zoneAisle(letter)}`; };
 
   const q = search.trim().toLowerCase();
@@ -118,7 +119,7 @@ export function ComboRelocationSection({ summaryRows = [] }: { summaryRows?: War
             <div><h3 className="text-sm font-semibold">Heatmap Before → After</h3><p className="text-xs text-muted-foreground">Before = isi ambalan di Layout Gudang saat ini · After = susunan baru menurut kebutuhan koli per shift (urutan item disusun ulang). Klik ambalan untuk detail Before dan After.</p></div>
             <div className="flex flex-wrap items-center gap-2">
               <Select value={aisle} onValueChange={value => { setAisle(value); setSelectedShelf(null); }}><SelectTrigger className="w-52 bg-card text-xs" aria-label="Lorong heatmap"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua lorong</SelectItem>{aisles.map(a => <SelectItem key={a} value={a}>{aisleLabel(a)}</SelectItem>)}</SelectContent></Select>
-              <Button size="sm" disabled={!shownResult.length} onClick={() => downloadComboResultCsv(shownResult, aisle === 'all' ? 'hasil-perpindahan-kombinasi.csv' : `hasil-perpindahan-${aisle.replace('|', '')}.csv`)}><Download />Unduh hasil (koordinat + kapasitas)</Button>
+              <Button size="sm" disabled={!shownResult.length} onClick={() => downloadComboResultCsv(shownResult, aisle === 'all' ? 'hasil-perpindahan-kombinasi.csv' : `hasil-perpindahan-${aisle.replace('|', '')}.csv`, sapBySku)}><Download />Unduh hasil</Button>
             </div>
           </div>
           <ComboRelocationHeatmap layout={layout} rows={shownResult} aisle={aisle} selected={selectedShelf} onSelect={setSelectedShelf} />
