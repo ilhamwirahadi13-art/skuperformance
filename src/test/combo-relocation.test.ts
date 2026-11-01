@@ -73,7 +73,7 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
     expect(at(result, 'F111').slots[0]?.coordinate).toBe('DAAL-1.3.2');
     expect(at(result, 'F111').outcome).toBe('Mengisi sisa ambalan');
     // Berikutnya: rak di sampingnya (rak 2, ambalan 3), lalu ambalan 2, 4, 1.
-    expect(at(result, 'F134').slots[0]?.coordinate).toBe('DAAL-2.3.1');
+    expect(at(result, 'F141').slots[0]?.coordinate).toBe('DAAL-2.3.1');
     const used = [...result.shelves.values()].filter(s => s.pieces.length);
     expect(used.filter(s => s.fill === 'Posisi').every(s => s.pieces.length === s.positions)).toBe(true);
   });
