@@ -4,7 +4,7 @@ import { Boxes, ChevronLeft, ChevronRight, Download, Search } from 'lucide-react
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { type WarehouseRow, downloadRowsCsv, locationLabel, number, percent, rankSkus, shortName } from '@/lib/warehouse';
+import { type WarehouseRow, downloadRowsCsv, number, percent, physicalLocationLabel, rankSkus, shortName } from '@/lib/warehouse';
 import { type PromotionAisleRow, type RackReview, heatLevel, promotionAisleGrid, rackReviewGroups, rackShelfItems, reviewRacks, storageRackGrid } from '@/lib/racks';
 
 // Popup daftar SKU — dipakai di kotak rak, ambalan, dan urutan item.
