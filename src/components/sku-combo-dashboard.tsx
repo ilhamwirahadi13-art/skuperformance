@@ -290,11 +290,11 @@ export function SkuComboDashboard() {
 
           {tab === 'sku' && <section className="sk-page">
             <div className="sk-kpis">
-              <Kpi label="SKU aktif" value={kpi ? F.int(kpi.sku_aktif) : '—'} sub="muncul di ≥1 PO" />
-              <Kpi hl label="SKU kelas A" value={kpi ? F.int(kpi.sku_kelas_a) : '—'} sub="80% dari total pick (hit)" />
-              <Kpi hl label="Top-N SKU untuk 80% PO komplit" value={kpi ? F.int(kpi.top_n_cover80) : '—'} sub="semua SKU PO ada di zona ini" />
-              <Kpi label="Total line picking" value={kpi ? F.int(kpi.total_line) : '—'} sub="PO × SKU unik" />
-              <Kpi label="Total qty" value={kpi ? F.int(kpi.total_qty) : '—'} sub={<>pcs · rata-rata {kpi ? F.dec(kpi.avg_qty_per_po) : '—'} pcs/PO</>} />
+              <Kpi icon={Boxes} label="SKU aktif" value={kpi ? F.int(kpi.sku_aktif) : '—'} sub="muncul di ≥1 PO" />
+              <Kpi hl icon={Target} label="SKU kelas A" value={kpi ? F.int(kpi.sku_kelas_a) : '—'} sub="80% dari total pick (hit)" />
+              <Kpi hl icon={Target} label="Top-N SKU untuk 80% PO komplit" value={kpi ? F.int(kpi.top_n_cover80) : '—'} sub="semua SKU PO ada di zona ini" />
+              <Kpi icon={Layers} label="Total line picking" value={kpi ? F.int(kpi.total_line) : '—'} sub="PO × SKU unik" />
+              <Kpi icon={Package} label="Total qty" value={kpi ? F.int(kpi.total_qty) : '—'} sub={<>pcs · rata-rata {kpi ? F.dec(kpi.avg_qty_per_po) : '—'} pcs/PO</>} />
             </div>
             <div className="sk-grid">
               <div className="sk-card">
