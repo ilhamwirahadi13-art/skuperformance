@@ -78,6 +78,13 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
     expect(used.filter(s => s.fill === 'Posisi').every(s => s.pieces.length === s.positions)).toBe(true);
   });
 
+  it('gives every SKU a coordinate: a SKU whose brand shelves are full takes the nearest free position in the aisle', () => {
+    const layout = [...racks(1), slot('Z', 1, 3, 4, 'Emina')];
+    const result = pack(layout, {});
+    expect(at(result, 'Z').slots[0]?.coordinate).toBe('DAAL-1.1.3');
+    expect(result.units.every(u => u.slots.length > 0)).toBe(true);
+  });
+
   it('only uses shelves of the same brand and never mixes Display and Storage', () => {
     const layout = [...racks(1, 'Emina'), ...racks(2).map(r => ({ ...r, rack: r.rack + 1, sku: `W${r.sku}` })), slot('A', 3, 1, 4), slot('S', 1, 3, 1, 'Wardah', 'S')];
     const result = pack(layout, { A: 1, S: 1 });
