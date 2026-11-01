@@ -36,35 +36,41 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
     expect(at(result, 'A').outcome).toBe('Satu ambalan kombinasi');
   });
 
-  it('reports a SKU whose per-shift koli do not fit in one shelf instead of splitting it', () => {
+  it('shifts koli that do not fit to the shelf beside it (next rack, same level)', () => {
     // 26 × 18 × 16 cm di jarak bersih 37 cm: 190 ÷ 18 = 10 lajur × (60 ÷ 26 = 2) × (37 ÷ 16 = 2) = 40 koli per ambalan.
     const layout = [...racks(2), slot('A', 1, 3, 4)];
     const fits = at(pack(layout, { A: 40 }), 'A');
     const tooMany = at(pack(layout, { A: 41 }), 'A');
-    expect(fits.slots).toHaveLength(1);
-    expect(tooMany.outcome).toBe('Tidak mendapat ambalan');
-    expect(tooMany.slots).toHaveLength(0);
+    expect(fits.slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 40]]);
+    expect(tooMany.slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 40], ['DAAL-2.3.1', 1]]);
+    expect(tooMany.unplacedKoli).toBe(0);
   });
 
-  it('does not exceed the 190 cm shelf length when filling a shelf', () => {
-    // 24 koli = 6 lajur × 18 cm = 108 cm; dua SKU = 216 cm > 190 cm → ambalan berbeda.
+  it('fills the remaining length of a shelf before moving to the next one, never over 190 cm', () => {
+    // A 24 koli = 6 lajur × 18 = 108 cm; sisa 82 cm muat 4 lajur = 16 koli B; 8 koli B sisanya ke rak di samping.
     const layout = [...racks(2), slot('A', 2, 1, 4), slot('B', 2, 1, 5)];
     const result = pack(layout, { A: 24, B: 24 });
-    expect(at(result, 'A').shelf).not.toBe(at(result, 'B').shelf);
+    expect(at(result, 'A').slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 24]]);
+    expect(at(result, 'B').slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.2', 16], ['DAAL-2.3.1', 8]]);
+    for (const shelf of result.report.shelfCaps.values()) expect(shelf.usedCm).toBeLessThanOrEqual(190);
   });
 
   it('never mixes koli and keranjang on one shelf', () => {
     const layout = [...racks(2), slot('K', 2, 1, 4), slot('B', 2, 1, 5)];
     const result = pack(layout, { K: 2, B: 5 }, [], { K: 1, B: 12 });
     expect(at(result, 'B').status).toBe('Keranjang');
-    expect(at(result, 'K').shelf).not.toBe(at(result, 'B').shelf);
+    expect(at(result, 'K').slots[0]?.coordinate).toBe('DAAL-1.3.1');
+    expect(at(result, 'B').slots[0]?.coordinate).toBe('DAAL-2.3.1');
   });
 
-  it('puts SKUs without combination or sell out on the last racks', () => {
-    const result = pack([...racks(4), slot('A', 4, 1, 4)], { A: 1 });
-    expect(at(result, 'A').slots[0]?.rack).toBe(1);
-    expect(at(result, 'F113').slots[0]?.rack).toBe(4);
-    expect(at(result, 'F113').outcome).toBe('Ke rak akhir');
+  it('fills shelves in order with SKUs without combination or sell out after the active ones, leaving no gaps', () => {
+    const result = pack([...racks(2), slot('A', 2, 1, 4)], { A: 1 });
+    expect(at(result, 'A').slots[0]?.coordinate).toBe('DAAL-1.3.1');
+    // Rak 1 ambalan 3 dipakai koli A; SKU tanpa kebutuhan mulai di rak sebelahnya dan setiap ambalan berikutnya terisi penuh.
+    expect(at(result, 'F111').slots[0]?.coordinate).toBe('DAAL-2.3.1');
+    expect(at(result, 'F111').outcome).toBe('Ke rak akhir');
+    const used = [...result.shelves.values()].filter(s => s.pieces.length);
+    expect(used.filter(s => s.fill === 'Posisi').every(s => s.pieces.length === s.positions)).toBe(true);
   });
 
   it('only uses shelves of the same brand and never mixes Display and Storage', () => {
