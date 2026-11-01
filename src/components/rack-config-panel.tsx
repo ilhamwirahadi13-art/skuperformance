@@ -103,7 +103,7 @@ export function RackConfigPanel({ config, slots, layoutShelves, onSaved }: { con
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rotasi koli</p>
           <label className="flex items-center gap-2 text-sm"><Switch checked={draft.allowTipping} onCheckedChange={value => setDraft(d => ({ ...d, allowTipping: value }))} aria-label="Koli boleh dibalik" />Koli boleh dibalik (tinggi ikut berubah)</label>
-          <p className="mt-1 text-xs text-muted-foreground">{draft.allowTipping ? 'Semua 6 orientasi P × L × T dicoba.' : 'Koli hanya diputar mendatar; tinggi tetap T.'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{draft.allowTipping ? 'Semua 6 orientasi P × L × T dicoba.' : 'Panjang rak 190 cm ÷ L koli, lebar rak 60 cm ÷ P koli, tinggi tetap T.'}</p>
         </div>
 
         <div>
