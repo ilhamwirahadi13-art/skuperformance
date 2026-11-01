@@ -32,3 +32,4 @@
 - [x] Remove product contribution metrics, Pareto, rack review and SKU ranking from Ringkasan on request.
 - [x] Combo recommendation: per-shift koli of one SKU on one shelf (not layout slots), sell out ÷ 30 days ÷ 2 shifts.
 - [x] Combo recommendation: fill shelves to full in order; overflow koli shift to the next rack beside.
+- [x] Combo recommendation: every shelf filled to its current SKU count, leftover koli space filled, every SKU gets a coordinate.
