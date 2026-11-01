@@ -19,7 +19,7 @@ export function AppShell({ active, sidebarExtra, sidebarBottom, children }: { ac
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a href="#" className="brand"><span className="brand-mark"><ChartNoAxesCombined size={22} /></span>sku<span className="text-primary">scope</span></a>
+        <a href="#" className="brand"><span className="brand-mark"><ChartNoAxesCombined size={22} /></span><span>Provio <span className="brand-accent">Scope</span></span></a>
         <div className="nav-label">RUANG ANALISIS</div>
         {tabs.map(tab => <Button key={tab.id} variant="ghost" className={`nav-item ${active === tab.id ? 'active' : ''}`} asChild><Link to={tab.to}><tab.icon />{tab.label}</Link></Button>)}
         {sidebarExtra}
