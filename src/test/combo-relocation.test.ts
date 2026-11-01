@@ -75,8 +75,9 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
     expect(at(result, 'F111').outcome).toBe('Mengisi sisa ambalan');
     // Berikutnya: rak di sampingnya (rak 2, ambalan 3), lalu ambalan 2, 4, 1.
     expect(at(result, 'F123').slots[0]?.coordinate).toBe('DAAL-2.3.1');
-    const used = [...result.shelves.values()].filter(s => s.pieces.length);
-    expect(used.filter(s => s.fill === 'Posisi').every(s => s.pieces.length === s.positions)).toBe(true);
+    // Semua ambalan posisi penuh kecuali ambalan terakhir yang terisi (ambalan 1 rak 2).
+    const partial = [...result.shelves.values()].filter(s => s.fill === 'Posisi' && s.pieces.length < s.positions).map(s => s.key);
+    expect(partial).toEqual(['D|A|L|2|1']);
   });
 
   it('gives every SKU a coordinate: a SKU whose brand shelves are full takes the nearest free position in the aisle', () => {

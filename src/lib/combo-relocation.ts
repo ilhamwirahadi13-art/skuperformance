@@ -231,6 +231,8 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     slot.coordinate = coordinateLabel(slot); slot.from = piece.unit.before.map(r => coordinateLabel(r)).join(', ');
     piece.unit.slots.push(slot); after.push(slot);
   });
+  // Koordinat After per SKU mengikuti urutan pengisian (ambalan pertama dulu, lalu yang di sampingnya).
+  for (const unit of units.values()) if (unit.pieces.length > 1) { const order = unit.pieces.map(p => p.shelf); unit.slots.sort((x, y) => order.indexOf(physicalShelfKey(x)) - order.indexOf(physicalShelfKey(y))); }
   const shelfOfPiece = (unit: PackUnit) => new Set(unit.pieces.map(p => p.shelf));
   for (const unit of units.values()) {
     if (unit.pieces.length) {
