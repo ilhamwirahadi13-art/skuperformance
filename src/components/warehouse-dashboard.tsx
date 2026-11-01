@@ -1,27 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { BarChart3, Boxes, Shuffle, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Layers, LayoutDashboard, Search, Target, Trophy, ArrowUpRight, X } from 'lucide-react';
+import { Boxes, Shuffle, FileSpreadsheet, Layers, LayoutDashboard } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ParetoChart } from '@/components/pareto-chart';
 import { RackReviewSection } from '@/components/rack-review';
 import { BulkImport } from '@/components/bulk-import';
 import { KoliShelfSection } from '@/components/koli-shelf';
 import { ComboRelocationSection } from '@/components/combo-relocation';
-import { rankSkus, summary, number, percent, shortName, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, filterRanked, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
+import { rankSkus, summary, number, uniqueBrands, uniqueZoneAisles, locationLabel, filterWarehouse, type RankedSku, type WarehouseRow } from '@/lib/warehouse';
 import { reviewRacks } from '@/lib/racks';
 import { clearShared, fetchSharedRows, mergeIntoShared, resetShared } from '@/lib/sync';
 import { inventoryConfig } from '@/lib/inventory-scope';
-
-function downloadCsv(items: RankedSku[]) {
-  const header = ['Peringkat', 'SKU', 'Nama produk', 'Kuantitas', 'Kontribusi (%)', 'Kumulatif (%)', 'Kelompok'];
-  const lines = items.map(row => [row.rank, row.sku, row.name, row.qty, row.contribution.toFixed(4), row.cumulative.toFixed(4), row.group]);
-  const csv = [header, ...lines].map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
-  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url; link.download = 'peringkat-sku-wardah.csv'; link.click(); URL.revokeObjectURL(url);
-}
 
 export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'layout' }) {
   const isLayout = view === 'layout';
@@ -93,9 +83,6 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
   const fullTotal = useMemo(() => rows.reduce((sum, row) => sum + row.qty, 0), [rows]);
   const ranked = useMemo(() => rankSkus(scopedRows, fullTotal), [scopedRows, fullTotal]);
   const stats = useMemo(() => summary(ranked), [ranked]);
-  const [search, setSearch] = useState('');
-  const [group, setGroup] = useState('all');
-  const [range, setRange] = useState('all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<RankedSku | null>(null);
   const locationRows = useMemo(() => filterWarehouse(rows, { location }), [rows, location]);
@@ -117,11 +104,6 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
     if (brand !== 'all' && !nextBrands.has(brand)) setBrand('all');
     changeScope(setZone, value);
   }
-  const filtered = useMemo(() => filterRanked(ranked, { search, group }), [search, group, ranked]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
-  const visible = filtered.slice((page - 1) * 10, page * 10);
-  const chartData = range === 'all' ? ranked : ranked.slice(0, Number(range));
-  const leader = ranked[0];
   const layoutRacks = useMemo(() => reviewRacks(scopedRows, rows), [scopedRows, rows]);
   return (
     <AppShell
