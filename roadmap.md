@@ -29,3 +29,4 @@
 - [x] Kombinasi SKU Excel export reduced to Bundle SKU + QTY (pcs). Database Kombinasi tab removed on request.
 - [x] Kombinasi relocation: one Before→After heatmap for all shelves plus CSV with Before/After coordinates and real rack capacity.
 - [x] Default koli size, sell out ÷ 30 days, rack config + conveyor choice in Ringkasan, idle SKUs to the last racks in the combo recommendation.
+- [x] Remove product contribution metrics, Pareto, rack review and SKU ranking from Ringkasan on request.

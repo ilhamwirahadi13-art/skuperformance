@@ -3,10 +3,10 @@ import { WarehouseDashboard } from '@/components/warehouse-dashboard';
 
 export const Route = createFileRoute('/')({
   head: () => ({ meta: [
-    { title: 'Dasbor Kontribusi SKU | Wardah Analytics' },
-    { name: 'description', content: 'Analisis kuantitas produk, grafik Pareto, peringkat SKU, heatmap dan review per rak gudang.' },
-    { property: 'og:title', content: 'Dasbor Kontribusi SKU | Wardah Analytics' },
-    { property: 'og:description', content: 'Lihat kontribusi produk, heatmap kuantitas dan rincian produk serta ambalan pada setiap rak gudang.' },
+    { title: 'Ringkasan Sell Out | Wardah Analytics' },
+    { name: 'description', content: 'Data sell out Ringkasan dan rekomendasi perpindahan SKU dari Kombinasi SKU.' },
+    { property: 'og:title', content: 'Ringkasan Sell Out | Wardah Analytics' },
+    { property: 'og:description', content: 'Unggah sell out dan lihat rekomendasi perpindahan SKU berdasarkan kombinasi picking.' },
     { property: 'og:type', content: 'website' },
     { name: 'twitter:card', content: 'summary_large_image' },
   ] }),
