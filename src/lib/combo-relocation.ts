@@ -335,9 +335,9 @@ const dec = (value: number | null) => value == null ? '' : value.toLocaleString(
 
 /** Unduhan hasil: No SKU, Kode SAP, Koordinat After dan rekomendasi kapasitas (koli/keranjang per shift). */
 export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil-perpindahan-kombinasi.csv', sap: Map<string, string> = new Map()) {
-  const header = ['No SKU', 'Kode SAP', 'Koordinat', 'Rekomendasi Capacity'];
+  const header = ['No SKU', 'Kode SAP', 'Koordinat', 'Rekomendasi Capacity (pcs)'];
   const sorted = [...rows].sort((a, b) => a.after.localeCompare(b.after, 'id', { numeric: true }));
-  const capacity = (r: ComboResultRow) => r.koliStatus === 'Koli' ? `${r.koli} koli` : r.koliStatus === 'Keranjang' ? `${r.koli || 1} keranjang` : '';
+  const capacity = (r: ComboResultRow) => r.comboQty ? String(r.comboQty) : '';
   const csv = [header, ...sorted.map(r => [r.sku, sap.get(r.sku) ?? '', r.after, capacity(r)])]
     .map(line => line.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
