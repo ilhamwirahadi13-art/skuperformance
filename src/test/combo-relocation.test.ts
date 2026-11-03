@@ -146,3 +146,15 @@ describe('Koli dari qty Kombinasi SKU', () => {
   });
 });
 
+
+describe('kapasitas rekomendasi layout', () => {
+  it('divides the monthly Kombinasi SKU qty by 30 days and 6', async () => {
+    const { buildComboPlan } = await import('@/lib/combo-relocation');
+    const data = { brands: [], kpi: [], dist: [], combos: [], curve: [], coverage: [], pairs: [], pareto_sku: [],
+      sku: [{ brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 1800, po: 10 }, { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 1800, po: 10 }] } as unknown as ComboDataset;
+    const { koliSlots } = buildComboPlan({ layout: [slot('A', 1, 3, 1), slot('B', 1, 3, 2)], data, scope: 'Semua PO', summaryRows: [], packs: [{ sku: 'A', pcs_per_koli: 5 }, { sku: 'B', pcs_per_koli: 12 }] as never, sizes: [], config: DEFAULT_RACK_CONFIG });
+    // 1.800 pcs ÷ 30 hari ÷ 6 = 10 pcs → isi 5 = 2 koli; isi 12 = keranjang.
+    expect(koliSlots.find(s => s.sku === 'A')).toMatchObject({ sellOut: 10, koli: 2, status: 'Koli' });
+    expect(koliSlots.find(s => s.sku === 'B')).toMatchObject({ sellOut: 10, keranjang: 1, status: 'Keranjang' });
+  });
+});
