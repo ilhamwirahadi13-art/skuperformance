@@ -6,13 +6,13 @@ const slot = (sku: string, rack: number, shelving: number, qty: number, item_pos
   ({ sku, name: sku, brand: 'WARDAH', location_type: 'D', zone: 'A', side: 'L', rack, shelving, item_position, qty });
 const sold = (sku: string, qty: number): WarehouseRow => ({ ...slot(sku, 1, 1, qty), zone: 'X' });
 const pack = (sku: string, pcs_per_koli: number) => ({ sku, name: sku, brand: 'WARDAH', pcs_per_koli });
-// Tes pembagian koli lama memakai sell out per hari (days = 1); aturan 30 hari diuji terpisah.
-const planKoli = (...args: Parameters<typeof planKoliDays>) => planKoliDays(args[0], args[1], args[2], args[3] ?? 1);
+// Tes memakai pembagi 24 (bukan 30 × 6) agar angkanya kecil; aturan 30 hari ÷ 6 diuji terpisah.
+const planKoli = (...args: Parameters<typeof planKoliDays>) => planKoliDays(args[0], args[1], args[2], args[3] ?? 24);
 
 describe('koli per ambalan', () => {
   it('sell out below one koli goes to a keranjang', () => {
     const [result] = planKoli([slot('A', 1, 3, 50)], [sold('A', 10)], [pack('A', 24)]);
-    expect(result).toMatchObject({ sellOut: 10, koli: 0, keranjang: 1, status: 'Keranjang' });
+    expect(result).toMatchObject({ sellOut: 1, koli: 0, keranjang: 1, status: 'Keranjang' });
   });
 
   it('a leftover after full koli rounds up to one more koli', () => {
@@ -22,18 +22,18 @@ describe('koli per ambalan', () => {
 
   it('a SKU in several slots splits its sell out by layout stock', () => {
     const result = planKoli([slot('A', 1, 3, 30), slot('A', 2, 3, 10)], [sold('A', 100), sold('A', 20)], [pack('A', 24)]);
-    expect(result.map(row => row.sellOut)).toEqual([90, 30]);
-    expect(result.map(row => row.koli)).toEqual([4, 2]);
+    expect(result.map(row => row.sellOut)).toEqual([4, 1]);
+    expect(result.map(row => row.koli)).toEqual([4, 1]);
   });
 
-  it('marks SKUs without pcs per koli or without sell out', () => {
+  it('does not need pcs per koli; only SKUs without sell out are flagged', () => {
     const result = planKoli([slot('A', 1, 1, 5), slot('B', 1, 1, 5, 2)], [sold('A', 10)], []);
-    expect(result.map(row => row.status)).toEqual(['Tanpa isi koli', 'Tanpa sell out']);
+    expect(result.map(row => row.status)).toEqual(['Keranjang', 'Tanpa sell out']);
   });
 
   it('totals koli and keranjang per shelving', () => {
     const shelves = koliPerShelf(planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 1, 2), slot('C', 1, 2, 1)], [sold('A', 48), sold('B', 5), sold('C', 30)], [pack('A', 24), pack('B', 24), pack('C', 12)]));
-    expect(shelves.map(shelf => [shelf.label, shelf.koli, shelf.keranjang])).toEqual([['DAL-1.2', 3, 0], ['DAL-1.3', 2, 1]]);
+    expect(shelves.map(shelf => [shelf.label, shelf.koli, shelf.keranjang])).toEqual([['DAL-1.2', 2, 0], ['DAL-1.3', 2, 1]]);
   });
 });
 
@@ -99,11 +99,11 @@ describe('ukuran koli menentukan ambalan', () => {
 
 describe('sell out satu bulan', () => {
   it('divides monthly sell out by 30 days and 6', () => {
-    // 4.320 pcs ÷ 30 ÷ 6 = 24 pcs → 2 koli isi 12.
+    // 4.320 pcs ÷ 30 ÷ 6 = 24 → 24 koli (hasil sell out murni, tidak dibagi pcs per koli 12).
     const [koli] = planKoliDays([slot('A', 1, 3, 50)], [sold('A', 4320)], [pack('A', 12)]);
-    expect(koli).toMatchObject({ sellOut: 24, sellOutMonth: 4320, koli: 2, status: 'Koli' });
-    // 1.800 pcs ÷ 180 = 10 pcs, di bawah isi 12 → keranjang.
-    const [basket] = planKoliDays([slot('B', 1, 3, 50)], [sold('B', 1800)], [pack('B', 12)]);
-    expect(basket).toMatchObject({ sellOut: 10, keranjang: 1, status: 'Keranjang' });
+    expect(koli).toMatchObject({ sellOut: 24, sellOutMonth: 4320, koli: 24, status: 'Koli' });
+    // 100 pcs ÷ 180 di bawah 1 → keranjang.
+    const [basket] = planKoliDays([slot('B', 1, 3, 50)], [sold('B', 100)], [pack('B', 12)]);
+    expect(basket).toMatchObject({ keranjang: 1, status: 'Keranjang' });
   });
 });
