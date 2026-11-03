@@ -58,3 +58,31 @@ export async function saveComboDataset(dataset: ComboDataset, fileName: string) 
   if (error) throw error;
   writeCache(packed);
 }
+
+/** Semua halaman tabel (Data API maksimal 1000 baris per permintaan). */
+async function allSkuBrands(table: 'warehouse_layout_rows' | 'warehouse_rows' | 'sku_pack_sizes' | 'sku_koli_sizes') {
+  const out: { sku: string; brand: string }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from(table).select('sku,brand').order('sku').range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+/**
+ * Brand per barcode SKU untuk file order tanpa kolom BRAND_NAME: Layout Gudang dulu, lalu Pcs per Koli,
+ * Ringkasan dan Ukuran Koli. Tabel yang gagal dibaca dilewati agar upload tetap jalan.
+ */
+export async function fetchBrandBySku(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  for (const table of ['warehouse_layout_rows', 'sku_pack_sizes', 'warehouse_rows', 'sku_koli_sizes'] as const) {
+    try {
+      for (const { sku, brand } of await allSkuBrands(table)) {
+        const b = (brand ?? '').trim();
+        if (sku && b && b !== '-' && !map.has(sku.trim())) map.set(sku.trim(), b);
+      }
+    } catch { /* lewati sumber ini */ }
+  }
+  return map;
+}
