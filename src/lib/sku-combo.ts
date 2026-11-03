@@ -26,11 +26,14 @@ export type ParetoSkuRow = Base & { sku: string; kode_sap: string; urutan: numbe
 export type ComboDataset = { brands: BrandRow[]; kpi: ComboKpi[]; dist: DistRow[]; combos: ComboRow[]; curve: CurveRow[]; sku: SkuRow[]; coverage: CoverageRow[]; pairs: PairRow[]; pareto_sku: ParetoSkuRow[] };
 
 // ---------- CSV parser (RFC4180, auto , or ;) ----------
-export function parseCSV(text: string): string[][] {
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+export const detectDelimiter = (text: string) => {
   const nl = text.indexOf('\n');
   const head = text.slice(0, nl < 0 ? text.length : nl);
-  const delim = head.split(';').length > head.split(',').length ? ';' : ',';
+  return head.split(';').length > head.split(',').length ? ';' : ',';
+};
+export function parseCSV(text: string, delimiter?: ',' | ';'): string[][] {
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  const delim = delimiter ?? detectDelimiter(text);
   const rows: string[][] = []; let row: string[] = []; const n = text.length; let i = 0;
   while (i < n) {
     let f: string;
