@@ -136,7 +136,7 @@ export function createComboCollector(options: ComboOptions = {}) {
         const miss = REQUIRED_COLUMNS.filter(c => !hdr.includes(c));
         if (miss.length) throw new Error('Kolom wajib tidak ditemukan: ' + miss.join(', '));
         ix = {};
-        hdr.forEach((h, i) => { if (ix![h] === undefined) ix![h] = i; });
+        hdr.forEach((h, i) => { ix![h] = i; });
         return;
       }
       rows++;
