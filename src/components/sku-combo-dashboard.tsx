@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ABC_LEGEND, AffinityHeatmap, CoverageChart, CurveChart, DistChart, F, SkuBarChart } from '@/components/sku-combo-charts';
 import { brandOptions, bundleQtyRows, MIN_PAIR_PO, resolveBrand, SCOPES, type ComboDataset, type Scope } from '@/lib/sku-combo';
-import { fetchComboDataset, saveComboDataset } from '@/lib/sku-combo-sync';
+import { fetchBrandBySku, fetchComboDataset, saveComboDataset } from '@/lib/sku-combo-sync';
 import { processComboFile } from '@/lib/sku-combo-excel';
 
 type Tab = 'kombinasi' | 'sku' | 'afinitas' | 'metode';
@@ -123,11 +123,13 @@ export function SkuComboDashboard() {
     const say = (text: string, cls?: string) => { lines.push({ text, cls }); setLog([...lines]); };
     const tick = () => new Promise(r => setTimeout(r, 30));
     try {
-      say('Membaca ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB)… file Excel besar bisa butuh 1 menit.'); await tick();
-      const out = await processComboFile(file, text => say(text));
+      say('Mengambil brand SKU dari Layout Gudang (untuk file tanpa kolom BRAND_NAME)…'); await tick();
+      const brandBySku = await fetchBrandBySku().catch(() => new Map<string, string>());
+      say('Membaca ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB) baris per baris… file besar bisa butuh beberapa menit.'); await tick();
+      const out = await processComboFile(file, { brandBySku }, text => say(text));
       const k = out.kpi[0]!;
       say('Menyimpan ke data bersama…'); await tick();
-      await saveComboDataset(out, file.name);
+      await saveComboDataset(out, file.name).catch(async () => { say('Menyimpan ulang…'); await new Promise(r => setTimeout(r, 1500)); await saveComboDataset(out, file.name); });
       setData(out); setBrandParam(null);
       const nb = out.brands.filter(b => b.scope === 'Semua PO' && b.brand !== 'Semua brand').length;
       say('Selesai: ' + F.int(k.total_po) + ' PO, ' + F.int(k.total_qty) + ' pcs, ' + nb + ' brand, periode ' + k.periode + '. Data tersimpan untuk semua pengguna.', 'ok');
@@ -176,7 +178,7 @@ export function SkuComboDashboard() {
 
         {upOpen && <section className="sk-card">
           <h2>Update data order</h2>
-          <p className="sk-note">Upload file Excel (.xlsx / .xls / .ods) atau CSV export <i>transaction_line</i> dari laptop dengan format kolom yang sama (minimal: AWB_CODE, SKU, VARIANT_FULLNAME, QUANTITY, MARKETPLACE_STATUS, ORDER_TIMESTAMP; SAP_CODE dan BRAND_NAME dipakai bila ada; beberapa brand otomatis dianalisa per brand). Untuk Excel, lembar pertama yang dibaca. File diolah langsung di browser ini, lalu hasil analisanya disimpan sebagai data bersama sehingga seluruh tabel &amp; grafik diganti dengan data baru untuk semua pengguna. Klik "Unduh Excel" untuk menyimpan daftar kombinasi SKU (Bundle SKU) beserta QTY pcs-nya untuk brand &amp; cakupan yang sedang dipilih. Data lama tidak digabung — untuk analisa beberapa hari/minggu, export rentang tanggal yang diinginkan dalam satu file.</p>
+          <p className="sk-note">Upload file Excel (.xlsx / .xls / .ods) atau CSV export <i>transaction_line</i> dari laptop dengan format kolom yang sama (minimal: AWB_CODE, SKU, VARIANT_FULLNAME, QUANTITY, MARKETPLACE_STATUS, ORDER_TIMESTAMP; SAP_CODE dan BRAND_NAME dipakai bila ada; bila BRAND_NAME tidak ada, brand diambil dari Layout Gudang berdasarkan barcode SKU; beberapa brand otomatis dianalisa per brand). Tidak ada batas jumlah baris: file dibaca baris per baris. Untuk Excel, lembar pertama yang dibaca. File diolah langsung di browser ini, lalu hasil analisanya disimpan sebagai data bersama sehingga seluruh tabel &amp; grafik diganti dengan data baru untuk semua pengguna. Klik "Unduh Excel" untuk menyimpan daftar kombinasi SKU (Bundle SKU) beserta QTY pcs-nya untuk brand &amp; cakupan yang sedang dipilih. Data lama tidak digabung — untuk analisa beberapa hari/minggu, export rentang tanggal yang diinginkan dalam satu file.</p>
           <div className={`sk-drop ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
             onDrop={e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}>
             <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,.ods,.csv,text/csv,application/vnd.oasis.opendocument.spreadsheet,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" aria-label="Pilih file Excel atau CSV" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
