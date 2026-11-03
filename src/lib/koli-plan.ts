@@ -13,6 +13,9 @@ export const SELL_OUT_DAYS = 30;
 export const SHIFTS_PER_DAY = 2;
 /** Rak diisi untuk kebutuhan satu shift: sell out ÷ 30 hari ÷ 2 shift, dibulatkan ke atas. */
 export const SELL_OUT_PERIODS = SELL_OUT_DAYS * SHIFTS_PER_DAY;
+/** Kapasitas rekomendasi layout (Kombinasi SKU): total qty per bulan ÷ 30 hari ÷ 6. */
+export const RECOMMENDATION_DIVISOR = 6;
+export const RECOMMENDATION_PERIODS = SELL_OUT_DAYS * RECOMMENDATION_DIVISOR;
 
 /**
  * Ringkasan sell-out ÷ 30 hari ÷ 2 shift ÷ pcs per koli, applied to Layout Gudang slots (`sellOut` = pcs per shift).
