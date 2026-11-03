@@ -147,7 +147,7 @@ describe('Koli dari qty Kombinasi SKU', () => {
 });
 
 
-describe('kapasitas rekomendasi layout', () => {
+describe('sell out ÷ 30 hari ÷ 6 di rekomendasi', () => {
   it('divides the monthly Kombinasi SKU qty by 30 days and 6', async () => {
     const { buildComboPlan } = await import('@/lib/combo-relocation');
     const data = { brands: [], kpi: [], dist: [], combos: [], curve: [], coverage: [], pairs: [], pareto_sku: [],

@@ -8,17 +8,14 @@ export type KoliStatus = 'Koli' | 'Keranjang' | 'Tanpa isi koli' | 'Tanpa sell o
 export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; sellOutMonth?: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
 export type KoliShelf = { key: string; label: string; location_type: string; zone: string; side: string; rack: number; shelving: number; koli: number; keranjang: number; sellOut: number; slots: KoliSlot[] };
 
-/** Sell out adalah angka satu bulan (30 hari); satu hari ada 2 shift dan rak di-replenish setiap shift. */
+/** Sell out adalah angka satu bulan (30 hari); dibagi 6 per hari dan rak di-replenish setiap shift. */
 export const SELL_OUT_DAYS = 30;
-export const SHIFTS_PER_DAY = 2;
-/** Rak diisi untuk kebutuhan satu shift: sell out ÷ 30 hari ÷ 2 shift, dibulatkan ke atas. */
+export const SHIFTS_PER_DAY = 6;
+/** Rak diisi untuk kebutuhan satu shift: sell out ÷ 30 hari ÷ 6, dibulatkan ke atas. */
 export const SELL_OUT_PERIODS = SELL_OUT_DAYS * SHIFTS_PER_DAY;
-/** Kapasitas rekomendasi layout (Kombinasi SKU): total qty per bulan ÷ 30 hari ÷ 6. */
-export const RECOMMENDATION_DIVISOR = 6;
-export const RECOMMENDATION_PERIODS = SELL_OUT_DAYS * RECOMMENDATION_DIVISOR;
 
 /**
- * Ringkasan sell-out ÷ 30 hari ÷ 2 shift ÷ pcs per koli, applied to Layout Gudang slots (`sellOut` = pcs per shift).
+ * Ringkasan sell-out ÷ 30 hari ÷ 6 ÷ pcs per koli, applied to Layout Gudang slots (`sellOut` = pcs per shift).
  * - A SKU in several layout slots gets its Ringkasan total split by each slot's layout stock
  *   (evenly when the SKU has no layout stock), using the full layout so filters never change shares.
  * - Share below one koli → 1 keranjang; otherwise koli rounded up.
