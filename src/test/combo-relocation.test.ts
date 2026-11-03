@@ -131,7 +131,7 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
 
 
 describe('Koli dari qty Kombinasi SKU', () => {
-  it('divides combination qty by pcs per koli, rounding up, and uses a basket below one koli', async () => {
+  it('uses the combination qty itself as koli (no pcs per koli) and a basket below one', async () => {
     const { planKoli } = await import('@/lib/koli-plan');
     const { comboSkuQtyRows } = await import('@/lib/combo-relocation');
     const data = { sku: [
@@ -140,9 +140,10 @@ describe('Koli dari qty Kombinasi SKU', () => {
       { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 5 },
       { brand: 'WARDAH', scope: 'Multi SKU', sku: 'B', qty: 99 },
     ] } as unknown as ComboDataset;
-    const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 12 }, { sku: 'B', pcs_per_koli: 12 }] as never, 1);
-    expect(slots[0]).toMatchObject({ status: 'Koli', koli: 3, sellOut: 30 });
-    expect(slots[1]).toMatchObject({ status: 'Keranjang', keranjang: 1, koli: 0, sellOut: 5 });
+    const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 12 }, { sku: 'B', pcs_per_koli: 12 }] as never, 10);
+    // 30 ÷ 10 = 3 koli; 5 ÷ 10 di bawah 1 → keranjang.
+    expect(slots[0]).toMatchObject({ status: 'Koli', koli: 3, sellOut: 3 });
+    expect(slots[1]).toMatchObject({ status: 'Keranjang', keranjang: 1, koli: 0 });
   });
 });
 
@@ -151,10 +152,10 @@ describe('sell out ÷ 30 hari ÷ 6 di rekomendasi', () => {
   it('divides the monthly Kombinasi SKU qty by 30 days and 6', async () => {
     const { buildComboPlan } = await import('@/lib/combo-relocation');
     const data = { brands: [], kpi: [], dist: [], combos: [], curve: [], coverage: [], pairs: [], pareto_sku: [],
-      sku: [{ brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 1800, po: 10 }, { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 1800, po: 10 }] } as unknown as ComboDataset;
+      sku: [{ brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 1800, po: 10 }, { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 100, po: 10 }] } as unknown as ComboDataset;
     const { koliSlots } = buildComboPlan({ layout: [slot('A', 1, 3, 1), slot('B', 1, 3, 2)], data, scope: 'Semua PO', summaryRows: [], packs: [{ sku: 'A', pcs_per_koli: 5 }, { sku: 'B', pcs_per_koli: 12 }] as never, sizes: [], config: DEFAULT_RACK_CONFIG });
-    // 1.800 pcs ÷ 30 hari ÷ 6 = 10 pcs → isi 5 = 2 koli; isi 12 = keranjang.
-    expect(koliSlots.find(s => s.sku === 'A')).toMatchObject({ sellOut: 10, koli: 2, status: 'Koli' });
-    expect(koliSlots.find(s => s.sku === 'B')).toMatchObject({ sellOut: 10, keranjang: 1, status: 'Keranjang' });
+    // 1.800 ÷ 30 ÷ 6 = 10 koli (pcs per koli diabaikan); 100 ÷ 180 di bawah 1 = keranjang.
+    expect(koliSlots.find(s => s.sku === 'A')).toMatchObject({ sellOut: 10, koli: 10, status: 'Koli' });
+    expect(koliSlots.find(s => s.sku === 'B')).toMatchObject({ keranjang: 1, status: 'Keranjang' });
   });
 });
