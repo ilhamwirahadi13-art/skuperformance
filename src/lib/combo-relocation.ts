@@ -351,7 +351,7 @@ export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil
 export function buildComboPlan(input: { layout: WarehouseRow[]; data: ComboDataset; scope: string; brand?: string; summaryRows: WarehouseRow[]; packs: PackSize[]; sizes: KoliSize[]; config: RackConfig }) {
   const { layout, data, scope, brand = 'all', summaryRows, packs, sizes, config } = input;
   const layoutShelves = layoutShelfCounts(layout);
-  // Kebutuhan koli = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ 2 shift ÷ pcs per koli; di bawah isi satu koli = keranjang.
+  // Kebutuhan koli = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ 6 ÷ pcs per koli; di bawah isi satu koli = keranjang.
   const koliSlots = planKoli(layout, comboSkuQtyRows(data, scope), packs);
   // SKU aktif = ada qty di Kombinasi SKU (cakupan terpilih) atau ada sell out di Ringkasan; sisanya ke rak paling akhir.
   const active = new Set([...comboSkuQtyRows(data, scope), ...summaryRows].filter(row => row.qty > 0).map(row => row.sku));
