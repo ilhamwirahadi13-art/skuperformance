@@ -84,6 +84,9 @@ function parseDay(s?: string) {
   if (m && MON[m[2]!.toLowerCase()] !== undefined) return Date.UTC(+m[3]!, MON[m[2]!.toLowerCase()]!, +m[1]!);
   const m2 = /(\d{4})-(\d{2})-(\d{2})/.exec(s || '');
   if (m2) return Date.UTC(+m2[1]!, +m2[2]! - 1, +m2[3]!);
+  // Excel menyimpan tanggal sebagai nomor seri hari sejak 30 Des 1899 (dibaca langsung dari .xlsx bertahap).
+  const serial = /^\s*(\d{5})(?:\.\d+)?\s*$/.exec(s || '');
+  if (serial && +serial[1]! >= 20000 && +serial[1]! <= 80000) return Date.UTC(1899, 11, 30) + +serial[1]! * 864e5;
   return null;
 }
 const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -92,45 +95,94 @@ const r4 = (x: number) => Math.round(x * 10000) / 10000;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export const REQUIRED_COLUMNS = ['AWB_CODE', 'SKU', 'VARIANT_FULLNAME', 'QUANTITY', 'MARKETPLACE_STATUS', 'ORDER_TIMESTAMP'];
+export const NO_BRAND = '(TANPA BRAND)';
 
-type Line = { po: string; sku: string; name: string; qty: number; brand: string; sap: string; cancel: boolean; day: number | null };
+type Line = { po: string; sku: string; qty: number; brand: string; cancel: boolean; day: number | null };
+
+/** Salinan string mandiri: potongan dari teks file besar tidak ikut menahan seluruh potongan file di memori. */
+const own = (s: string) => (s.length > 12 ? (JSON.parse(JSON.stringify(s)) as string) : s);
+function interner() {
+  const seen = new Map<string, string>();
+  return (s: string) => { let v = seen.get(s); if (v === undefined) { v = own(s); seen.set(v, v); } return v; };
+}
+
+export type ComboOptions = {
+  /** Brand per barcode SKU (mis. dari Layout Gudang), dipakai bila file tidak punya BRAND_NAME atau selnya kosong. */
+  brandBySku?: Map<string, string>;
+};
+
+/**
+ * Pengumpul baris order: baris pertama = header, lalu setiap baris data. Hanya isi yang dibutuhkan yang disimpan
+ * (string di-intern), sehingga file order sangat besar bisa dibaca baris per baris tanpa batas ukuran teks.
+ */
+export function createComboCollector(options: ComboOptions = {}) {
+  let ix: Record<string, number> | null = null;
+  const lines: Line[] = [];
+  const nc = new Map<string, Map<string, number>>();
+  const sc_ = new Map<string, Map<string, number>>();
+  const iPo = interner(), iSku = interner(), iBrand = interner(), iName = interner();
+  let dmin: number | null = null, dmax: number | null = null, rows = 0;
+  const brandFor = (sku: string, cell: string) => {
+    const fromFile = cell.trim().toUpperCase();
+    if (fromFile) return iBrand(fromFile);
+    const known = options.brandBySku?.get(sku)?.trim().toUpperCase();
+    return iBrand(known || NO_BRAND);
+  };
+  return {
+    get rows() { return rows; },
+    push(row: string[]) {
+      if (!ix) {
+        const hdr = row.map(h => String(h ?? '').trim().toUpperCase());
+        const miss = REQUIRED_COLUMNS.filter(c => !hdr.includes(c));
+        if (miss.length) throw new Error('Kolom wajib tidak ditemukan: ' + miss.join(', '));
+        ix = {};
+        hdr.forEach((h, i) => { if (ix![h] === undefined) ix![h] = i; });
+        return;
+      }
+      rows++;
+      if (row.length < 2) return;
+      const sku = (row[ix['SKU']!] || '').trim();
+      let po = (row[ix['AWB_CODE']!] || '').trim();
+      if (!po && ix['ORDER_NUMBER'] !== undefined) po = 'ORD:' + (row[ix['ORDER_NUMBER']] || '').trim();
+      if (!sku || !po || po === 'ORD:') return;
+      const s = iSku(sku);
+      const name = iName(row[ix['VARIANT_FULLNAME']!] || sku);
+      let m = nc.get(s); if (!m) nc.set(s, (m = new Map())); m.set(name, (m.get(name) || 0) + 1);
+      const sap = ix['SAP_CODE'] !== undefined ? String(row[ix['SAP_CODE']] || '').trim() : '';
+      if (sap) { const sv = iName(sap); let sm = sc_.get(s); if (!sm) sc_.set(s, (sm = new Map())); sm.set(sv, (sm.get(sv) || 0) + 1); }
+      const day = parseDay(row[ix['ORDER_TIMESTAMP']!]);
+      if (day !== null) { if (dmin === null || day < dmin) dmin = day; if (dmax === null || day > dmax) dmax = day; }
+      lines.push({
+        po: iPo(po), sku: s, qty: +String(row[ix['QUANTITY']!] || '0').replace(',', '.') || 0,
+        brand: brandFor(s, ix['BRAND_NAME'] !== undefined ? String(row[ix['BRAND_NAME']] || '') : ''),
+        cancel: String(row[ix['MARKETPLACE_STATUS']!] || '').trim().toLowerCase() === 'cancelled', day,
+      });
+    },
+    finish(fileName: string): ComboDataset {
+      if (!ix) throw new Error('File kosong: header kolom tidak ditemukan.');
+      return summarize(lines, nc, sc_, dmin, dmax, fileName);
+    },
+  };
+}
 
 /** Hitung seluruh tabel dashboard dari CSV export transaction_line. Data lama tidak digabung. */
-export function computeAll(text: string, fileName: string): ComboDataset {
+export function computeAll(text: string, fileName: string, options: ComboOptions = {}): ComboDataset {
+  const collector = createComboCollector(options);
   const t0 = parseCSV(text);
-  const hdr = (t0[0] ?? []).map(h => h.trim().toUpperCase());
-  const miss = REQUIRED_COLUMNS.filter(c => !hdr.includes(c));
-  if (miss.length) throw new Error('Kolom wajib tidak ditemukan: ' + miss.join(', '));
-  const ix: Record<string, number> = Object.fromEntries(hdr.map((h, i) => [h, i]));
-  const lines: Line[] = [];
-  for (let r = 1; r < t0.length; r++) {
-    const row = t0[r]!;
-    if (row.length < 2) continue;
-    const sku = (row[ix['SKU']!] || '').trim();
-    let po = (row[ix['AWB_CODE']!] || '').trim();
-    if (!po && ix['ORDER_NUMBER'] !== undefined) po = 'ORD:' + (row[ix['ORDER_NUMBER']] || '').trim();
-    if (!sku || !po || po === 'ORD:') continue;
-    lines.push({
-      po, sku, name: row[ix['VARIANT_FULLNAME']!] || sku, qty: +String(row[ix['QUANTITY']!] || '0').replace(',', '.') || 0,
-      brand: ix['BRAND_NAME'] !== undefined ? (String(row[ix['BRAND_NAME']] || '').trim().toUpperCase() || '(TANPA BRAND)') : '(TANPA BRAND)',
-      sap: ix['SAP_CODE'] !== undefined ? String(row[ix['SAP_CODE']] || '').trim() : '',
-      cancel: String(row[ix['MARKETPLACE_STATUS']!] || '').trim().toLowerCase() === 'cancelled', day: parseDay(row[ix['ORDER_TIMESTAMP']!]),
-    });
-  }
+  if (!t0.length) throw new Error('File kosong: header kolom tidak ditemukan.');
+  for (const row of t0) collector.push(row);
+  return collector.finish(fileName);
+}
+
+function summarize(lines: Line[], nc: Map<string, Map<string, number>>, sc_: Map<string, Map<string, number>>, dmin: number | null, dmax: number | null, fileName: string): ComboDataset {
   if (!lines.length) throw new Error('Tidak ada baris order yang valid di file.');
   // names: most common variant name per SKU
-  const nc = new Map<string, Map<string, number>>();
-  lines.forEach(l => { let m = nc.get(l.sku); if (!m) nc.set(l.sku, (m = new Map())); m.set(l.name, (m.get(l.name) || 0) + 1); });
   const NAME: Record<string, string> = {}, TIPE: Record<string, string> = {};
   nc.forEach((m, s) => { let best = '', bc = -1; m.forEach((c, n) => { if (c > bc) { bc = c; best = n; } }); const sn = shortName(best); NAME[s] = sn.name; TIPE[s] = sn.tipe; });
-  const SAP: Record<string, string> = {}; const sc_ = new Map<string, Map<string, number>>();
-  lines.forEach(l => { if (!l.sap) return; let m = sc_.get(l.sku); if (!m) sc_.set(l.sku, (m = new Map())); m.set(l.sap, (m.get(l.sap) || 0) + 1); });
+  const SAP: Record<string, string> = {};
   Object.keys(NAME).forEach(s => { const m = sc_.get(s); let best = '', bc = -1; if (m) m.forEach((n, v) => { if (n > bc) { bc = n; best = v; } }); SAP[s] = best; });
   const cnt: Record<string, number> = {}; Object.values(NAME).forEach(n => { cnt[n] = (cnt[n] || 0) + 1; });
   Object.keys(NAME).forEach(s => { if (cnt[NAME[s]!]! > 1) NAME[s] += ' (' + s.slice(-4) + ')'; });
-  const days = lines.map(l => l.day).filter((d): d is number => d !== null);
-  const dmin = days.length ? days.reduce((a, b) => Math.min(a, b)) : null;
-  const dmax = days.length ? days.reduce((a, b) => Math.max(a, b)) : null;
   const periode = dmin === null || dmax === null ? '-' : dmin === dmax ? fmtDay(dmin) : fmtDay(dmin) + ' – ' + fmtDay(dmax);
   const nHari = dmin === null || dmax === null ? 0 : Math.round((dmax - dmin) / 864e5) + 1;
 
