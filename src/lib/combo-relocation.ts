@@ -1,6 +1,6 @@
 import type { ComboDataset } from '@/lib/sku-combo';
 import { coordinateLabel, physicalLocation, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
-import { physicalShelfKey, planKoli, RECOMMENDATION_PERIODS, type KoliSlot, type KoliStatus } from '@/lib/koli-plan';
+import { physicalShelfKey, planKoli, type KoliSlot, type KoliStatus } from '@/lib/koli-plan';
 import type { PackSize } from '@/lib/pack-sizes';
 import { defaultKoliSize, type KoliSize } from '@/lib/koli-sizes';
 import { capacityReport, layoutShelfCounts, RACK_LENGTH_CM, slotCapacity, type RackConfig, type RackType, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
@@ -351,8 +351,8 @@ export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil
 export function buildComboPlan(input: { layout: WarehouseRow[]; data: ComboDataset; scope: string; brand?: string; summaryRows: WarehouseRow[]; packs: PackSize[]; sizes: KoliSize[]; config: RackConfig }) {
   const { layout, data, scope, brand = 'all', summaryRows, packs, sizes, config } = input;
   const layoutShelves = layoutShelfCounts(layout);
-  // Kapasitas rekomendasi = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ 6 ÷ pcs per koli; di bawah isi satu koli = keranjang.
-  const koliSlots = planKoli(layout, comboSkuQtyRows(data, scope), packs, RECOMMENDATION_PERIODS);
+  // Kebutuhan koli = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ 2 shift ÷ pcs per koli; di bawah isi satu koli = keranjang.
+  const koliSlots = planKoli(layout, comboSkuQtyRows(data, scope), packs);
   // SKU aktif = ada qty di Kombinasi SKU (cakupan terpilih) atau ada sell out di Ringkasan; sisanya ke rak paling akhir.
   const active = new Set([...comboSkuQtyRows(data, scope), ...summaryRows].filter(row => row.qty > 0).map(row => row.sku));
   const plan = planComboPacking(layout, comboGroups(data, scope, brand), { koliSlots, sizes, config, layoutShelves, pickPo: skuPickCounts(data, scope), active, brand });
