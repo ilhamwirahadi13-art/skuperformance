@@ -197,7 +197,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const baseRow = (unit: PackUnit) => unit.before.reduce((best, row) => row.qty > best.qty ? row : best, unit.before[0]!);
   const probe = (unit: PackUnit, shelf: PackShelf, position: number, koli: number, filler = false): KoliSlot => ({
     ...baseRow(unit), zone: shelf.zone, side: shelf.side, rack: shelf.rack, shelving: shelf.shelving, item_position: position, qty: unit.qty,
-    coordinate: '', sellOut: unit.koli ? Math.round(unit.need * koli / unit.koli) : unit.need, sellOutMonth: Math.round(unit.koli ? unit.sellOutMonth * koli / unit.koli : unit.sellOutMonth),
+    coordinate: '', sellOut: unit.koli ? Math.round(unit.need * koli / unit.koli) : unit.need, sellOutDay: daily.get(unit) ?? 0, sellOutMonth: Math.round(unit.koli ? unit.sellOutMonth * koli / unit.koli : unit.sellOutMonth),
     pcsPerKoli: unit.pcsPerKoli, koli, keranjang: filler ? 0 : unit.keranjang, status: filler ? 'Koli' : unit.status, area: null,
   });
   /** Panjang rak (cm) untuk `koli` koli unit ini di ambalan; null = tidak muat. */
