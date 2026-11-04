@@ -35,7 +35,7 @@ function ItemPopover({ slot, cap, children }: { slot: KoliSlot; cap?: SlotCapaci
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted-foreground">Keterangan</dt><dd className="font-semibold">{slot.status}</dd>
         <dt className="text-muted-foreground">Qty</dt><dd className="font-semibold">{slot.koli ? `${number(slot.koli)} koli` : slot.keranjang ? '1 keranjang' : '—'}</dd>
-        <dt className="text-muted-foreground">Sell out</dt><dd>{number(slot.sellOutMonth ?? slot.sellOut)} pcs/bulan · {number(slot.sellOut)} pcs/hari</dd>
+        <dt className="text-muted-foreground">Sell out</dt><dd>{number(slot.sellOutMonth ?? slot.sellOut)} pcs/bulan · {number(slot.sellOut)} pcs {slot.koli > 2 && slot.sellOut < (slot.sellOutDay ?? 0) ? 'per shift' : 'per hari'}</dd>
         <dt className="text-muted-foreground">Pcs per koli</dt><dd>{slot.pcsPerKoli ? number(slot.pcsPerKoli) : '—'}</dd>
         {slot.from && slot.from !== slot.coordinate && <><dt className="text-muted-foreground">Dari</dt><dd>{slot.from}</dd></>}
         {slot.manual && <><dt className="text-muted-foreground">Penempatan</dt><dd>Manual{slot.area ? ` · ${slot.area}` : ''}</dd></>}

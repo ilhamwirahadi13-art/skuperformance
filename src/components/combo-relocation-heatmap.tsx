@@ -12,7 +12,7 @@ const outcomeTone: Record<PackOutcome, string> = { 'Satu ambalan kombinasi': 'a'
 const position = (coordinate: string) => Number(coordinate.split('.').at(-1)) || 999;
 
 /**
- * Satu heatmap per lorong: Before = isi ambalan di Layout Gudang, After = susunan baru menurut kebutuhan koli per shift.
+ * Satu heatmap per lorong: Before = isi ambalan di Layout Gudang, After = susunan baru menurut kebutuhan koli.
  * Semua ambalan Layout Gudang ditampilkan, termasuk yang kosong setelah rekomendasi.
  */
 export function ComboRelocationHeatmap({ layout, rows, aisle, selected, onSelect }: { layout: WarehouseRow[]; rows: ComboResultRow[]; aisle: string; selected: string | null; onSelect: (key: string | null) => void }) {
