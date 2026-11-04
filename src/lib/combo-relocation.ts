@@ -377,6 +377,8 @@ export function downloadComboMovesCsv(moves: ComboMove[]) {
 
 export type ComboResultRow = {
   sku: string; name: string; brand: string; aisleKey: string; before: string; after: string; shelfKey: string | null; kind: PackOutcome; group: string; qty: number; reason: string;
+  /** false = SKU tidak ada di Kombinasi SKU maupun sell out Ringkasan. */
+  active: boolean;
   rackType: RackType; clearanceCm: number | null; comboQty: number; comboQtyMonth: number; pcsPerKoli: number | null; koli: number; koliStatus: KoliSlot['status'];
   capacityKoli: number | null; usedCm: number; capacityStatus: SlotCapacity['status'] | 'Tidak mendapat ambalan'; shelfUsedCm: number | null; shelfRemainingCm: number | null; shelfRemainingM2: number | null; shelfStatus: ShelfCapacity['status'] | null; note: string;
 };
@@ -384,7 +386,7 @@ export type ComboResultRow = {
 /** Satu baris per SKU (per lorong): koordinat Before (semua posisi di Layout Gudang) dan After, plus kapasitas nyata di ambalan After. */
 export function comboResultRows(pack: ComboPack): ComboResultRow[] {
   return pack.units.flatMap((unit): ComboResultRow[] => {
-    const base = { sku: unit.sku, name: unit.name, brand: unit.brand, aisleKey: `${unit.location_type}|${unit.aisle}`, before: unit.before.map(r => coordinateLabel(r)).join(', '), kind: unit.outcome, group: unit.group, qty: unit.qty, reason: unit.reason,
+    const base = { sku: unit.sku, name: unit.name, brand: unit.brand, aisleKey: `${unit.location_type}|${unit.aisle}`, before: unit.before.map(r => coordinateLabel(r)).join(', '), kind: unit.outcome, group: unit.group, qty: unit.qty, reason: unit.reason, active: unit.active,
       comboQty: unit.need, comboQtyMonth: Math.round(unit.sellOutMonth), pcsPerKoli: unit.pcsPerKoli, koli: unit.koli || unit.keranjang, koliStatus: unit.status };
     if (!unit.slots.length) return [{ ...base, after: '—', shelfKey: null, rackType: 'Non-Conveyor', clearanceCm: null, capacityKoli: null, usedCm: 0, capacityStatus: 'Tidak mendapat ambalan', shelfUsedCm: null, shelfRemainingCm: null, shelfRemainingM2: null, shelfStatus: null, note: unit.reason }];
     const lost: ComboResultRow[] = unit.unplacedKoli ? [{ ...base, koli: unit.unplacedKoli, comboQty: unit.koli ? Math.round(unit.need * unit.unplacedKoli / unit.koli) : 0, kind: 'Tidak mendapat ambalan', after: '—', shelfKey: null, rackType: 'Non-Conveyor', clearanceCm: null, capacityKoli: null, usedCm: 0, capacityStatus: 'Tidak mendapat ambalan', shelfUsedCm: null, shelfRemainingCm: null, shelfRemainingM2: null, shelfStatus: null, note: 'Sisa koli tidak muat — ambalan merek ini penuh' }] : [];
@@ -415,6 +417,32 @@ export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil
   const link = document.createElement('a');
   link.href = url; link.download = filename; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** Baris Excel "tanpa ambalan / sell out": satu baris per SKU per zona; SKU yang keduanya tercatat di kedua lembar. */
+export function missingRows(rows: ComboResultRow[]) {
+  const pick = (want: (r: ComboResultRow) => boolean) => {
+    const seen = new Set<string>();
+    return rows.filter(r => want(r) && !seen.has(`${r.sku}|${r.aisleKey}`) && seen.add(`${r.sku}|${r.aisleKey}`));
+  };
+  return { noShelf: pick(r => r.kind === 'Tidak mendapat ambalan'), noSellOut: pick(r => !r.active) };
+}
+
+/** Unduhan Excel: lembar "Tidak mendapat ambalan" dan "Tanpa sell out" (tidak ada di Kombinasi SKU maupun Ringkasan). */
+export async function downloadMissingExcel(rows: ComboResultRow[], filename = 'sku-tanpa-ambalan-sell-out.xlsx', sap: Map<string, string> = new Map()) {
+  const XLSX = await import('xlsx');
+  const { noShelf, noSellOut } = missingRows(rows);
+  const zone = (key: string) => { const [type, letter] = key.split('|'); return `${physicalLocationLabel(type)} · Zona ${letter ?? ''}`; };
+  const header = ['No SKU', 'Kode SAP', 'Nama SKU', 'Merek', 'Zona', 'Koordinat Before', 'Koordinat After', 'Kebutuhan (pcs)', 'Keterangan'];
+  const sheet = (list: ComboResultRow[]) => {
+    const ws = XLSX.utils.aoa_to_sheet([header, ...list.map(r => [r.sku, sap.get(r.sku) ?? '', r.name, r.brand, zone(r.aisleKey), r.before, r.after === '—' ? '' : r.after, r.comboQty || 0, r.reason])]);
+    ws['!cols'] = [16, 14, 48, 14, 28, 28, 16, 14, 60].map(wch => ({ wch }));
+    return ws;
+  };
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet(noShelf), 'Tidak mendapat ambalan');
+  XLSX.utils.book_append_sheet(book, sheet(noSellOut), 'Tanpa sell out');
+  XLSX.writeFile(book, filename);
 }
 
 /** Semua masukan rekomendasi Kombinasi SKU dalam satu panggilan, agar Ringkasan dan heatmap picking Layout Gudang memakai hasil yang sama. */
