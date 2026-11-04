@@ -62,7 +62,8 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
   it('puts at most 10 keranjang on one shelf, the 11th goes to the shelf beside it', () => {
     const skus = Array.from({ length: 11 }, (_, i) => `B${String(i).padStart(2, '0')}`);
     const layout = [...racks(2), ...skus.map((sku, i) => slot(sku, 2, 1, 4 + i))];
-    const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 5])), [], Object.fromEntries(skus.map(sku => [sku, 12])));
+    // 0,5 koli per shift (di bawah 1) = keranjang.
+    const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 0.5])));
     expect(skus.slice(0, 10).every(sku => at(result, sku).slots[0]?.coordinate.startsWith('DAAL-1.3.'))).toBe(true);
     expect(at(result, 'B09').slots[0]?.coordinate).toBe('DAAL-1.3.10');
     expect(at(result, 'B10').slots[0]?.coordinate).toBe('DAAL-2.3.1');
@@ -70,7 +71,7 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
 
   it('never mixes koli and keranjang on one shelf', () => {
     const layout = [...racks(2), slot('K', 2, 1, 4), slot('B', 2, 1, 5)];
-    const result = pack(layout, { K: 2, B: 5 }, [], { K: 1, B: 12 });
+    const result = pack(layout, { K: 2, B: 0.5 });
     expect(at(result, 'B').status).toBe('Keranjang');
     expect(at(result, 'K').slots[0]?.coordinate).toBe('DAAL-1.3.1');
     expect(at(result, 'B').slots[0]?.coordinate).toBe('DAAL-2.3.1');
@@ -148,14 +149,51 @@ describe('Koli dari qty Kombinasi SKU', () => {
 });
 
 
-describe('sell out ÷ 30 hari ÷ 6 di rekomendasi', () => {
-  it('divides the monthly Kombinasi SKU qty by 30 days and 6', async () => {
+describe('sell out ÷ 30 hari ÷ 4 shift di rekomendasi', () => {
+  it('divides the monthly Kombinasi SKU qty by 30 days and 4 shifts', async () => {
     const { buildComboPlan } = await import('@/lib/combo-relocation');
     const data = { brands: [], kpi: [], dist: [], combos: [], curve: [], coverage: [], pairs: [], pareto_sku: [],
       sku: [{ brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 1800, po: 10 }, { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 100, po: 10 }] } as unknown as ComboDataset;
     const { koliSlots } = buildComboPlan({ layout: [slot('A', 1, 3, 1), slot('B', 1, 3, 2)], data, scope: 'Semua PO', summaryRows: [], packs: [{ sku: 'A', pcs_per_koli: 5 }, { sku: 'B', pcs_per_koli: 12 }] as never, sizes: [], config: DEFAULT_RACK_CONFIG });
-    // 1.800 ÷ 30 ÷ 6 = 10 koli (pcs per koli diabaikan); 100 ÷ 180 di bawah 1 = keranjang.
-    expect(koliSlots.find(s => s.sku === 'A')).toMatchObject({ sellOut: 10, koli: 10, status: 'Koli' });
+    // 1.800 ÷ 30 ÷ 4 = 15 koli (pcs per koli diabaikan); 100 ÷ 120 di bawah 1 = keranjang.
+    expect(koliSlots.find(s => s.sku === 'A')).toMatchObject({ sellOut: 15, koli: 15, status: 'Koli' });
     expect(koliSlots.find(s => s.sku === 'B')).toMatchObject({ keranjang: 1, status: 'Keranjang' });
+  });
+
+  it('uses the pure sell out result as koli in the recommendation, not divided by pcs per koli', async () => {
+    const { buildComboPlan } = await import('@/lib/combo-relocation');
+    const data = { brands: [], kpi: [], dist: [], combos: [], curve: [], coverage: [], pairs: [], pareto_sku: [],
+      sku: [{ brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 1200, po: 10 }] } as unknown as ComboDataset;
+    const { plan } = buildComboPlan({ layout: [slot('A', 1, 3, 1)], data, scope: 'Semua PO', summaryRows: [], packs: [{ sku: 'A', pcs_per_koli: 12 }] as never, sizes: [], config: DEFAULT_RACK_CONFIG });
+    // 1.200 ÷ 30 ÷ 4 = 10 koli, walaupun isi koli 12 pcs.
+    expect(plan.units.find(u => u.sku === 'A')).toMatchObject({ status: 'Koli', koli: 10 });
+  });
+});
+
+describe('Urutan rak Fast Moving', () => {
+  const sided = (sku: string, rack: number, side: string, brand = 'Wardah', shelving = 1): WarehouseRow => ({ ...slot(sku, rack, shelving, 1, brand), side });
+  /** Rak dengan sisi L dan R, 4 ambalan, berisi SKU pengisi tanpa kebutuhan. */
+  const bothSides = (from: number, to: number, brand: string) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+    .flatMap(rack => ['L', 'R'].flatMap(side => [1, 2, 3, 4].map(shelving => sided(`F-${brand}-${rack}${side}${shelving}`, rack, side, brand, shelving))));
+
+  it('fills rack 1 on both sides R and L before moving to rack 2', () => {
+    const skus = Array.from({ length: 13 }, (_, i) => `K${String(i).padStart(2, '0')}`);
+    const layout = [...bothSides(1, 2, 'Wardah'), ...skus.map(sku => sided(sku, 2, 'L'))];
+    const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 1])));
+    const where = (sku: string) => { const s = at(result, sku).slots[0]!; return `${s.side}${s.rack}.${s.shelving}`; };
+    expect(skus.slice(0, 6).map(where)).toEqual(Array(6).fill('R1.3'));
+    expect(skus.slice(6, 12).map(where)).toEqual(Array(6).fill('L1.3'));
+    expect(where('K12')).toBe('R2.3');
+  });
+
+  it('puts fast movers of different brands on neighbouring racks, slow ones further back within the brand', () => {
+    // Zona B: Make Over rak 1–6, OMG rak 7–10 → Fast Moving Make Over di rak 6, OMG di rak 7.
+    const layout = [...bothSides(1, 6, 'Make Over'), ...bothSides(7, 10, 'OMG'), sided('MO-FAST', 1, 'L', 'Make Over'), sided('OMG-FAST', 10, 'L', 'OMG'), sided('MO-SLOW', 6, 'L', 'Make Over')];
+    const result = pack(layout, { 'MO-FAST': 5, 'OMG-FAST': 5 });
+    expect(at(result, 'MO-FAST').slots[0]).toMatchObject({ rack: 6, shelving: 3 });
+    expect(at(result, 'OMG-FAST').slots[0]).toMatchObject({ rack: 7, shelving: 3 });
+    // SKU tanpa sell out Make Over tidak menempati rak 6 ambalan 3 di depan Fast Moving.
+    expect(at(result, 'MO-SLOW').slots[0]?.brand).toBe('Make Over');
+    expect(at(result, 'MO-FAST').slots[0]?.brand).toBe('Make Over');
   });
 });
