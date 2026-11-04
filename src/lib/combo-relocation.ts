@@ -320,10 +320,11 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       const fill = unit.pieces.some(p => p.filler) ? ' · mengisi sisa ambalan koli (dihitung 1 koli)' : '';
       const lost = unit.unplacedKoli ? ` · ${unit.unplacedKoli} koli tidak muat dalam satu ambalan` : '';
       const giftNote = gift(unit) ? ' · GWP / NJ / NFS → ambalan 4' : '';
+      const offRack = unit.before.some(r => !usableRack(r.location_type, r.rack)) ? ` · Before di luar rak ${DISPLAY_RACK_MIN}–${DISPLAY_RACK_MAX} → dipindah ke rak ${DISPLAY_RACK_MIN}–${DISPLAY_RACK_MAX}` : '';
       unit.outcome = mate ? 'Satu ambalan kombinasi' : fill && !same ? 'Mengisi sisa ambalan' : !unit.active ? same ? 'Tetap' : 'Ke rak akhir' : same ? 'Tetap' : 'Dipindah';
       unit.reason = spareNote || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : fill ? 'Pcs per koli belum diisi' : !unit.active ? 'Tidak ada di kombinasi / sell out → keranjang di rak paling akhir' : unit.kind === 'Koli' ? `${unit.koli} koli dalam satu ambalan` : 'Sell out per hari di bawah 80% isi koli → keranjang');
       unit.reason += fill && unit.reason !== 'Pcs per koli belum diisi' ? fill : '';
-      unit.reason += lost + giftNote;
+      unit.reason += lost + giftNote + offRack;
     } else if (!repack(unit)) {
       unit.outcome = 'Tidak dihitung ulang'; unit.reason = 'Merek lain — tetap di posisi Layout Gudang';
       unit.slots = unit.before.map(row => ({ ...row, coordinate: coordinateLabel(row), from: coordinateLabel(row), sellOut: unit.need, sellOutMonth: Math.round(unit.sellOutMonth), pcsPerKoli: unit.pcsPerKoli, koli: unit.koli, keranjang: unit.keranjang, status: unit.status, area: null }));
