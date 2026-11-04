@@ -152,10 +152,12 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   }
   const gift = (unit: PackUnit) => isGiftSku(unit.name);
 
+  // Hanya ambalan di rak yang berfungsi yang boleh jadi tujuan After (Display: rak 1–10); SKU di rak lain ikut dipindah.
+  const targetShelves = [...shelves.values()].filter(s => usableRack(s.location_type, s.rack));
   // Urutan rak per lorong: titik temu Fast Moving antar merek (lorong multi-merek) atau rak 1 (lorong satu merek).
   const aisleOf = (s: { location_type: string; aisle: string }) => `${s.location_type}|${s.aisle}`;
   const rackOwnerCounts = new Map<string, Map<number, Map<string, number>>>();
-  for (const shelf of shelves.values()) {
+  for (const shelf of targetShelves) {
     if (!shelf.owner) continue;
     const racks = rackOwnerCounts.get(aisleOf(shelf)) ?? new Map<number, Map<string, number>>();
     const counts = racks.get(shelf.rack) ?? new Map<string, number>();
@@ -190,13 +192,13 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     const cacheKey = [unit.location_type, unit.aisle, norm(unit.brand), gift(unit)].join('|');
     const hit = areaCache.get(cacheKey);
     if (hit) return hit;
-    const inAisle = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle);
+    const inAisle = targetShelves.filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle);
     const own = inAisle.filter(s => s.owner === norm(unit.brand));
     const list = (own.length ? own : inAisle.filter(s => s.brands.has(norm(unit.brand)))).sort(orderFor(unit));
     areaCache.set(cacheKey, list);
     return list;
   };
-  const aisleShelves = (unit: PackUnit) => [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle).sort(orderFor(unit));
+  const aisleShelves = (unit: PackUnit) => targetShelves.filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle).sort(orderFor(unit));
   // Prefix koordinat After mengikuti posisi SKU dengan stok terbanyak (D atau L tetap seperti asalnya).
   const baseRow = (unit: PackUnit) => unit.before.reduce((best, row) => row.qty > best.qty ? row : best, unit.before[0]!);
   const probe = (unit: PackUnit, shelf: PackShelf, position: number, koli: number, filler = false): KoliSlot => ({
