@@ -206,3 +206,35 @@ describe('Urutan rak Fast Moving', () => {
     expect(at(result, 'MO-FAST').slots[0]?.brand).toBe('Make Over');
   });
 });
+
+describe('Rak Display yang berfungsi hanya 1–10', () => {
+  it('never places a SKU on a Display rack above 10; a SKU sitting on rack 99 moves into racks 1–10', () => {
+    const layout = [...racks(10), slot('A', 99, 3, 3), slot('B', 11, 3, 1, 'Wardah', 'L')];
+    const result = pack(layout, { A: 2, B: 2 });
+    for (const s of result.after) expect(s.rack).toBeGreaterThanOrEqual(1), expect(s.rack).toBeLessThanOrEqual(10);
+    expect(at(result, 'A').slots[0]?.rack).toBeLessThanOrEqual(10);
+    expect(at(result, 'A').outcome).toBe('Dipindah');
+    expect(at(result, 'B').slots[0]?.coordinate.startsWith('L')).toBe(true);
+  });
+
+  it('keeps Storage racks above 10 usable', () => {
+    const layout = [slot('S1', 12, 3, 1, 'Wardah', 'S')];
+    expect(pack(layout, { S1: 2 }).after[0]?.rack).toBe(12);
+  });
+});
+
+describe('Excel SKU tanpa ambalan / sell out', () => {
+  it('lists SKUs without a shelf and SKUs without sell out, one row per SKU per zone', async () => {
+    const { comboResultRows, missingRows } = await import('@/lib/combo-relocation');
+    // Satu ambalan saja (rak 1 ambalan 3): 10 keranjang muat, sisanya tidak mendapat ambalan.
+    const skus = Array.from({ length: 12 }, (_, i) => `N${i + 1}`);
+    const layout = skus.map((sku, i) => slot(sku, 1, 3, i + 1));
+    const qty = [{ ...slot('N1', 0, 0, 0), qty: 0 }];
+    const koliSlots = planKoli(layout, qty, [] as never, 1);
+    const result = planComboPacking(layout, [], { koliSlots, sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout), active: new Set(['N1']) });
+    const { noShelf, noSellOut } = missingRows(comboResultRows(result));
+    expect(noShelf.map(r => r.sku)).toEqual(['N11', 'N12']);
+    expect(noSellOut).toHaveLength(11);
+    expect(noSellOut.some(r => r.sku === 'N1')).toBe(false);
+  });
+});
