@@ -90,19 +90,21 @@ export function fastMeetingPoint(rackOwners: [number, string][], volume: (brand:
 const shelfName = (shelf: Pick<PackShelf, 'location_type' | 'aisle' | 'side' | 'rack' | 'shelving'>) => `${shelf.location_type}${shelf.aisle}${shelf.side}-${shelf.rack}.${shelf.shelving}`;
 
 export type PackOptions = {
-  /** Koli per SKU dari `planKoli` pada Layout Gudang (qty Kombinasi SKU ÷ 30 hari ÷ 4 shift = pcs per shift, ÷ pcs per koli = koli). */
+  /** Sell out per hari per slot dari `planKoli` pada Layout Gudang (qty Kombinasi SKU per bulan ÷ 30 hari); koli dihitung dengan `koliNeed`. */
   koliSlots: KoliSlot[]; sizes: KoliSize[]; config: RackConfig; layoutShelves: Map<string, number>;
   pickPo?: Map<string, number>; active?: Set<string>; brand?: string;
 };
 
 /**
  * Rekomendasi penempatan (simulasi). Layout Gudang hanya dipakai untuk Before dan untuk tahu rak/ambalan mana
- * milik merek apa; posisi After disusun ulang menurut kebutuhan koli per shift:
- * - ambalan diisi berurutan (ambalan 3 > 2 > 4 > 1, lalu rak R & L satu rak sebelum rak berikutnya, mulai dari titik temu Fast Moving antar merek) sampai penuh, maksimal 6 koordinat (barang) per ambalan;
- * - koli yang tidak muat di sisa ambalan digeser ke ambalan di sampingnya, jadi setiap ambalan terisi penuh;
+ * milik merek apa; posisi After disusun ulang menurut kebutuhan koli:
+ * - satu SKU hanya satu koordinat per lorong (semua kolinya dalam satu ambalan; yang tidak muat di ambalan mana pun dicatat);
+ * - ambalan 3 & 2 satu rak dulu (3 R → 3 L → 2 R → 2 L) sampai penuh, baru rak berikutnya mulai dari titik temu Fast Moving
+ *   antar merek; setelah itu ambalan 4, lalu ambalan 1; GWP / NJ / NFS diprioritaskan ke ambalan 4;
  * - kombinasi (PO terbesar dulu) diisi berdampingan, lalu SKU aktif lain (paling sering dipicking dulu),
- *   terakhir SKU tanpa kombinasi / sell out sehingga berada di rak paling akhir;
- * - koli dan keranjang tidak dicampur; hanya di ambalan merek yang sama, lorong dan jenis lokasi yang sama.
+ *   terakhir SKU tanpa kombinasi / sell out (dihitung keranjang) sehingga berada di rak paling akhir;
+ * - koli dan keranjang tidak dicampur; ambalan merek sendiri dulu, lalu ambalan lain di lorong dan jenis lokasi yang sama
+ *   agar semua SKU masuk lorongnya.
  * Setiap ambalan berisi paling banyak 6 barang (koordinat urutan 1–6), ambalan keranjang paling banyak 10 keranjang;
  * ambalan koli juga dibatasi panjang 190 cm.
  */
