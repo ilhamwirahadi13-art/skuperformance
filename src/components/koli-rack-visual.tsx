@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { koliAisleKey, physicalShelfKey, type KoliSlot } from '@/lib/koli-plan';
+import { koliAisleKey, physicalShelfKey, SHIFT_SPLIT_FROM_KOLI, type KoliSlot } from '@/lib/koli-plan';
 import { physicalLocationLabel, number, zoneAisle } from '@/lib/warehouse';
 import { formatCm, orientationLabel, RACK_LENGTH_CM, type ShelfCapacity, type SlotCapacity } from '@/lib/rack-capacity';
 
