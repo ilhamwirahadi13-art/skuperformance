@@ -5,20 +5,21 @@ import { koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/ko
 /** Conveyor Ambalan 2 punya area Depan dan Belakang terpisah. */
 export type ShelfArea = 'Depan' | 'Belakang';
 export type KoliStatus = 'Koli' | 'Keranjang' | 'Tanpa isi koli' | 'Tanpa sell out';
-export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; sellOutMonth?: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
+export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; sellOutMonth?: number; perShift?: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
 export type KoliShelf = { key: string; label: string; location_type: string; zone: string; side: string; rack: number; shelving: number; koli: number; keranjang: number; sellOut: number; slots: KoliSlot[] };
 
-/** Sell out adalah angka satu bulan (30 hari); dibagi 6 per hari dan rak di-replenish setiap shift. */
+/** Sell out adalah angka satu bulan (30 hari); satu hari ada 4 shift dan rak di-replenish setiap shift. */
 export const SELL_OUT_DAYS = 30;
-export const SHIFTS_PER_DAY = 6;
-/** Rak diisi untuk kebutuhan satu shift: sell out ÷ 30 hari ÷ 6, dibulatkan ke atas. */
+export const SHIFTS_PER_DAY = 4;
+/** Rak diisi untuk kebutuhan satu shift: sell out ÷ 30 hari ÷ 4 shift, dibulatkan ke atas. */
 export const SELL_OUT_PERIODS = SELL_OUT_DAYS * SHIFTS_PER_DAY;
 
 /**
- * Ringkasan sell-out ÷ 30 hari ÷ 6 = jumlah koli murni (tidak dibagi pcs per koli), applied to Layout Gudang slots (`sellOut` = pcs per shift).
+ * Ringkasan sell-out ÷ 30 hari ÷ 4 shift = jumlah koli murni (tidak dibagi pcs per koli), applied to Layout Gudang slots (`sellOut` = koli per shift).
  * - A SKU in several layout slots gets its Ringkasan total split by each slot's layout stock
  *   (evenly when the SKU has no layout stock), using the full layout so filters never change shares.
- * - Sell out ÷ 30 ÷ 6 below 1 → 1 keranjang; otherwise koli = that result rounded up.
+ * - Sell out ÷ 30 ÷ 4 below 1 → 1 keranjang; otherwise koli = that result rounded up.
+ * - `perShift` = the unrounded share, so callers that regroup slots can apply the same below-1 rule.
  */
 export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_PERIODS): KoliSlot[] {
   const sellOut = new Map<string, number>();
@@ -46,7 +47,7 @@ export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]
   return layoutRows.map(row => {
     const qty = share.get(locationKey(row)) ?? 0;
     const perKoli = pcs.get(row.sku) ?? null;
-    const base = { ...row, coordinate: coordinateLabel(row), sellOut: qty, sellOutMonth: Math.round(month.get(locationKey(row)) ?? 0), pcsPerKoli: perKoli, koli: 0, keranjang: 0 };
+    const base = { ...row, coordinate: coordinateLabel(row), sellOut: qty, sellOutMonth: Math.round(month.get(locationKey(row)) ?? 0), perShift: raw.get(locationKey(row)) ?? 0, pcsPerKoli: perKoli, koli: 0, keranjang: 0 };
     if (qty <= 0) return { ...base, status: 'Tanpa sell out' as const };
     // Hasil sell out murni: tidak dibagi pcs per koli.
     if ((raw.get(locationKey(row)) ?? 0) < 1) return { ...base, keranjang: 1, status: 'Keranjang' as const };
