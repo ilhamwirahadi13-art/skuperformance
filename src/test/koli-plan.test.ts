@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { arrangeBySize, koliPerShelf, planKoli as planKoliDays, separateKoli } from '@/lib/koli-plan';
+import { arrangeBySize, koliNeed, koliPerShelf, planKoli as planKoliDays, separateKoli } from '@/lib/koli-plan';
 import type { WarehouseRow } from '@/lib/warehouse';
 
 const slot = (sku: string, rack: number, shelving: number, qty: number, item_position = 1): WarehouseRow =>
   ({ sku, name: sku, brand: 'WARDAH', location_type: 'D', zone: 'A', side: 'L', rack, shelving, item_position, qty });
 const sold = (sku: string, qty: number): WarehouseRow => ({ ...slot(sku, 1, 1, qty), zone: 'X' });
 const pack = (sku: string, pcs_per_koli: number) => ({ sku, name: sku, brand: 'WARDAH', pcs_per_koli });
-// Tes memakai pembagi 1 (sell out = pcs per shift) agar angkanya kecil; aturan 30 hari ÷ 4 shift diuji terpisah.
+// Tes memakai pembagi 1 (sell out = pcs per hari) agar angkanya kecil; aturan 30 hari diuji terpisah.
 const planKoli = (...args: Parameters<typeof planKoliDays>) => planKoliDays(args[0], args[1], args[2], args[3] ?? 1);
 
 describe('koli per ambalan', () => {
@@ -15,15 +15,17 @@ describe('koli per ambalan', () => {
     expect(result).toMatchObject({ sellOut: 10, koli: 0, keranjang: 1, status: 'Keranjang' });
   });
 
-  it('a leftover after full koli rounds up to one more koli', () => {
+  it('more than 2 koli a day is split over 4 shifts, rounded up, never below 2 koli', () => {
+    // 100 pcs/hari, isi 24 → 4,2 koli → ÷ 4 = 25 pcs → 2 koli.
     const [result] = planKoli([slot('A', 1, 3, 50)], [sold('A', 100)], [pack('A', 24)]);
-    expect(result).toMatchObject({ koli: 5, keranjang: 0, status: 'Koli' });
+    expect(result).toMatchObject({ sellOut: 25, koli: 2, keranjang: 0, status: 'Koli' });
   });
 
   it('a SKU in several slots splits its sell out by layout stock', () => {
     const result = planKoli([slot('A', 1, 3, 30), slot('A', 2, 3, 10)], [sold('A', 100), sold('A', 20)], [pack('A', 24)]);
-    expect(result.map(row => row.sellOut)).toEqual([90, 30]);
-    expect(result.map(row => row.koli)).toEqual([4, 2]);
+    // 90 pcs/hari (3,75 koli) → ÷ 4 = 23 pcs → minimal 2 koli; 30 pcs/hari (1,25 koli) → 2 koli tanpa ÷ 4.
+    expect(result.map(row => row.sellOut)).toEqual([23, 30]);
+    expect(result.map(row => row.koli)).toEqual([2, 2]);
   });
 
   it('flags SKUs without pcs per koli or without sell out instead of guessing', () => {
@@ -33,7 +35,7 @@ describe('koli per ambalan', () => {
 
   it('totals koli and keranjang per shelving', () => {
     const shelves = koliPerShelf(planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 1, 2), slot('C', 1, 2, 1)], [sold('A', 48), sold('B', 5), sold('C', 30)], [pack('A', 24), pack('B', 24), pack('C', 12)]));
-    expect(shelves.map(shelf => [shelf.label, shelf.koli, shelf.keranjang])).toEqual([['DAL-1.2', 3, 0], ['DAL-1.3', 2, 1]]);
+    expect(shelves.map(shelf => [shelf.label, shelf.koli, shelf.keranjang])).toEqual([['DAL-1.2', 2, 0], ['DAL-1.3', 2, 1]]);
   });
 });
 
@@ -98,14 +100,34 @@ describe('ukuran koli menentukan ambalan', () => {
 });
 
 describe('sell out satu bulan', () => {
-  it('divides monthly sell out by 30 days and 4 shifts', () => {
-    // 12.000 pcs ÷ 30 ÷ 4 = 100 pcs per shift; isi 25 pcs → 4 koli.
+  it('divides monthly sell out by 30 days, then by 4 shifts only above 2 koli a day', () => {
+    // 12.000 pcs ÷ 30 = 400 pcs/hari, isi 25 = 16 koli → ÷ 4 = 100 pcs per shift → 4 koli.
     const [koli] = planKoliDays([slot('A', 1, 3, 50)], [sold('A', 12000)], [pack('A', 25)]);
     expect(koli).toMatchObject({ sellOut: 100, sellOutMonth: 12000, koli: 4, status: 'Koli' });
-    // 4.320 ÷ 30 ÷ 4 = 36 pcs; isi 12 → 3 koli.
+    // 4.320 ÷ 30 = 144 pcs/hari, isi 12 = 12 koli → ÷ 4 = 36 pcs → 3 koli.
     expect(planKoliDays([slot('A', 1, 3, 50)], [sold('A', 4320)], [pack('A', 12)])[0]).toMatchObject({ sellOut: 36, koli: 3 });
-    // 100 ÷ 30 ÷ 4 = 1 pcs, di bawah isi satu koli (12) → keranjang.
+    // 100 ÷ 30 = 4 pcs/hari, di bawah 80% isi koli (12) → keranjang berisi pcs per hari.
     const [basket] = planKoliDays([slot('B', 1, 3, 50)], [sold('B', 100)], [pack('B', 12)]);
-    expect(basket).toMatchObject({ keranjang: 1, status: 'Keranjang' });
+    expect(basket).toMatchObject({ sellOut: 4, keranjang: 1, status: 'Keranjang' });
+  });
+});
+
+describe('koliNeed (isi koli 25 pcs, sell out per hari)', () => {
+  it('below 80% of one koli is a keranjang, not divided by 4 shifts', () => {
+    expect(koliNeed(19, 25)).toEqual({ status: 'Keranjang', koli: 0, keranjang: 1, pcs: 19 });
+  });
+  it('close to one koli (20 to 30 pcs) is exactly 1 koli', () => {
+    expect([20, 27, 30].map(d => koliNeed(d, 25).koli)).toEqual([1, 1, 1]);
+  });
+  it('above 1,2 koli up to 2 koli is 2 koli without dividing by 4', () => {
+    expect([31, 50].map(d => koliNeed(d, 25))).toEqual([{ status: 'Koli', koli: 2, keranjang: 0, pcs: 31 }, { status: 'Koli', koli: 2, keranjang: 0, pcs: 50 }]);
+  });
+  it('more than 2 koli is divided by 4 shifts with a minimum of 2 koli (75 pcs → 19 pcs → 2 koli)', () => {
+    expect(koliNeed(75, 25)).toEqual({ status: 'Koli', koli: 2, keranjang: 0, pcs: 19 });
+    expect(koliNeed(400, 25)).toEqual({ status: 'Koli', koli: 4, keranjang: 0, pcs: 100 });
+  });
+  it('flags missing pcs per koli and zero sell out', () => {
+    expect(koliNeed(10, null).status).toBe('Tanpa isi koli');
+    expect(koliNeed(0, 25).status).toBe('Tanpa sell out');
   });
 });

@@ -103,7 +103,7 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
   it('gives GWP / NJ / NFS items ambalan 4 first, regular SKUs keep ambalan 3', () => {
     const named = (sku: string, name: string) => ({ ...slot(sku, 1, 1, 9), name });
     const layout = [...racks(1), named('G1', '[NJ Gift Not For Sale] Lip Cream'), named('G2', 'Wardah NFS Foundation 5ml'), named('G3', 'GWP Pouch'), slot('R', 1, 1, 9)];
-    const result = pack(layout, {});
+    const result = pack(layout, { R: 1 });
     expect(['G1', 'G2', 'G3'].map(sku => at(result, sku).slots[0]?.shelving)).toEqual([4, 4, 4]);
     expect(at(result, 'R').slots[0]?.shelving).toBe(3);
   });
@@ -141,22 +141,21 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
 
 
 describe('Koli dari qty Kombinasi SKU', () => {
-  it('divides the combination qty by pcs per koli, a basket below one koli', async () => {
+  it('divides the monthly combination qty by 30 days, splits by 4 shifts only above 2 koli per day', async () => {
     const { planKoli } = await import('@/lib/koli-plan');
     const { comboSkuQtyRows } = await import('@/lib/combo-relocation');
     const data = { sku: [
-      { brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 30 },
-      { brand: 'Semua brand', scope: 'Semua PO', sku: 'A', qty: 30 },
-      { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 5 },
-      { brand: 'WARDAH', scope: 'Multi SKU', sku: 'B', qty: 99 },
+      { brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 12000 },
+      { brand: 'Semua brand', scope: 'Semua PO', sku: 'A', qty: 12000 },
+      { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 150 },
+      { brand: 'WARDAH', scope: 'Multi SKU', sku: 'B', qty: 99999 },
     ] } as unknown as ComboDataset;
-    const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 1 }, { sku: 'B', pcs_per_koli: 12 }] as never, 10);
-    // 30 ÷ 10 = 3 pcs ÷ isi 1 = 3 koli; 5 ÷ 10 → 1 pcs, di bawah isi 12 → keranjang.
-    expect(slots[0]).toMatchObject({ status: 'Koli', koli: 3, sellOut: 3 });
-    expect(slots[1]).toMatchObject({ status: 'Keranjang', keranjang: 1, koli: 0 });
+    const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 25 }, { sku: 'B', pcs_per_koli: 12 }] as never);
+    // 12.000 ÷ 30 = 400 pcs/hari = 16 koli → ÷ 4 shift = 100 pcs → 4 koli; 150 ÷ 30 = 5 pcs/hari < 80% isi 12 → keranjang, tidak dibagi 4.
+    expect(slots[0]).toMatchObject({ status: 'Koli', koli: 4, sellOut: 100 });
+    expect(slots[1]).toMatchObject({ status: 'Keranjang', keranjang: 1, koli: 0, sellOut: 5 });
   });
 });
-
 
 describe('sell out ÷ 30 hari ÷ 4 shift di rekomendasi', () => {
   it('divides the monthly Kombinasi SKU qty by 30 days and 4 shifts', async () => {
@@ -184,14 +183,16 @@ describe('Urutan rak Fast Moving', () => {
   const bothSides = (from: number, to: number, brand: string) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
     .flatMap(rack => ['L', 'R'].flatMap(side => [1, 2, 3, 4].map(shelving => sided(`F-${brand}-${rack}${side}${shelving}`, rack, side, brand, shelving))));
 
-  it('fills rack 1 on both sides R and L before moving to rack 2', () => {
-    const skus = Array.from({ length: 13 }, (_, i) => `K${String(i).padStart(2, '0')}`);
+  it('fills ambalan 3 then 2 of rack 1 on both sides R and L before moving to rack 2', () => {
+    const skus = Array.from({ length: 25 }, (_, i) => `K${String(i).padStart(2, '0')}`);
     const layout = [...bothSides(1, 2, 'Wardah'), ...skus.map(sku => sided(sku, 2, 'L'))];
     const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 1])));
     const where = (sku: string) => { const s = at(result, sku).slots[0]!; return `${s.side}${s.rack}.${s.shelving}`; };
     expect(skus.slice(0, 6).map(where)).toEqual(Array(6).fill('R1.3'));
     expect(skus.slice(6, 12).map(where)).toEqual(Array(6).fill('L1.3'));
-    expect(where('K12')).toBe('R2.3');
+    expect(skus.slice(12, 18).map(where)).toEqual(Array(6).fill('R1.2'));
+    expect(skus.slice(18, 24).map(where)).toEqual(Array(6).fill('L1.2'));
+    expect(where('K24')).toBe('R2.3');
   });
 
   it('puts fast movers of different brands on neighbouring racks, slow ones further back within the brand', () => {
