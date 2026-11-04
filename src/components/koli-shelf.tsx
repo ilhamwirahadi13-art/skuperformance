@@ -113,7 +113,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
       <div className="ranking-toolbar">
         <div>
           <h2 className="section-title flex items-center gap-2"><Package size={18} className="text-primary" />Koli per ambalan</h2>
-          <p className="section-caption">Sell out Ringkasan ÷ 30 hari ÷ 4 shift = jumlah koli (tidak dibagi pcs per koli) · kurang dari 1 masuk keranjang · dibulatkan ke atas</p>
+          <p className="section-caption">Sell out Ringkasan ÷ 30 hari ÷ 4 shift = pcs per shift, ÷ pcs per koli = koli · kurang dari isi satu koli masuk keranjang · dibulatkan ke atas</p>
         </div>
         <Button variant="outline" size="sm" disabled={!filteredShelves.length} onClick={() => exportCsv(filteredShelves.flatMap(shelf => shelf.slots), report.slotCaps)}><Download />Unduh CSV</Button>
       </div>
