@@ -64,6 +64,10 @@ const unitKind = (status: KoliStatus): UnitKind => status === 'Koli' ? 'Koli' : 
 const sideRank = (side: string) => side === 'R' ? 0 : side === 'L' ? 1 : 2;
 /** Rak 0 selalu paling akhir (paling belakang). */
 const LAST_RACK = 1e9;
+/** Rak Display (termasuk Promotion Display) yang berfungsi hanya rak 1–10. */
+export const DISPLAY_RACK_MIN = 1, DISPLAY_RACK_MAX = 10;
+/** Ambalan boleh jadi tujuan After? Display/Promotion Display hanya rak 1–10; rak lain (mis. 99) tidak dipakai. */
+export const usableRack = (location_type: string, rack: number) => physicalLocation(location_type) !== 'D' || (rack >= DISPLAY_RACK_MIN && rack <= DISPLAY_RACK_MAX);
 /** GWP / NJ / NFS (gift, not for sale) diprioritaskan ke ambalan 4. */
 export const isGiftSku = (name: string) => /\b(GWP|NJ|NFS)\b|not\s+for\s+sale/i.test(name);
 /** Tahap pengisian SKU biasa: ambalan 3 & 2 (rak demi rak, R & L) → ambalan 4 → ambalan 1. */
