@@ -44,7 +44,7 @@ type Piece = { shelf: string; koli: number; filler?: boolean };
 /** Satu SKU di satu jenis lokasi + lorong; koli yang tidak muat digeser ke ambalan di sampingnya (`pieces`). */
 export type PackUnit = {
   key: string; sku: string; name: string; brand: string; location_type: string; aisle: string; before: WarehouseRow[]; qty: number;
-  sellOutMonth: number; need: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; kind: UnitKind; active: boolean;
+  sellOutMonth: number; need: number; perShift: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; kind: UnitKind; active: boolean;
   group: string; pieces: Piece[]; unplacedKoli: number; outcome: PackOutcome; reason: string; slots: KoliSlot[];
 };
 /** `fill` = Koli (panjang rak) atau Posisi (keranjang & SKU tanpa kebutuhan, dihitung per posisi). */
@@ -59,8 +59,27 @@ const hasBasket = (shelf: { pieces: { unit: { kind: string } }[] }) => shelf.pie
 const positionLimit = (shelf: { pieces: { unit: { kind: string } }[] }, unit: { kind: string }) => unit.kind === 'Keranjang' || hasBasket(shelf) ? MAX_KERANJANG_PER_SHELF : MAX_ITEMS_PER_SHELF;
 
 const unitKind = (status: KoliStatus): UnitKind => status === 'Koli' ? 'Koli' : status === 'Keranjang' ? 'Keranjang' : 'Lainnya';
-/** Urutan pengisian: ambalan 3 > 2 > 4 > 1, lalu per sisi, lalu rak 1, 2, 3… (bergeser ke rak di sampingnya). */
-const pickOrder = (a: PackShelf, b: PackShelf) => pickShelfRank(a.shelving) - pickShelfRank(b.shelving) || a.side.localeCompare(b.side) || a.rack - b.rack;
+/** Dalam satu rak sisi R dulu lalu L, baru pindah ke rak berikutnya. */
+const sideRank = (side: string) => side === 'R' ? 0 : side === 'L' ? 1 : 2;
+/** Rak 0 selalu paling akhir (paling belakang). */
+const LAST_RACK = 1e9;
+
+/**
+ * Titik temu Fast Moving per lorong. Lorong satu merek: null (mulai rak 1). Lorong multi-merek: batas antara dua blok
+ * merek yang bersebelahan dengan kebutuhan picking terbesar (mis. Make Over rak 1–6 | OMG rak 7–10 → 6,5), sehingga
+ * Fast Moving tiap merek berdampingan di batas itu dan SKU lambat merek itu menjauh ke belakang.
+ */
+export function fastMeetingPoint(rackOwners: [number, string][], volume: (brand: string) => number): number | null {
+  const seq = rackOwners.filter(([rack]) => rack > 0).sort((a, b) => a[0] - b[0]);
+  let best: number | null = null, score = -1;
+  for (let i = 0; i + 1 < seq.length; i++) {
+    const [rackA, brandA] = seq[i]!, [rackB, brandB] = seq[i + 1]!;
+    if (brandA === brandB) continue;
+    const s = volume(brandA) + volume(brandB);
+    if (s > score) { score = s; best = (rackA + rackB) / 2; }
+  }
+  return best;
+}
 const shelfName = (shelf: Pick<PackShelf, 'location_type' | 'aisle' | 'side' | 'rack' | 'shelving'>) => `${shelf.location_type}${shelf.aisle}${shelf.side}-${shelf.rack}.${shelf.shelving}`;
 
 export type PackOptions = {
@@ -108,17 +127,43 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     const type = physicalLocation(row.location_type), aisle = zoneAisle(row.zone);
     const key = [row.sku, type, aisle].join('|');
     const k = koliSlots[index];
-    const unit = units.get(key) ?? { key, sku: row.sku, name: row.name, brand: row.brand, location_type: type, aisle, before: [], qty: 0, sellOutMonth: 0, need: 0, pcsPerKoli: k?.pcsPerKoli ?? null, koli: 0, keranjang: 0, status: 'Tanpa sell out' as KoliStatus, kind: 'Lainnya' as UnitKind, active: options.active ? options.active.has(row.sku) : true, group: '', pieces: [], unplacedKoli: 0, outcome: 'Tetap' as PackOutcome, reason: '', slots: [] };
+    const unit = units.get(key) ?? { key, sku: row.sku, name: row.name, brand: row.brand, location_type: type, aisle, before: [], qty: 0, sellOutMonth: 0, need: 0, perShift: 0, pcsPerKoli: k?.pcsPerKoli ?? null, koli: 0, keranjang: 0, status: 'Tanpa sell out' as KoliStatus, kind: 'Lainnya' as UnitKind, active: options.active ? options.active.has(row.sku) : true, group: '', pieces: [], unplacedKoli: 0, outcome: 'Tetap' as PackOutcome, reason: '', slots: [] };
     unit.before.push(row); unit.qty += row.qty; unit.need += k?.sellOut ?? 0; unit.sellOutMonth += k?.sellOutMonth ?? k?.sellOut ?? 0;
+    unit.perShift += k?.perShift ?? k?.sellOut ?? 0;
     units.set(key, unit);
   });
   for (const unit of units.values()) {
-    const perKoli = unit.pcsPerKoli;
-    unit.status = unit.need <= 0 ? 'Tanpa sell out' : !perKoli ? 'Tanpa isi koli' : unit.need < perKoli ? 'Keranjang' : 'Koli';
-    unit.koli = unit.status === 'Koli' ? Math.ceil(unit.need / perKoli!) : 0;
+    // Hasil sell out murni (÷ 30 hari ÷ 4 shift dari planKoli) = jumlah koli; tidak dibagi pcs per koli. Di bawah 1 = keranjang.
+    unit.status = unit.need <= 0 ? 'Tanpa sell out' : unit.perShift < 1 ? 'Keranjang' : 'Koli';
+    unit.koli = unit.status === 'Koli' ? unit.need : 0;
     unit.keranjang = unit.status === 'Keranjang' ? 1 : 0;
     unit.kind = unitKind(unit.status);
   }
+
+  // Urutan rak per lorong: titik temu Fast Moving antar merek (lorong multi-merek) atau rak 1 (lorong satu merek).
+  const aisleOf = (s: { location_type: string; aisle: string }) => `${s.location_type}|${s.aisle}`;
+  const rackOwnerCounts = new Map<string, Map<number, Map<string, number>>>();
+  for (const shelf of shelves.values()) {
+    if (!shelf.owner) continue;
+    const racks = rackOwnerCounts.get(aisleOf(shelf)) ?? new Map<number, Map<string, number>>();
+    const counts = racks.get(shelf.rack) ?? new Map<string, number>();
+    counts.set(shelf.owner, (counts.get(shelf.owner) ?? 0) + 1);
+    racks.set(shelf.rack, counts); rackOwnerCounts.set(aisleOf(shelf), racks);
+  }
+  const brandVolume = new Map<string, number>();
+  for (const unit of units.values()) { const key = `${aisleOf(unit)}|${norm(unit.brand)}`; brandVolume.set(key, (brandVolume.get(key) ?? 0) + unit.need); }
+  const meeting = new Map<string, number | null>();
+  for (const [aisle, racks] of rackOwnerCounts) {
+    const owners = [...racks].map(([rack, counts]): [number, string] => [rack, [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0]]);
+    meeting.set(aisle, fastMeetingPoint(owners, brand => brandVolume.get(`${aisle}|${brand}`) ?? 0));
+  }
+  const rackRank = (shelf: PackShelf) => {
+    if (shelf.rack <= 0) return LAST_RACK;
+    const point = meeting.get(aisleOf(shelf));
+    return point == null ? shelf.rack : Math.abs(shelf.rack - point);
+  };
+  /** Urutan pengisian: ambalan 3 > 2 > 4 > 1, lalu rak terdekat ke titik Fast Moving (R & L satu rak dulu), menjauh ke belakang. */
+  const fillOrder = (a: PackShelf, b: PackShelf) => pickShelfRank(a.shelving) - pickShelfRank(b.shelving) || rackRank(a) - rackRank(b) || a.rack - b.rack || sideRank(a.side) - sideRank(b.side) || a.side.localeCompare(b.side);
 
   const repack = (unit: PackUnit) => !brandOnly || norm(unit.brand) === brandOnly;
   const areaCache = new Map<string, PackShelf[]>();
@@ -128,7 +173,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     if (hit) return hit;
     const inAisle = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle);
     const own = inAisle.filter(s => s.owner === norm(unit.brand));
-    const list = (own.length ? own : inAisle.filter(s => s.brands.has(norm(unit.brand)))).sort(pickOrder);
+    const list = (own.length ? own : inAisle.filter(s => s.brands.has(norm(unit.brand)))).sort(fillOrder);
     areaCache.set(cacheKey, list);
     return list;
   };
@@ -225,7 +270,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   // terdekat (urutan 3 > 2 > 4 > 1) di lorong dan jenis lokasi yang sama.
   for (const unit of units.values()) {
     if (unit.pieces.length || unit.kind === 'Koli' || !repack(unit)) continue;
-    const spare = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle && s.fill !== 'Koli' && s.pieces.length < positionLimit(s, unit)).sort(pickOrder)[0];
+    const spare = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle && s.fill !== 'Koli' && s.pieces.length < positionLimit(s, unit)).sort(fillOrder)[0];
     if (!spare) continue;
     spare.fill = 'Posisi'; spare.pieces.push({ unit, koli: 0 }); unit.pieces.push({ shelf: spare.key, koli: 0 });
     unit.outcome = 'Tetap'; unit.reason = 'Ambalan merek sendiri penuh → posisi kosong terdekat di lorong yang sama';
