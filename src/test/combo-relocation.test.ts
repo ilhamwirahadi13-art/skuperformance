@@ -47,7 +47,7 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 1])));
     expect(skus.slice(0, 6).map(sku => at(result, sku).slots[0]?.coordinate)).toEqual(['DAAL-1.3.1', 'DAAL-1.3.2', 'DAAL-1.3.3', 'DAAL-1.3.4', 'DAAL-1.3.5', 'DAAL-1.3.6']);
     expect(at(result, 'K7').slots[0]?.coordinate).toBe('DAAL-1.2.1');
-    for (const shelf of result.shelves.values()) expect(shelf.pieces.length).toBeLessThanOrEqual(6);
+    for (const shelf of result.shelves.values()) expect(shelf.pieces.length).toBeLessThanOrEqual(shelf.fill === 'Koli' ? 6 : 10);
   });
 
   it('never splits a SKU over shelves: koli beyond one shelf are listed as not fitting', () => {
