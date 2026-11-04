@@ -1,5 +1,5 @@
 import type { ComboDataset } from '@/lib/sku-combo';
-import { coordinateLabel, physicalLocation, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
+import { coordinateLabel, physicalLocation, physicalLocationLabel, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import { koliNeed, physicalShelfKey, planKoli, type KoliSlot, type KoliStatus } from '@/lib/koli-plan';
 import type { PackSize } from '@/lib/pack-sizes';
 import { defaultKoliSize, type KoliSize } from '@/lib/koli-sizes';
