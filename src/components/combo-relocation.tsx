@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Download, Search, Shuffle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { buildComboPlan, comboResultRows, downloadComboMovesCsv, downloadComboResultCsv, type GroupStatus } from '@/lib/combo-relocation';
+import { buildComboPlan, comboResultRows, downloadComboMovesCsv, downloadComboResultCsv, downloadMissingExcel, missingRows, type GroupStatus } from '@/lib/combo-relocation';
 import { ComboRelocationHeatmap } from '@/components/combo-relocation-heatmap';
 import { koliAisleKey } from '@/lib/koli-plan';
 import type { ComboResultRow } from '@/lib/combo-relocation';
@@ -70,6 +70,7 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
   const unplaced = useMemo(() => resultRows.filter(r => r.kind === 'Tidak mendapat ambalan'), [resultRows]);
   const aisles = useMemo(() => [...new Set((layout ?? []).map(koliAisleKey))].sort(), [layout]);
   const shownResult = useMemo(() => aisle === 'all' ? resultRows : resultRows.filter(r => r.aisleKey === aisle), [resultRows, aisle]);
+  const missing = useMemo(() => missingRows(shownResult), [shownResult]);
   const sapBySku = useMemo(() => new Map((data?.sku ?? []).filter(r => r.kode_sap).map(r => [r.sku, r.kode_sap])), [data]);
   const aisleLabel = (key: string) => { const [type, letter] = key.split('|'); return `${physicalLocationLabel(type)} · Zona ${zoneAisle(letter)}`; };
 
@@ -121,6 +122,7 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
             <div className="flex flex-wrap items-center gap-2">
               <Select value={aisle} onValueChange={value => { setAisle(value); setSelectedShelf(null); }}><SelectTrigger className="w-52 bg-card text-xs" aria-label="Lorong heatmap"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua lorong</SelectItem>{aisles.map(a => <SelectItem key={a} value={a}>{aisleLabel(a)}</SelectItem>)}</SelectContent></Select>
               <Button size="sm" disabled={!shownResult.length} onClick={() => downloadComboResultCsv(shownResult, aisle === 'all' ? 'hasil-perpindahan-kombinasi.csv' : `hasil-perpindahan-${aisle.replace('|', '')}.csv`, sapBySku)}><Download />Unduh hasil</Button>
+              <Button size="sm" variant="outline" disabled={!missing.noShelf.length && !missing.noSellOut.length} title="Excel: SKU yang tidak mendapat ambalan dan SKU tanpa sell out" onClick={() => void downloadMissingExcel(shownResult, aisle === 'all' ? 'sku-tanpa-ambalan-sell-out.xlsx' : `sku-tanpa-ambalan-sell-out-${aisle.replace('|', '')}.xlsx`, sapBySku)}><Download />Unduh Excel tanpa ambalan / sell out ({number(missing.noShelf.length + missing.noSellOut.length)})</Button>
             </div>
           </div>
           <ComboRelocationHeatmap layout={layout} rows={shownResult} aisle={aisle} selected={selectedShelf} onSelect={setSelectedShelf} />
@@ -183,7 +185,7 @@ function UnplacedList({ rows }: { rows: ComboResultRow[] }) {
           <td className="text-xs">{r.reason}</td>
         </tr>)}
       </tbody></table></div>
-      {rows.length > 50 && <p className="mt-2 text-xs text-muted-foreground">50 pertama ditampilkan; semuanya ada di file unduhan.</p>}
+      {rows.length > 50 && <p className="mt-2 text-xs text-muted-foreground">50 pertama ditampilkan; semuanya ada di Excel “Unduh Excel tanpa ambalan / sell out”.</p>}
     </div>
   );
 }

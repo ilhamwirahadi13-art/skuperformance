@@ -1,5 +1,5 @@
 import type { ComboDataset } from '@/lib/sku-combo';
-import { coordinateLabel, physicalLocation, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
+import { coordinateLabel, physicalLocation, physicalLocationLabel, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import { koliNeed, physicalShelfKey, planKoli, type KoliSlot, type KoliStatus } from '@/lib/koli-plan';
 import type { PackSize } from '@/lib/pack-sizes';
 import { defaultKoliSize, type KoliSize } from '@/lib/koli-sizes';
@@ -64,6 +64,10 @@ const unitKind = (status: KoliStatus): UnitKind => status === 'Koli' ? 'Koli' : 
 const sideRank = (side: string) => side === 'R' ? 0 : side === 'L' ? 1 : 2;
 /** Rak 0 selalu paling akhir (paling belakang). */
 const LAST_RACK = 1e9;
+/** Rak Display (termasuk Promotion Display) yang berfungsi hanya rak 1–10. */
+export const DISPLAY_RACK_MIN = 1, DISPLAY_RACK_MAX = 10;
+/** Ambalan boleh jadi tujuan After? Display/Promotion Display hanya rak 1–10; rak lain (mis. 99) tidak dipakai. */
+export const usableRack = (location_type: string, rack: number) => physicalLocation(location_type) !== 'D' || (rack >= DISPLAY_RACK_MIN && rack <= DISPLAY_RACK_MAX);
 /** GWP / NJ / NFS (gift, not for sale) diprioritaskan ke ambalan 4. */
 export const isGiftSku = (name: string) => /\b(GWP|NJ|NFS)\b|not\s+for\s+sale/i.test(name);
 /** Tahap pengisian SKU biasa: ambalan 3 & 2 (rak demi rak, R & L) → ambalan 4 → ambalan 1. */
@@ -148,10 +152,12 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   }
   const gift = (unit: PackUnit) => isGiftSku(unit.name);
 
+  // Hanya ambalan di rak yang berfungsi yang boleh jadi tujuan After (Display: rak 1–10); SKU di rak lain ikut dipindah.
+  const targetShelves = [...shelves.values()].filter(s => usableRack(s.location_type, s.rack));
   // Urutan rak per lorong: titik temu Fast Moving antar merek (lorong multi-merek) atau rak 1 (lorong satu merek).
   const aisleOf = (s: { location_type: string; aisle: string }) => `${s.location_type}|${s.aisle}`;
   const rackOwnerCounts = new Map<string, Map<number, Map<string, number>>>();
-  for (const shelf of shelves.values()) {
+  for (const shelf of targetShelves) {
     if (!shelf.owner) continue;
     const racks = rackOwnerCounts.get(aisleOf(shelf)) ?? new Map<number, Map<string, number>>();
     const counts = racks.get(shelf.rack) ?? new Map<string, number>();
@@ -186,13 +192,13 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     const cacheKey = [unit.location_type, unit.aisle, norm(unit.brand), gift(unit)].join('|');
     const hit = areaCache.get(cacheKey);
     if (hit) return hit;
-    const inAisle = [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle);
+    const inAisle = targetShelves.filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle);
     const own = inAisle.filter(s => s.owner === norm(unit.brand));
     const list = (own.length ? own : inAisle.filter(s => s.brands.has(norm(unit.brand)))).sort(orderFor(unit));
     areaCache.set(cacheKey, list);
     return list;
   };
-  const aisleShelves = (unit: PackUnit) => [...shelves.values()].filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle).sort(orderFor(unit));
+  const aisleShelves = (unit: PackUnit) => targetShelves.filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle).sort(orderFor(unit));
   // Prefix koordinat After mengikuti posisi SKU dengan stok terbanyak (D atau L tetap seperti asalnya).
   const baseRow = (unit: PackUnit) => unit.before.reduce((best, row) => row.qty > best.qty ? row : best, unit.before[0]!);
   const probe = (unit: PackUnit, shelf: PackShelf, position: number, koli: number, filler = false): KoliSlot => ({
@@ -314,10 +320,11 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       const fill = unit.pieces.some(p => p.filler) ? ' · mengisi sisa ambalan koli (dihitung 1 koli)' : '';
       const lost = unit.unplacedKoli ? ` · ${unit.unplacedKoli} koli tidak muat dalam satu ambalan` : '';
       const giftNote = gift(unit) ? ' · GWP / NJ / NFS → ambalan 4' : '';
+      const offRack = unit.before.some(r => !usableRack(r.location_type ?? 'D', r.rack)) ? ` · Before di luar rak ${DISPLAY_RACK_MIN}–${DISPLAY_RACK_MAX} → dipindah ke rak ${DISPLAY_RACK_MIN}–${DISPLAY_RACK_MAX}` : '';
       unit.outcome = mate ? 'Satu ambalan kombinasi' : fill && !same ? 'Mengisi sisa ambalan' : !unit.active ? same ? 'Tetap' : 'Ke rak akhir' : same ? 'Tetap' : 'Dipindah';
       unit.reason = spareNote || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : fill ? 'Pcs per koli belum diisi' : !unit.active ? 'Tidak ada di kombinasi / sell out → keranjang di rak paling akhir' : unit.kind === 'Koli' ? `${unit.koli} koli dalam satu ambalan` : 'Sell out per hari di bawah 80% isi koli → keranjang');
       unit.reason += fill && unit.reason !== 'Pcs per koli belum diisi' ? fill : '';
-      unit.reason += lost + giftNote;
+      unit.reason += lost + giftNote + offRack;
     } else if (!repack(unit)) {
       unit.outcome = 'Tidak dihitung ulang'; unit.reason = 'Merek lain — tetap di posisi Layout Gudang';
       unit.slots = unit.before.map(row => ({ ...row, coordinate: coordinateLabel(row), from: coordinateLabel(row), sellOut: unit.need, sellOutMonth: Math.round(unit.sellOutMonth), pcsPerKoli: unit.pcsPerKoli, koli: unit.koli, keranjang: unit.keranjang, status: unit.status, area: null }));
@@ -370,6 +377,8 @@ export function downloadComboMovesCsv(moves: ComboMove[]) {
 
 export type ComboResultRow = {
   sku: string; name: string; brand: string; aisleKey: string; before: string; after: string; shelfKey: string | null; kind: PackOutcome; group: string; qty: number; reason: string;
+  /** false = SKU tidak ada di Kombinasi SKU maupun sell out Ringkasan. */
+  active: boolean;
   rackType: RackType; clearanceCm: number | null; comboQty: number; comboQtyMonth: number; pcsPerKoli: number | null; koli: number; koliStatus: KoliSlot['status'];
   capacityKoli: number | null; usedCm: number; capacityStatus: SlotCapacity['status'] | 'Tidak mendapat ambalan'; shelfUsedCm: number | null; shelfRemainingCm: number | null; shelfRemainingM2: number | null; shelfStatus: ShelfCapacity['status'] | null; note: string;
 };
@@ -377,7 +386,7 @@ export type ComboResultRow = {
 /** Satu baris per SKU (per lorong): koordinat Before (semua posisi di Layout Gudang) dan After, plus kapasitas nyata di ambalan After. */
 export function comboResultRows(pack: ComboPack): ComboResultRow[] {
   return pack.units.flatMap((unit): ComboResultRow[] => {
-    const base = { sku: unit.sku, name: unit.name, brand: unit.brand, aisleKey: `${unit.location_type}|${unit.aisle}`, before: unit.before.map(r => coordinateLabel(r)).join(', '), kind: unit.outcome, group: unit.group, qty: unit.qty, reason: unit.reason,
+    const base = { sku: unit.sku, name: unit.name, brand: unit.brand, aisleKey: `${unit.location_type}|${unit.aisle}`, before: unit.before.map(r => coordinateLabel(r)).join(', '), kind: unit.outcome, group: unit.group, qty: unit.qty, reason: unit.reason, active: unit.active,
       comboQty: unit.need, comboQtyMonth: Math.round(unit.sellOutMonth), pcsPerKoli: unit.pcsPerKoli, koli: unit.koli || unit.keranjang, koliStatus: unit.status };
     if (!unit.slots.length) return [{ ...base, after: '—', shelfKey: null, rackType: 'Non-Conveyor', clearanceCm: null, capacityKoli: null, usedCm: 0, capacityStatus: 'Tidak mendapat ambalan', shelfUsedCm: null, shelfRemainingCm: null, shelfRemainingM2: null, shelfStatus: null, note: unit.reason }];
     const lost: ComboResultRow[] = unit.unplacedKoli ? [{ ...base, koli: unit.unplacedKoli, comboQty: unit.koli ? Math.round(unit.need * unit.unplacedKoli / unit.koli) : 0, kind: 'Tidak mendapat ambalan', after: '—', shelfKey: null, rackType: 'Non-Conveyor', clearanceCm: null, capacityKoli: null, usedCm: 0, capacityStatus: 'Tidak mendapat ambalan', shelfUsedCm: null, shelfRemainingCm: null, shelfRemainingM2: null, shelfStatus: null, note: 'Sisa koli tidak muat — ambalan merek ini penuh' }] : [];
@@ -408,6 +417,32 @@ export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil
   const link = document.createElement('a');
   link.href = url; link.download = filename; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** Baris Excel "tanpa ambalan / sell out": satu baris per SKU per zona; SKU yang keduanya tercatat di kedua lembar. */
+export function missingRows(rows: ComboResultRow[]) {
+  const pick = (want: (r: ComboResultRow) => boolean) => {
+    const seen = new Set<string>();
+    return rows.filter(r => want(r) && !seen.has(`${r.sku}|${r.aisleKey}`) && seen.add(`${r.sku}|${r.aisleKey}`));
+  };
+  return { noShelf: pick(r => r.kind === 'Tidak mendapat ambalan'), noSellOut: pick(r => !r.active) };
+}
+
+/** Unduhan Excel: lembar "Tidak mendapat ambalan" dan "Tanpa sell out" (tidak ada di Kombinasi SKU maupun Ringkasan). */
+export async function downloadMissingExcel(rows: ComboResultRow[], filename = 'sku-tanpa-ambalan-sell-out.xlsx', sap: Map<string, string> = new Map()) {
+  const XLSX = await import('xlsx');
+  const { noShelf, noSellOut } = missingRows(rows);
+  const zone = (key: string) => { const [type, letter] = key.split('|'); return `${physicalLocationLabel(type)} · Zona ${letter ?? ''}`; };
+  const header = ['No SKU', 'Kode SAP', 'Nama SKU', 'Merek', 'Zona', 'Koordinat Before', 'Koordinat After', 'Kebutuhan (pcs)', 'Keterangan'];
+  const sheet = (list: ComboResultRow[]) => {
+    const ws = XLSX.utils.aoa_to_sheet([header, ...list.map(r => [r.sku, sap.get(r.sku) ?? '', r.name, r.brand, zone(r.aisleKey), r.before, r.after === '—' ? '' : r.after, r.comboQty || 0, r.reason])]);
+    ws['!cols'] = [16, 14, 48, 14, 28, 28, 16, 14, 60].map(wch => ({ wch }));
+    return ws;
+  };
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet(noShelf), 'Tidak mendapat ambalan');
+  XLSX.utils.book_append_sheet(book, sheet(noSellOut), 'Tanpa sell out');
+  XLSX.writeFile(book, filename);
 }
 
 /** Semua masukan rekomendasi Kombinasi SKU dalam satu panggilan, agar Ringkasan dan heatmap picking Layout Gudang memakai hasil yang sama. */
