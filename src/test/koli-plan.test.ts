@@ -6,7 +6,7 @@ const slot = (sku: string, rack: number, shelving: number, qty: number, item_pos
   ({ sku, name: sku, brand: 'WARDAH', location_type: 'D', zone: 'A', side: 'L', rack, shelving, item_position, qty });
 const sold = (sku: string, qty: number): WarehouseRow => ({ ...slot(sku, 1, 1, qty), zone: 'X' });
 const pack = (sku: string, pcs_per_koli: number) => ({ sku, name: sku, brand: 'WARDAH', pcs_per_koli });
-// Tes memakai pembagi 24 (bukan 30 × 6) agar angkanya kecil; aturan 30 hari ÷ 6 diuji terpisah.
+// Tes memakai pembagi 24 (bukan 30 × 4 shift) agar angkanya kecil; aturan 30 hari ÷ 4 shift diuji terpisah.
 const planKoli = (...args: Parameters<typeof planKoliDays>) => planKoliDays(args[0], args[1], args[2], args[3] ?? 24);
 
 describe('koli per ambalan', () => {
@@ -98,11 +98,11 @@ describe('ukuran koli menentukan ambalan', () => {
 });
 
 describe('sell out satu bulan', () => {
-  it('divides monthly sell out by 30 days and 6', () => {
-    // 4.320 pcs ÷ 30 ÷ 6 = 24 → 24 koli (hasil sell out murni, tidak dibagi pcs per koli 12).
+  it('divides monthly sell out by 30 days and 4 shifts', () => {
+    // 4.320 pcs ÷ 30 ÷ 4 = 36 → 36 koli (hasil sell out murni, tidak dibagi pcs per koli 12).
     const [koli] = planKoliDays([slot('A', 1, 3, 50)], [sold('A', 4320)], [pack('A', 12)]);
-    expect(koli).toMatchObject({ sellOut: 24, sellOutMonth: 4320, koli: 24, status: 'Koli' });
-    // 100 pcs ÷ 180 di bawah 1 → keranjang.
+    expect(koli).toMatchObject({ sellOut: 36, sellOutMonth: 4320, koli: 36, status: 'Koli' });
+    // 100 pcs ÷ 120 di bawah 1 → keranjang.
     const [basket] = planKoliDays([slot('B', 1, 3, 50)], [sold('B', 100)], [pack('B', 12)]);
     expect(basket).toMatchObject({ keranjang: 1, status: 'Keranjang' });
   });
