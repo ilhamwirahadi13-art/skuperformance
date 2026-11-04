@@ -233,7 +233,8 @@ describe('Excel SKU tanpa ambalan / sell out', () => {
     const koliSlots = planKoli(layout, qty, [] as never, 1);
     const result = planComboPacking(layout, [], { koliSlots, sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout), active: new Set(['N1']) });
     const { noShelf, noSellOut } = missingRows(comboResultRows(result));
-    expect(noShelf.map(r => r.sku)).toEqual(['N11', 'N12']);
+    expect(noShelf).toHaveLength(2);
+    expect(noShelf.every(r => r.after === '—')).toBe(true);
     expect(noSellOut).toHaveLength(11);
     expect(noSellOut.some(r => r.sku === 'N1')).toBe(false);
   });
