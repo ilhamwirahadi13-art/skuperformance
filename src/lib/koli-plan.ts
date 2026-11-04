@@ -5,7 +5,7 @@ import { koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/ko
 /** Conveyor Ambalan 2 punya area Depan dan Belakang terpisah. */
 export type ShelfArea = 'Depan' | 'Belakang';
 export type KoliStatus = 'Koli' | 'Keranjang' | 'Tanpa isi koli' | 'Tanpa sell out';
-export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; sellOutMonth?: number; perShift?: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
+export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; sellOutMonth?: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
 export type KoliShelf = { key: string; label: string; location_type: string; zone: string; side: string; rack: number; shelving: number; koli: number; keranjang: number; sellOut: number; slots: KoliSlot[] };
 
 /** Sell out adalah angka satu bulan (30 hari); satu hari ada 4 shift dan rak di-replenish setiap shift. */
@@ -15,11 +15,11 @@ export const SHIFTS_PER_DAY = 4;
 export const SELL_OUT_PERIODS = SELL_OUT_DAYS * SHIFTS_PER_DAY;
 
 /**
- * Ringkasan sell-out ÷ 30 hari ÷ 4 shift = jumlah koli murni (tidak dibagi pcs per koli), applied to Layout Gudang slots (`sellOut` = koli per shift).
+ * Ringkasan sell-out ÷ 30 hari ÷ 4 shift = pcs per shift (`sellOut`, rounded up), then ÷ pcs per koli = koli, applied to Layout Gudang slots.
  * - A SKU in several layout slots gets its Ringkasan total split by each slot's layout stock
  *   (evenly when the SKU has no layout stock), using the full layout so filters never change shares.
- * - Sell out ÷ 30 ÷ 4 below 1 → 1 keranjang; otherwise koli = that result rounded up.
- * - `perShift` = the unrounded share, so callers that regroup slots can apply the same below-1 rule.
+ * - Pcs per shift below one koli's content → 1 keranjang; otherwise koli = pcs per shift ÷ pcs per koli rounded up
+ *   (12.000 pcs ÷ 30 ÷ 4 = 100 pcs; isi 25 → 4 koli). SKUs without pcs per koli are flagged, not guessed.
  */
 export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_PERIODS): KoliSlot[] {
   const sellOut = new Map<string, number>();
@@ -30,7 +30,6 @@ export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]
 
   const share = new Map<string, number>();
   const month = new Map<string, number>();
-  const raw = new Map<string, number>();
   for (const [sku, slots] of bySku) {
     const monthly = sellOut.get(sku) ?? 0;
     const total = monthly > 0 ? Math.ceil(monthly / Math.max(1, days)) : 0;
@@ -41,17 +40,18 @@ export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]
     let left = Math.round(total - whole.reduce((a, b) => a + b, 0));
     exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).sort((a, b) => b.rest - a.rest || a.index - b.index)
       .forEach(({ index }) => { if (left > 0) { whole[index]! += 1; left--; } });
-    slots.forEach((row, index) => { share.set(locationKey(row), whole[index] ?? 0); month.set(locationKey(row), stock > 0 ? monthly * Math.max(0, row.qty) / stock : monthly / slots.length); raw.set(locationKey(row), (stock > 0 ? monthly * Math.max(0, row.qty) / stock : monthly / slots.length) / Math.max(1, days)); });
+    slots.forEach((row, index) => { share.set(locationKey(row), whole[index] ?? 0); month.set(locationKey(row), stock > 0 ? monthly * Math.max(0, row.qty) / stock : monthly / slots.length); });
   }
 
   return layoutRows.map(row => {
     const qty = share.get(locationKey(row)) ?? 0;
     const perKoli = pcs.get(row.sku) ?? null;
-    const base = { ...row, coordinate: coordinateLabel(row), sellOut: qty, sellOutMonth: Math.round(month.get(locationKey(row)) ?? 0), perShift: raw.get(locationKey(row)) ?? 0, pcsPerKoli: perKoli, koli: 0, keranjang: 0 };
+    const base = { ...row, coordinate: coordinateLabel(row), sellOut: qty, sellOutMonth: Math.round(month.get(locationKey(row)) ?? 0), pcsPerKoli: perKoli, koli: 0, keranjang: 0 };
     if (qty <= 0) return { ...base, status: 'Tanpa sell out' as const };
-    // Hasil sell out murni: tidak dibagi pcs per koli.
-    if ((raw.get(locationKey(row)) ?? 0) < 1) return { ...base, keranjang: 1, status: 'Keranjang' as const };
-    return { ...base, koli: qty, status: 'Koli' as const };
+    if (!perKoli) return { ...base, status: 'Tanpa isi koli' as const };
+    // Pcs per shift di bawah isi satu koli → keranjang; selebihnya pcs per shift ÷ pcs per koli, dibulatkan ke atas.
+    if (qty < perKoli) return { ...base, keranjang: 1, status: 'Keranjang' as const };
+    return { ...base, koli: Math.ceil(qty / perKoli), status: 'Koli' as const };
   });
 }
 
