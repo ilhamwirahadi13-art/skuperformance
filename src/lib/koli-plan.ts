@@ -5,53 +5,65 @@ import { koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/ko
 /** Conveyor Ambalan 2 punya area Depan dan Belakang terpisah. */
 export type ShelfArea = 'Depan' | 'Belakang';
 export type KoliStatus = 'Koli' | 'Keranjang' | 'Tanpa isi koli' | 'Tanpa sell out';
-export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; sellOutMonth?: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
+export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; sellOutDay?: number; sellOutMonth?: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
 export type KoliShelf = { key: string; label: string; location_type: string; zone: string; side: string; rack: number; shelving: number; koli: number; keranjang: number; sellOut: number; slots: KoliSlot[] };
 
 /** Sell out adalah angka satu bulan (30 hari); satu hari ada 4 shift dan rak di-replenish setiap shift. */
 export const SELL_OUT_DAYS = 30;
 export const SHIFTS_PER_DAY = 4;
-/** Rak diisi untuk kebutuhan satu shift: sell out ÷ 30 hari ÷ 4 shift, dibulatkan ke atas. */
-export const SELL_OUT_PERIODS = SELL_OUT_DAYS * SHIFTS_PER_DAY;
+/** Sell out per hari antara 80% dan 120% isi satu koli ("mendekati 1 koli") dihitung tepat 1 koli. */
+export const NEAR_KOLI_MIN = 0.8;
+export const NEAR_KOLI_MAX = 1.2;
+/** ÷ 4 shift hanya untuk SKU yang per harinya lebih dari 2 koli; hasilnya tidak pernah di bawah 2 koli. */
+export const SHIFT_SPLIT_FROM_KOLI = 2;
+
+export type KoliNeed = { status: KoliStatus; koli: number; keranjang: number; pcs: number };
+/**
+ * Kebutuhan satu SKU dari sell out per hari (sell out bulan ÷ 30):
+ * - di bawah 80% isi koli → 1 keranjang (pcs per hari, tidak dibagi 4 shift);
+ * - 80–120% isi koli → 1 koli; sampai 2 koli → 2 koli (tidak dibagi 4 shift);
+ * - lebih dari 2 koli per hari → ÷ 4 shift = pcs per shift, ÷ pcs per koli dibulatkan ke atas, minimal 2 koli.
+ */
+export function koliNeed(daily: number, perKoli: number | null): KoliNeed {
+  const eps = 1e-9;
+  if (!(daily > eps)) return { status: 'Tanpa sell out', koli: 0, keranjang: 0, pcs: 0 };
+  const dayPcs = Math.ceil(daily - eps);
+  if (!perKoli || perKoli <= 0) return { status: 'Tanpa isi koli', koli: 0, keranjang: 0, pcs: dayPcs };
+  const k = daily / perKoli;
+  if (k < NEAR_KOLI_MIN - eps) return { status: 'Keranjang', koli: 0, keranjang: 1, pcs: dayPcs };
+  if (k <= NEAR_KOLI_MAX + eps) return { status: 'Koli', koli: 1, keranjang: 0, pcs: dayPcs };
+  if (k <= SHIFT_SPLIT_FROM_KOLI + eps) return { status: 'Koli', koli: SHIFT_SPLIT_FROM_KOLI, keranjang: 0, pcs: dayPcs };
+  const shift = Math.ceil(daily / SHIFTS_PER_DAY - eps);
+  return { status: 'Koli', koli: Math.max(SHIFT_SPLIT_FROM_KOLI, Math.ceil(shift / perKoli - eps)), keranjang: 0, pcs: shift };
+}
 
 /**
- * Ringkasan sell-out ÷ 30 hari ÷ 4 shift = pcs per shift (`sellOut`, rounded up), then ÷ pcs per koli = koli, applied to Layout Gudang slots.
- * - A SKU in several layout slots gets its Ringkasan total split by each slot's layout stock
+ * Ringkasan sell-out (per bulan) ÷ 30 hari = sell out per hari, applied to Layout Gudang slots with `koliNeed`.
+ * - A SKU in several layout slots gets its total split by each slot's layout stock
  *   (evenly when the SKU has no layout stock), using the full layout so filters never change shares.
- * - Pcs per shift below one koli's content → 1 keranjang; otherwise koli = pcs per shift ÷ pcs per koli rounded up
- *   (12.000 pcs ÷ 30 ÷ 4 = 100 pcs; isi 25 → 4 koli). SKUs without pcs per koli are flagged, not guessed.
+ * - `sellOut` = pcs the plan stocks (per day, or per shift when split by 4 shifts); `sellOutDay` = exact daily share.
+ *   SKUs without pcs per koli are flagged, not guessed.
  */
-export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_PERIODS): KoliSlot[] {
+export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_DAYS): KoliSlot[] {
   const sellOut = new Map<string, number>();
   for (const row of summaryRows) sellOut.set(row.sku, (sellOut.get(row.sku) ?? 0) + row.qty);
   const pcs = new Map(packs.map(pack => [pack.sku, pack.pcs_per_koli]));
   const bySku = new Map<string, WarehouseRow[]>();
   for (const row of layoutRows) bySku.set(row.sku, [...(bySku.get(row.sku) ?? []), row]);
 
-  const share = new Map<string, number>();
   const month = new Map<string, number>();
   for (const [sku, slots] of bySku) {
-    const monthly = sellOut.get(sku) ?? 0;
-    const total = monthly > 0 ? Math.ceil(monthly / Math.max(1, days)) : 0;
+    const monthly = Math.max(0, sellOut.get(sku) ?? 0);
     const stock = slots.reduce((sum, row) => sum + Math.max(0, row.qty), 0);
-    const exact = slots.map(row => stock > 0 ? total * Math.max(0, row.qty) / stock : total / slots.length);
-    // Largest remainder: whole pcs per slot that still add up to the Ringkasan total.
-    const whole = exact.map(Math.floor);
-    let left = Math.round(total - whole.reduce((a, b) => a + b, 0));
-    exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).sort((a, b) => b.rest - a.rest || a.index - b.index)
-      .forEach(({ index }) => { if (left > 0) { whole[index]! += 1; left--; } });
-    slots.forEach((row, index) => { share.set(locationKey(row), whole[index] ?? 0); month.set(locationKey(row), stock > 0 ? monthly * Math.max(0, row.qty) / stock : monthly / slots.length); });
+    slots.forEach(row => month.set(locationKey(row), stock > 0 ? monthly * Math.max(0, row.qty) / stock : monthly / slots.length));
   }
 
   return layoutRows.map(row => {
-    const qty = share.get(locationKey(row)) ?? 0;
+    const monthly = month.get(locationKey(row)) ?? 0;
+    const daily = monthly / Math.max(1, days);
     const perKoli = pcs.get(row.sku) ?? null;
-    const base = { ...row, coordinate: coordinateLabel(row), sellOut: qty, sellOutMonth: Math.round(month.get(locationKey(row)) ?? 0), pcsPerKoli: perKoli, koli: 0, keranjang: 0 };
-    if (qty <= 0) return { ...base, status: 'Tanpa sell out' as const };
-    if (!perKoli) return { ...base, status: 'Tanpa isi koli' as const };
-    // Pcs per shift di bawah isi satu koli → keranjang; selebihnya pcs per shift ÷ pcs per koli, dibulatkan ke atas.
-    if (qty < perKoli) return { ...base, keranjang: 1, status: 'Keranjang' as const };
-    return { ...base, koli: Math.ceil(qty / perKoli), status: 'Koli' as const };
+    const need = koliNeed(daily, perKoli);
+    return { ...row, coordinate: coordinateLabel(row), sellOut: need.pcs, sellOutDay: daily, sellOutMonth: Math.round(monthly), pcsPerKoli: perKoli, koli: need.koli, keranjang: need.keranjang, status: need.status };
   });
 }
 

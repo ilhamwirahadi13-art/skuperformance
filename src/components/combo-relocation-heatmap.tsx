@@ -12,7 +12,7 @@ const outcomeTone: Record<PackOutcome, string> = { 'Satu ambalan kombinasi': 'a'
 const position = (coordinate: string) => Number(coordinate.split('.').at(-1)) || 999;
 
 /**
- * Satu heatmap per lorong: Before = isi ambalan di Layout Gudang, After = susunan baru menurut kebutuhan koli per shift.
+ * Satu heatmap per lorong: Before = isi ambalan di Layout Gudang, After = susunan baru menurut kebutuhan koli.
  * Semua ambalan Layout Gudang ditampilkan, termasuk yang kosong setelah rekomendasi.
  */
 export function ComboRelocationHeatmap({ layout, rows, aisle, selected, onSelect }: { layout: WarehouseRow[]; rows: ComboResultRow[]; aisle: string; selected: string | null; onSelect: (key: string | null) => void }) {
@@ -34,7 +34,7 @@ export function ComboRelocationHeatmap({ layout, rows, aisle, selected, onSelect
       const shelf = all.get(row.shelfKey);
       if (!shelf) continue;
       shelf.after.push(row);
-      if (row.koliStatus === 'Koli') shelf.koli += row.koli; else if (row.koliStatus === 'Keranjang') shelf.keranjang += 1;
+      if (row.koliStatus === 'Koli') shelf.koli += row.koli; else if (row.koliStatus === 'Keranjang' || (row.koliStatus === 'Tanpa sell out' && row.after !== '—')) shelf.keranjang += 1;
       if (row.kind === 'Satu ambalan kombinasi') shelf.combos++;
       if (row.shelfStatus === 'Tidak layak') shelf.over = true;
     }
@@ -74,7 +74,7 @@ export function ComboRelocationHeatmap({ layout, rows, aisle, selected, onSelect
                 {group.racks.map(rack => {
                   const shelf = group.cell.get(`${line.side}|${line.shelving}|${rack}`);
                   if (!shelf) return <td key={rack}><div className="kk-cell" aria-hidden /></td>;
-                  const tone = !shelf.after.length ? 'cr-none' : shelf.koli ? 'cr-done' : shelf.keranjang ? 'cr-swap' : 'cr-back';
+                  const tone = !shelf.after.length ? 'cr-none' : shelf.koli ? 'cr-done' : shelf.after.some(r => r.koliStatus === 'Keranjang') ? 'cr-swap' : 'cr-back';
                   const head = `${shelf.over ? '⚠ ' : ''}${shelf.combos ? '◆ ' : ''}${number(shelf.before.length)} → ${number(shelf.after.length)} SKU`;
                   const load = shelf.koli ? `${number(shelf.koli)} koli` : shelf.keranjang ? `${number(shelf.keranjang)} krj` : shelf.after.length ? 'tanpa kebutuhan' : 'kosong';
                   const status = `${shelf.before.length} SKU sekarang, ${shelf.after.length} SKU setelah rekomendasi, ${load}${shelf.combos ? `, ${shelf.combos} SKU kombinasi` : ''}${shelf.over ? ', melebihi kapasitas' : ''}`;
@@ -88,7 +88,7 @@ export function ComboRelocationHeatmap({ layout, rows, aisle, selected, onSelect
           {detail && group.shelves.has(detail.key) && <ShelfDetail shelf={detail} onClose={() => onSelect(null)} />}
         </div>
       ))}
-      <div className="heat-legend flex-wrap"><i className="cr-done" /><span>Ambalan koli</span><i className="cr-swap" /><span>Ambalan keranjang</span><i className="cr-back" /><span>SKU tanpa kebutuhan (rak akhir)</span><i className="cr-none" /><span>Kosong setelah rekomendasi</span><span>◆ ada kombinasi satu ambalan · ⚠ melebihi kapasitas · angka = SKU Before → After</span></div>
+      <div className="heat-legend flex-wrap"><i className="cr-done" /><span>Ambalan koli</span><i className="cr-swap" /><span>Ambalan keranjang</span><i className="cr-back" /><span>Keranjang SKU tanpa sell out (rak akhir)</span><i className="cr-none" /><span>Kosong setelah rekomendasi</span><span>◆ ada kombinasi satu ambalan · ⚠ melebihi kapasitas · angka = SKU Before → After</span></div>
     </div>
   );
 }
@@ -128,7 +128,7 @@ function ShelfDetail({ shelf, onClose }: { shelf: Shelf; onClose: () => void }) 
               <td className="font-mono text-xs">{r.after}</td>
               <td className="product-cell"><div className="product-name" title={r.name}>{shortName(r.name)}</div><div className="sku-code">{r.sku}{r.before !== r.after && <> · dari {r.before}</>}</div>{r.group && <div className="text-xs text-muted-foreground" title={r.group}>{shortName(r.group)}</div>}</td>
               <td><span className={`abc-badge ${outcomeTone[r.kind]}`}>{r.kind}</span></td>
-              <td className="number-cell">{r.koliStatus === 'Koli' ? `${number(r.koli)} koli` : r.koliStatus === 'Keranjang' ? '1 krj' : <span className="text-xs text-muted-foreground">{koliStatusLabel(r.koliStatus)}</span>}<div className="text-xs text-muted-foreground">{number(r.comboQty)} pcs</div></td>
+              <td className="number-cell">{r.koliStatus === 'Koli' ? `${number(r.koli)} koli` : r.koliStatus === 'Keranjang' || r.koliStatus === 'Tanpa sell out' ? '1 krj' : <span className="text-xs text-muted-foreground">{koliStatusLabel(r.koliStatus)}</span>}<div className="text-xs text-muted-foreground">{number(r.comboQty)} pcs</div></td>
               <td className="text-xs">{r.capacityKoli != null ? <>maks {number(r.capacityKoli)} koli · {formatCm(r.usedCm)}<div className="text-muted-foreground">{r.capacityStatus}</div></> : <span className="text-muted-foreground">{r.capacityStatus}</span>}</td>
             </tr>)}
             {!after.length && <tr><td colSpan={5} className="py-4 text-center text-xs text-muted-foreground">Kosong setelah rekomendasi</td></tr>}
