@@ -62,8 +62,8 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
   it('puts at most 10 keranjang on one shelf, the 11th goes to the shelf beside it', () => {
     const skus = Array.from({ length: 11 }, (_, i) => `B${String(i).padStart(2, '0')}`);
     const layout = [...racks(2), ...skus.map((sku, i) => slot(sku, 2, 1, 4 + i))];
-    // 0,5 koli per shift (di bawah 1) = keranjang.
-    const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 0.5])));
+    // 5 pcs per shift di bawah isi koli 12 = keranjang.
+    const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 5])), [], Object.fromEntries(skus.map(sku => [sku, 12])));
     expect(skus.slice(0, 10).every(sku => at(result, sku).slots[0]?.coordinate.startsWith('DAAL-1.3.'))).toBe(true);
     expect(at(result, 'B09').slots[0]?.coordinate).toBe('DAAL-1.3.10');
     expect(at(result, 'B10').slots[0]?.coordinate).toBe('DAAL-2.3.1');
@@ -71,7 +71,7 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
 
   it('never mixes koli and keranjang on one shelf', () => {
     const layout = [...racks(2), slot('K', 2, 1, 4), slot('B', 2, 1, 5)];
-    const result = pack(layout, { K: 2, B: 0.5 });
+    const result = pack(layout, { K: 2, B: 5 }, [], { K: 1, B: 12 });
     expect(at(result, 'B').status).toBe('Keranjang');
     expect(at(result, 'K').slots[0]?.coordinate).toBe('DAAL-1.3.1');
     expect(at(result, 'B').slots[0]?.coordinate).toBe('DAAL-2.3.1');
@@ -132,7 +132,7 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli per shift', (
 
 
 describe('Koli dari qty Kombinasi SKU', () => {
-  it('uses the combination qty itself as koli (no pcs per koli) and a basket below one', async () => {
+  it('divides the combination qty by pcs per koli, a basket below one koli', async () => {
     const { planKoli } = await import('@/lib/koli-plan');
     const { comboSkuQtyRows } = await import('@/lib/combo-relocation');
     const data = { sku: [
@@ -141,8 +141,8 @@ describe('Koli dari qty Kombinasi SKU', () => {
       { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 5 },
       { brand: 'WARDAH', scope: 'Multi SKU', sku: 'B', qty: 99 },
     ] } as unknown as ComboDataset;
-    const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 12 }, { sku: 'B', pcs_per_koli: 12 }] as never, 10);
-    // 30 ÷ 10 = 3 koli; 5 ÷ 10 di bawah 1 → keranjang.
+    const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 1 }, { sku: 'B', pcs_per_koli: 12 }] as never, 10);
+    // 30 ÷ 10 = 3 pcs ÷ isi 1 = 3 koli; 5 ÷ 10 → 1 pcs, di bawah isi 12 → keranjang.
     expect(slots[0]).toMatchObject({ status: 'Koli', koli: 3, sellOut: 3 });
     expect(slots[1]).toMatchObject({ status: 'Keranjang', keranjang: 1, koli: 0 });
   });
@@ -155,18 +155,17 @@ describe('sell out ÷ 30 hari ÷ 4 shift di rekomendasi', () => {
     const data = { brands: [], kpi: [], dist: [], combos: [], curve: [], coverage: [], pairs: [], pareto_sku: [],
       sku: [{ brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 1800, po: 10 }, { brand: 'WARDAH', scope: 'Semua PO', sku: 'B', qty: 100, po: 10 }] } as unknown as ComboDataset;
     const { koliSlots } = buildComboPlan({ layout: [slot('A', 1, 3, 1), slot('B', 1, 3, 2)], data, scope: 'Semua PO', summaryRows: [], packs: [{ sku: 'A', pcs_per_koli: 5 }, { sku: 'B', pcs_per_koli: 12 }] as never, sizes: [], config: DEFAULT_RACK_CONFIG });
-    // 1.800 ÷ 30 ÷ 4 = 15 koli (pcs per koli diabaikan); 100 ÷ 120 di bawah 1 = keranjang.
-    expect(koliSlots.find(s => s.sku === 'A')).toMatchObject({ sellOut: 15, koli: 15, status: 'Koli' });
+    // 1.800 ÷ 30 ÷ 4 = 15 pcs ÷ isi 5 = 3 koli; 100 ÷ 120 → 1 pcs, di bawah isi 12 = keranjang.
+    expect(koliSlots.find(s => s.sku === 'A')).toMatchObject({ sellOut: 15, koli: 3, status: 'Koli' });
     expect(koliSlots.find(s => s.sku === 'B')).toMatchObject({ keranjang: 1, status: 'Keranjang' });
   });
 
-  it('uses the pure sell out result as koli in the recommendation, not divided by pcs per koli', async () => {
+  it('divides pcs per shift by pcs per koli in the recommendation (12.000 ÷ 30 ÷ 4 = 100 pcs, isi 25 = 4 koli)', async () => {
     const { buildComboPlan } = await import('@/lib/combo-relocation');
     const data = { brands: [], kpi: [], dist: [], combos: [], curve: [], coverage: [], pairs: [], pareto_sku: [],
-      sku: [{ brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 1200, po: 10 }] } as unknown as ComboDataset;
-    const { plan } = buildComboPlan({ layout: [slot('A', 1, 3, 1)], data, scope: 'Semua PO', summaryRows: [], packs: [{ sku: 'A', pcs_per_koli: 12 }] as never, sizes: [], config: DEFAULT_RACK_CONFIG });
-    // 1.200 ÷ 30 ÷ 4 = 10 koli, walaupun isi koli 12 pcs.
-    expect(plan.units.find(u => u.sku === 'A')).toMatchObject({ status: 'Koli', koli: 10 });
+      sku: [{ brand: 'WARDAH', scope: 'Semua PO', sku: 'A', qty: 12000, po: 10 }] } as unknown as ComboDataset;
+    const { plan } = buildComboPlan({ layout: [slot('A', 1, 3, 1)], data, scope: 'Semua PO', summaryRows: [], packs: [{ sku: 'A', pcs_per_koli: 25 }] as never, sizes: [], config: DEFAULT_RACK_CONFIG });
+    expect(plan.units.find(u => u.sku === 'A')).toMatchObject({ need: 100, status: 'Koli', koli: 4 });
   });
 });
 
