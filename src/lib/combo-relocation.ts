@@ -83,7 +83,7 @@ export function fastMeetingPoint(rackOwners: [number, string][], volume: (brand:
 const shelfName = (shelf: Pick<PackShelf, 'location_type' | 'aisle' | 'side' | 'rack' | 'shelving'>) => `${shelf.location_type}${shelf.aisle}${shelf.side}-${shelf.rack}.${shelf.shelving}`;
 
 export type PackOptions = {
-  /** Koli per SKU dari `planKoli` pada Layout Gudang (qty Kombinasi SKU ÷ 30 hari ÷ 6, tanpa pcs per koli). */
+  /** Koli per SKU dari `planKoli` pada Layout Gudang (qty Kombinasi SKU ÷ 30 hari ÷ 4 shift, tanpa pcs per koli). */
   koliSlots: KoliSlot[]; sizes: KoliSize[]; config: RackConfig; layoutShelves: Map<string, number>;
   pickPo?: Map<string, number>; active?: Set<string>; brand?: string;
 };
@@ -91,7 +91,7 @@ export type PackOptions = {
 /**
  * Rekomendasi penempatan (simulasi). Layout Gudang hanya dipakai untuk Before dan untuk tahu rak/ambalan mana
  * milik merek apa; posisi After disusun ulang menurut kebutuhan koli per shift:
- * - ambalan diisi berurutan (ambalan 3 > 2 > 4 > 1, lalu rak 1, 2, 3… per sisi) sampai penuh, maksimal 6 koordinat (barang) per ambalan;
+ * - ambalan diisi berurutan (ambalan 3 > 2 > 4 > 1, lalu rak R & L satu rak sebelum rak berikutnya, mulai dari titik temu Fast Moving antar merek) sampai penuh, maksimal 6 koordinat (barang) per ambalan;
  * - koli yang tidak muat di sisa ambalan digeser ke ambalan di sampingnya, jadi setiap ambalan terisi penuh;
  * - kombinasi (PO terbesar dulu) diisi berdampingan, lalu SKU aktif lain (paling sering dipicking dulu),
  *   terakhir SKU tanpa kombinasi / sell out sehingga berada di rak paling akhir;
@@ -396,7 +396,7 @@ export function downloadComboResultCsv(rows: ComboResultRow[], filename = 'hasil
 export function buildComboPlan(input: { layout: WarehouseRow[]; data: ComboDataset; scope: string; brand?: string; summaryRows: WarehouseRow[]; packs: PackSize[]; sizes: KoliSize[]; config: RackConfig }) {
   const { layout, data, scope, brand = 'all', summaryRows, packs, sizes, config } = input;
   const layoutShelves = layoutShelfCounts(layout);
-  // Kebutuhan koli = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ 6 (tanpa pcs per koli); di bawah 1 = keranjang.
+  // Kebutuhan koli = qty Kombinasi SKU (cakupan terpilih) ÷ 30 hari ÷ 4 shift (tanpa pcs per koli); di bawah 1 = keranjang.
   const koliSlots = planKoli(layout, comboSkuQtyRows(data, scope), packs);
   // SKU aktif = ada qty di Kombinasi SKU (cakupan terpilih) atau ada sell out di Ringkasan; sisanya ke rak paling akhir.
   const active = new Set([...comboSkuQtyRows(data, scope), ...summaryRows].filter(row => row.qty > 0).map(row => row.sku));
