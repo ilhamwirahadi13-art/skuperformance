@@ -86,8 +86,8 @@ class LocalQuery implements PromiseLike<{ data: any; error: any }> {
     const match = (r: Row) => this.filters.every(f => f(r));
     if (this.op === 'delete') { await writeTable(this.table, rows.filter(r => !match(r))); return null; }
     if (this.op === 'insert') {
-      let next = rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
-      await writeTable(this.table, [...rows, ...this.payload.map(r => ({ ...r, id: r.id ?? ++next }))]);
+      let next = rows.reduce((m, r) => Math.max(m, Number(r['id']) || 0), 0);
+      await writeTable(this.table, [...rows, ...this.payload.map(r => ({ ...r, id: r['id'] ?? ++next }))]);
       return null;
     }
     if (this.op === 'upsert') {
@@ -109,7 +109,5 @@ class LocalQuery implements PromiseLike<{ data: any; error: any }> {
 
 /** Gunakan `db.from(...)` di semua modul sinkronisasi; otomatis memilih database bersama atau penyimpanan lokal. */
 export const db = {
-  from(table: string): any {
-    return getStorageMode() === 'local' ? new LocalQuery(table) : (supabase.from as any)(table);
-  },
+  from: ((table: string) => (getStorageMode() === 'local' ? new LocalQuery(table) : (supabase.from as any)(table))) as typeof supabase.from,
 };
