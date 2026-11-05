@@ -80,13 +80,15 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
   const [brand, setBrand] = useState('all');
   const [zone, setZone] = useState('all');
   const [location, setLocation] = useState('all');
-  const scopedRows = useMemo(() => filterWarehouse(rows, { brand, zone, location }), [rows, brand, zone, location]);
+  const [rack, setRack] = useState('all');
+  const scopedRows = useMemo(() => filterWarehouse(rows, { brand, zone, location, rack }), [rows, brand, zone, location, rack]);
   const fullTotal = useMemo(() => rows.reduce((sum, row) => sum + row.qty, 0), [rows]);
   const ranked = useMemo(() => rankSkus(scopedRows, fullTotal), [scopedRows, fullTotal]);
   const stats = useMemo(() => summary(ranked), [ranked]);
   const locationRows = useMemo(() => filterWarehouse(rows, { location }), [rows, location]);
   const brands = useMemo(() => uniqueBrands(filterWarehouse(locationRows, { zone })), [locationRows, zone]);
   const zones = useMemo(() => uniqueZoneAisles(locationRows), [locationRows]);
+  const rackOptions = useMemo(() => [...new Set(filterWarehouse(locationRows, { zone }).map(row => row.rack))].sort((a, b) => a - b), [locationRows, zone]);
   const hasPromotionStorage = rows.some(row => row.location_type === 'Y');
   const hasPromotionDisplay = rows.some(row => row.location_type === 'L');
   function changeScope(setter: (value: string) => void, value: string) { setter(value); }
