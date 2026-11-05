@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { HardDrive, Cloud } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { getStorageMode, setStorageMode, type StorageMode } from '@/lib/db';
+import { isOwner, getStorageMode, setStorageMode, type StorageMode } from '@/lib/db';
 
 /** Pilih data bersama (cloud) atau data hanya di laptop ini (lokal). */
 export function StorageModeSwitch() {
@@ -9,6 +9,7 @@ export function StorageModeSwitch() {
   useEffect(() => setMode(getStorageMode()), []);
   if (!mode) return null;
   const local = mode === 'local';
+  if (!isOwner()) return <span className="source-label hidden sm:inline-flex"><HardDrive size={14} />Mode Lokal</span>;
   const toggle = () => {
     const msg = local
       ? 'Pindah ke Data Bersama? Data lokal tetap tersimpan di laptop ini dan muncul lagi saat kembali ke Mode Lokal.'
