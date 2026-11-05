@@ -2,7 +2,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 /**
  * Mode penyimpanan: 'cloud' = data bersama, 'local' = data hanya di perangkat ini (IndexedDB).
- * Aplikasi yang dipasang (standalone) otomatis memakai mode lokal kecuali pengguna memilih lain.
+ * Default selalu lokal agar data tiap pengguna langsung terpisah; data bersama hanya jika dipilih.
  */
 export type StorageMode = 'cloud' | 'local';
 const MODE_KEY = 'provio-storage-mode';
@@ -12,7 +12,7 @@ export function getStorageMode(): StorageMode {
   try {
     const saved = localStorage.getItem(MODE_KEY);
     if (saved === 'local' || saved === 'cloud') return saved;
-    return window.matchMedia?.('(display-mode: standalone)').matches ? 'local' : 'cloud';
+    return 'local';
   } catch { return 'cloud'; }
 }
 
