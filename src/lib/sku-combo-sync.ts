@@ -1,11 +1,14 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
 import { db as supabase } from '@/lib/db';
 import type { ComboDataset } from '@/lib/sku-combo';
+import { getStorageMode } from '@/lib/db';
 
 const CACHE_KEY = 'sku-combo-dataset-gz';
 
 /** Data awal = dataset bawaan dashboard kombinasi SKU; dimuat terpisah agar halaman lain tidak ikut berat. */
 export async function defaultComboDataset(): Promise<ComboDataset> {
+  // Mode lokal mulai kosong: tidak memakai contoh data bawaan.
+  if (getStorageMode() === 'local') return { brands: [], kpi: [], dist: [], combos: [], curve: [], sku: [], coverage: [], pairs: [], pareto_sku: [] };
   const mod = await import('@/data/sku-combo-default.json');
   return (mod.default ?? mod) as unknown as ComboDataset;
 }

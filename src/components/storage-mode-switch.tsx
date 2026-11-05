@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react';
-import { HardDrive, Cloud } from 'lucide-react';
+import { HardDrive, Cloud, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { isOwner, getStorageMode, setStorageMode, type StorageMode } from '@/lib/db';
 
 /** Pilih data bersama (cloud) atau data hanya di laptop ini (lokal). */
+/** Unduh Provio Scope sebagai satu file HTML yang mulai kosong dan menyimpan data hanya di laptop pemakainya. */
+export function DownloadHtmlButton() {
+  if (import.meta.env['VITE_STANDALONE']) return null;
+  return (
+    <Button variant="outline" size="sm" asChild title="Unduh aplikasi sebagai file HTML">
+      <a href="/downloads/provio-scope.html" download="provio-scope.html"><Download />Unduh HTML</a>
+    </Button>
+  );
+}
+
 export function StorageModeSwitch() {
   const [mode, setMode] = useState<StorageMode | null>(null);
   useEffect(() => setMode(getStorageMode()), []);
