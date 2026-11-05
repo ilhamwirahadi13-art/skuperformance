@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterRanked, rankSkus, uniqueBrands, type WarehouseRow } from '@/lib/warehouse';
+import { filterRanked, filterWarehouse, rankSkus, uniqueBrands, type WarehouseRow } from '@/lib/warehouse';
 
 const sample: WarehouseRow[] = [
   { sku: 'A1', name: 'Wardah UV Shield', brand: 'Wardah', zone: 'EA', side: 'R', rack: 1, shelving: 1, qty: 70 },
