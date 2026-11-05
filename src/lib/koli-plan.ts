@@ -1,10 +1,10 @@
 import { coordinateLabel, locationKey, physicalLocation, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
-import type { PackSize } from '@/lib/pack-sizes';
-import { koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/koli-sizes';
+import { DEFAULT_PCS_PER_KOLI, type PackSize } from '@/lib/pack-sizes';
+import { defaultKoliSize, koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/koli-sizes';
 
 /** Conveyor Ambalan 2 punya area Depan dan Belakang terpisah. */
 export type ShelfArea = 'Depan' | 'Belakang';
-export type KoliStatus = 'Koli' | 'Keranjang' | 'Tanpa isi koli' | 'Tanpa sell out';
+export type KoliStatus = 'Koli' | 'Keranjang' | 'Tanpa sell out';
 export type KoliSlot = WarehouseRow & { coordinate: string; sellOut: number; sellOutDay?: number; sellOutMonth?: number; pcsPerKoli: number | null; koli: number; keranjang: number; status: KoliStatus; from?: string; originKey?: string; volume?: number | null; sizeClass?: SizeClass | null; manual?: boolean; area?: ShelfArea | null };
 export type KoliShelf = { key: string; label: string; location_type: string; zone: string; side: string; rack: number; shelving: number; koli: number; keranjang: number; sellOut: number; slots: KoliSlot[] };
 
@@ -23,18 +23,19 @@ export type KoliNeed = { status: KoliStatus; koli: number; keranjang: number; pc
  * - di bawah 80% isi koli → 1 keranjang (pcs per hari, tidak dibagi 4 shift);
  * - 80–120% isi koli → 1 koli; sampai 2 koli → 2 koli (tidak dibagi 4 shift);
  * - lebih dari 2 koli per hari → ÷ 4 shift = pcs per shift, ÷ pcs per koli dibulatkan ke atas, minimal 2 koli.
+ * SKU tanpa pcs per koli memakai bawaan DEFAULT_PCS_PER_KOLI sehingga tidak ada yang kosong.
  */
 export function koliNeed(daily: number, perKoli: number | null): KoliNeed {
   const eps = 1e-9;
   if (!(daily > eps)) return { status: 'Tanpa sell out', koli: 0, keranjang: 0, pcs: 0 };
   const dayPcs = Math.ceil(daily - eps);
-  if (!perKoli || perKoli <= 0) return { status: 'Tanpa isi koli', koli: 0, keranjang: 0, pcs: dayPcs };
-  const k = daily / perKoli;
+  const per = perKoli && perKoli > 0 ? perKoli : DEFAULT_PCS_PER_KOLI;
+  const k = daily / per;
   if (k < NEAR_KOLI_MIN - eps) return { status: 'Keranjang', koli: 0, keranjang: 1, pcs: dayPcs };
   if (k <= NEAR_KOLI_MAX + eps) return { status: 'Koli', koli: 1, keranjang: 0, pcs: dayPcs };
   if (k <= SHIFT_SPLIT_FROM_KOLI + eps) return { status: 'Koli', koli: SHIFT_SPLIT_FROM_KOLI, keranjang: 0, pcs: dayPcs };
   const shift = Math.ceil(daily / SHIFTS_PER_DAY - eps);
-  return { status: 'Koli', koli: Math.max(SHIFT_SPLIT_FROM_KOLI, Math.ceil(shift / perKoli - eps)), keranjang: 0, pcs: shift };
+  return { status: 'Koli', koli: Math.max(SHIFT_SPLIT_FROM_KOLI, Math.ceil(shift / per - eps)), keranjang: 0, pcs: shift };
 }
 
 /**
@@ -42,7 +43,7 @@ export function koliNeed(daily: number, perKoli: number | null): KoliNeed {
  * - A SKU in several layout slots gets its total split by each slot's layout stock
  *   (evenly when the SKU has no layout stock), using the full layout so filters never change shares.
  * - `sellOut` = pcs the plan stocks (per day, or per shift when split by 4 shifts); `sellOutDay` = exact daily share.
- *   SKUs without pcs per koli are flagged, not guessed.
+ *   SKUs without pcs per koli use DEFAULT_PCS_PER_KOLI so none is left empty.
  */
 export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_DAYS): KoliSlot[] {
   const sellOut = new Map<string, number>();
@@ -61,7 +62,7 @@ export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]
   return layoutRows.map(row => {
     const monthly = month.get(locationKey(row)) ?? 0;
     const daily = monthly / Math.max(1, days);
-    const perKoli = pcs.get(row.sku) ?? null;
+    const perKoli = pcs.get(row.sku) ?? DEFAULT_PCS_PER_KOLI;
     const need = koliNeed(daily, perKoli);
     return { ...row, coordinate: coordinateLabel(row), sellOut: need.pcs, sellOutDay: daily, sellOutMonth: Math.round(monthly), pcsPerKoli: perKoli, koli: need.koli, keranjang: need.keranjang, status: need.status };
   });
@@ -180,18 +181,20 @@ export const SIZE_SHELF_PRIORITY = [3, 2, 4, 1];
 const shelfRank = (shelving: number) => { const index = SIZE_SHELF_PRIORITY.indexOf(shelving); return index === -1 ? SIZE_SHELF_PRIORITY.length + shelving : index; };
 
 /**
- * Simulation after separation: within each aisle and location type, Koli SKUs that have a recorded
- * koli size swap among the existing Koli slots so the largest koli sit on ambalan 3 > 2 > 4 > 1
- * (nearest rack first). Keranjang SKUs, SKUs without a size and slot structure stay unchanged, and
- * because Koli SKUs only trade Koli slots no shelf ever mixes koli and keranjang.
+ * Simulation after separation: within each aisle and location type, Koli SKUs swap among the
+ * existing Koli slots so the largest koli sit on ambalan 3 > 2 > 4 > 1 (nearest rack first).
+ * SKUs without a recorded size use the default 26 × 18 × 16 cm so none is left out. Keranjang
+ * SKUs and slot structure stay unchanged, and because Koli SKUs only trade Koli slots no shelf
+ * ever mixes koli and keranjang.
  */
 export function arrangeBySize(slots: KoliSlot[], sizes: KoliSize[]): KoliSlot[] {
-  const volume = new Map(sizes.map(size => [size.sku, koliVolume(size)]));
+  const recorded = new Map(sizes.map(size => [size.sku, koliVolume(size)]));
+  const volumeOf = (sku: string) => recorded.get(sku) ?? koliVolume(defaultKoliSize(sku));
   const classes = sizeClasses(sizes);
-  const tag = (slot: KoliSlot): KoliSlot => ({ ...slot, volume: volume.get(slot.sku) ?? null, sizeClass: classes.get(slot.sku) ?? null });
+  const tag = (slot: KoliSlot): KoliSlot => ({ ...slot, volume: slot.status === 'Koli' ? volumeOf(slot.sku) : recorded.get(slot.sku) ?? null, sizeClass: classes.get(slot.sku) ?? null });
   const pools = new Map<string, number[]>();
   slots.forEach((slot, index) => {
-    if (slot.status !== 'Koli' || !volume.has(slot.sku)) return;
+    if (slot.status !== 'Koli') return;
     pools.set(koliAisleKey(slot), [...(pools.get(koliAisleKey(slot)) ?? []), index]);
   });
   const out = slots.map(tag);
@@ -200,7 +203,7 @@ export function arrangeBySize(slots: KoliSlot[], sizes: KoliSize[]): KoliSlot[] 
       const x = slots[a]!, y = slots[b]!;
       return shelfRank(x.shelving) - shelfRank(y.shelving) || x.rack - y.rack || x.side.localeCompare(y.side) || x.zone.localeCompare(y.zone) || (x.item_position ?? 999) - (y.item_position ?? 999);
     });
-    const occupants = [...indices].map(index => slots[index]!).sort((a, b) => volume.get(b.sku)! - volume.get(a.sku)! || a.sku.localeCompare(b.sku));
+    const occupants = [...indices].map(index => slots[index]!).sort((a, b) => volumeOf(b.sku) - volumeOf(a.sku) || a.sku.localeCompare(b.sku));
     places.forEach((place, n) => {
       const target = slots[place]!, sku = occupants[n]!;
       const moved = { ...sku, location_type: target.location_type ?? 'D', zone: target.zone, side: target.side, rack: target.rack, shelving: target.shelving, item_position: target.item_position ?? null };

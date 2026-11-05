@@ -17,7 +17,7 @@ import { fetchSharedRows } from '@/lib/sync';
 import { locationKey, number, shortName, type WarehouseRow } from '@/lib/warehouse';
 
 const PAGE = 15;
-const statusClass: Record<KoliSlot['status'], string> = { Koli: 'a', Keranjang: 'b', 'Tanpa isi koli': 'c', 'Tanpa sell out': 'c' };
+const statusClass: Record<KoliSlot['status'], string> = { Koli: 'a', Keranjang: 'b', 'Tanpa sell out': 'c' };
 
 function exportCsv(slots: KoliSlot[], caps: Map<KoliSlot, SlotCapacity>) {
   const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out per bulan (pcs)', 'Kebutuhan (pcs per hari / per shift)', 'Pcs per koli', 'Jumlah', 'Keterangan', 'Tipe rak', 'Jarak bersih (cm)', 'Panjang rak dipakai (cm)', 'Kapasitas maks (koli)', 'Status kapasitas'],
@@ -93,7 +93,6 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   const totals = useMemo(() => ({
     koli: scopedSlots.reduce((sum, slot) => sum + slot.koli, 0),
     keranjang: scopedSlots.reduce((sum, slot) => sum + slot.keranjang, 0),
-    missing: new Set(scopedSlots.filter(slot => slot.status === 'Tanpa isi koli').map(slot => slot.sku)).size,
     noSize: new Set(scopedSlots.filter(slot => slot.status === 'Koli' && slot.volume == null).map(slot => slot.sku)).size,
     shelves: new Set(scopedSlots.filter(slot => slot.koli || slot.keranjang).map(slot => [slot.location_type, slot.zone, slot.side, slot.rack, slot.shelving].join('|'))).size,
   }), [scopedSlots]);
@@ -126,11 +125,10 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
             { label: 'Total koli', value: number(totals.koli), foot: 'Sesuai filter lokasi, zona & merek', icon: Package },
             { label: 'Total keranjang', value: number(totals.keranjang), foot: 'SKU di bawah 1 koli', icon: ShoppingBasket },
             { label: 'Ambalan campur', value: number(mixedCount), foot: `Sebelumnya ${number(beforeMixed)} ambalan campur`, icon: Layers },
-            { label: 'SKU tanpa isi koli', value: number(totals.missing), foot: 'Ada sell out, belum ada pcs per koli', icon: Package },
+            { label: 'SKU koli', value: number(new Set(scopedSlots.filter(slot => slot.status === 'Koli').map(slot => slot.sku)).size), foot: 'Isi koli bawaan 1 pcs bila belum diisi', icon: Package },
           ].map(metric => <div className="metric" key={metric.label}><div className="metric-label">{metric.label}<span className="metric-icon"><metric.icon size={16} /></span></div><div className="metric-value">{metric.value}</div><div className="metric-foot">{metric.foot}</div></div>)}
         </div>
-        {totals.missing > 0 && <p className="mb-4 text-xs text-muted-foreground">{number(totals.missing)} SKU belum punya pcs per koli — lengkapi di tab <Link to="/pcs-per-koli" className="font-medium text-primary underline">Pcs per Koli</Link>.</p>}
-        <p className="mb-4 text-xs text-muted-foreground">Ukuran koli: koli terbesar ditaruh di ambalan 3, lalu 2, 4, dan 1 terakhir (hanya antar ambalan koli).{sizes.length ? ` ${number(totals.noSize)} SKU koli belum punya ukuran dan tetap di tempatnya (kapasitasnya memakai ukuran default 26 × 18 × 16 cm)` : ' Belum ada data ukuran koli; kapasitas memakai ukuran default 26 × 18 × 16 cm'} — lengkapi di tab <Link to="/ukuran-koli" className="font-medium text-primary underline">Ukuran Koli</Link>.</p>
+        <p className="mb-4 text-xs text-muted-foreground">Ukuran koli: koli terbesar ditaruh di ambalan 3, lalu 2, 4, dan 1 terakhir (hanya antar ambalan koli).{sizes.length ? ` ${number(totals.noSize)} SKU koli belum punya ukuran dan memakai ukuran bawaan 26 × 18 × 16 cm` : ' Belum ada data ukuran koli; semua memakai ukuran bawaan 26 × 18 × 16 cm'} — lengkapi di tab <Link to="/ukuran-koli" className="font-medium text-primary underline">Ukuran Koli</Link>.</p>
 
         <p className="mb-4 text-xs text-muted-foreground">Kapasitas ambalan (panjang 190 cm × lebar 60 cm, tinggi = jarak bersih): <b>{number(capacityTotals.layak)}</b> layak · <b className={capacityTotals.tidak ? 'text-destructive' : ''}>{number(capacityTotals.tidak)}</b> tidak layak · <b>{number(capacityTotals.belum)}</b> belum lengkap (ukuran koli atau jarak bersih belum diisi). Keranjang tidak dihitung karena ukurannya belum ada.</p>
 
@@ -174,7 +172,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
           <label className="search-box"><Search size={15} className="shrink-0 text-muted-foreground" /><input aria-label="Cari ambalan, SKU atau produk" placeholder="Cari ambalan (mis. DAL-8.2), SKU…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
           <Select value={status} onValueChange={value => { setStatus(value); setPage(1); }}>
             <SelectTrigger className="w-44 bg-card text-xs" aria-label="Keterangan"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">Koli & keranjang</SelectItem><SelectItem value="Koli">Koli saja</SelectItem><SelectItem value="Keranjang">Keranjang saja</SelectItem><SelectItem value="Tanpa isi koli">Tanpa isi koli</SelectItem><SelectItem value="Tanpa sell out">Tanpa sell out</SelectItem></SelectContent>
+            <SelectContent><SelectItem value="all">Koli & keranjang</SelectItem><SelectItem value="Koli">Koli saja</SelectItem><SelectItem value="Keranjang">Keranjang saja</SelectItem><SelectItem value="Tanpa sell out">Tanpa sell out</SelectItem></SelectContent>
           </Select>
         </div>
 
