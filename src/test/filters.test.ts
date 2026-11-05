@@ -43,3 +43,12 @@ describe('Brand filter', () => {
     expect(filterRanked(ranked, { brand: 'all' })).toHaveLength(3);
   });
 });
+
+describe('Rack filter', () => {
+  it('narrows rows to one rack number and combines with zone', () => {
+    expect(filterWarehouse(sample, { rack: '1' }).map(row => row.sku)).toEqual(['A1', 'A2']);
+    expect(filterWarehouse(sample, { rack: '2' }).map(row => row.sku)).toEqual(['A3']);
+    expect(filterWarehouse(sample, { rack: '99' })).toHaveLength(0);
+    expect(filterWarehouse(sample, { zone: 'EA', rack: '1' })).toHaveLength(2);
+  });
+});
