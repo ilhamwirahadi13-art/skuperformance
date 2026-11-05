@@ -6,19 +6,25 @@ import { supabase } from '@/integrations/supabase/client';
  */
 export type StorageMode = 'cloud' | 'local';
 const MODE_KEY = 'provio-storage-mode';
+const OWNER_KEY = 'provio-owner';
+/** Tautan pemilik: buka aplikasi dengan ?akses=<kode> sekali; hanya perangkat itu yang melihat data bersama. */
+const OWNER_CODE = 'provio-pemilik-7k2q';
+export function isOwner() {
+  try { return localStorage.getItem(OWNER_KEY) === '1'; } catch { return false; }
+}
 
 export function getStorageMode(): StorageMode {
   if (typeof window === 'undefined') return 'cloud';
   try {
-    const saved = localStorage.getItem(MODE_KEY);
-    if (saved === 'local' || saved === 'cloud') return saved;
-    return 'local';
+    if (new URLSearchParams(window.location.search).get('akses') === OWNER_CODE) localStorage.setItem(OWNER_KEY, '1');
+    return isOwner() && localStorage.getItem(MODE_KEY) !== 'local' ? 'cloud' : 'local';
   } catch { return 'cloud'; }
 }
 
 /** Ganti mode: cache perangkat dibersihkan agar data kedua mode tidak tercampur; data di database tidak disentuh. */
 export function setStorageMode(mode: StorageMode) {
-  const keep = new Set([MODE_KEY]);
+  if (mode === 'cloud' && !isOwner()) return;
+  const keep = new Set([MODE_KEY, OWNER_KEY]);
   for (const k of Object.keys(localStorage)) if (!keep.has(k) && !k.startsWith('sb-')) localStorage.removeItem(k);
   localStorage.setItem(MODE_KEY, mode);
   window.location.reload();
