@@ -30,9 +30,9 @@ describe('koli per ambalan', () => {
 
   it('SKU tanpa pcs per koli memakai bawaan 1 pcs; tanpa sell out tetap Tanpa sell out', () => {
     const result = planKoli([slot('A', 1, 1, 5), slot('B', 1, 1, 5, 2)], [sold('A', 10)], []);
-    // 10 pcs/bulan ≈ 0,33 pcs/hari < 80% isi koli (1 pcs) → keranjang.
-    expect(result.map(row => row.status)).toEqual(['Keranjang', 'Tanpa sell out']);
-    expect(result[0]).toMatchObject({ pcsPerKoli: 1, keranjang: 1, koli: 0 });
+    // Tes memakai pembagi 1 hari: 10 pcs/hari dengan isi bawaan 1 pcs = 10 koli → ÷ 4 shift = 3 pcs → 3 koli.
+    expect(result.map(row => row.status)).toEqual(['Koli', 'Tanpa sell out']);
+    expect(result[0]).toMatchObject({ pcsPerKoli: 1, koli: 3, keranjang: 0, sellOut: 3 });
   });
 
   it('totals koli and keranjang per shelving', () => {
