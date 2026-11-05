@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Boxes, ChartNoAxesCombined, ChevronRight, Combine, LayoutDashboard, Package, Ruler } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { StorageModeSwitch } from '@/components/storage-mode-switch';
 
 export type AppTab = 'summary' | 'layout' | 'koli' | 'ukuran' | 'kombinasi';
 
@@ -26,7 +27,7 @@ export function AppShell({ active, sidebarExtra, sidebarBottom, children }: { ac
         <div className="sidebar-bottom">{sidebarBottom}<div className="flex items-center gap-3 px-2"><span className="avatar">WA</span><div className="text-xs"><div className="font-medium">Wardah Analytics</div><div className="mt-1 text-muted-foreground">Analisis kuantitas</div></div></div></div>
       </aside>
       <div className="workspace">
-        <header className="topbar"><div className="breadcrumb"><span className="text-muted-foreground">Workspace</span><ChevronRight size={12} /><span>{current.crumb}</span></div><div className="flex items-center gap-3"><span className="source-label hidden sm:inline-flex"><span className="status-dot" />Dataset Excel</span><span className="avatar">WA</span></div></header>
+        <header className="topbar"><div className="breadcrumb"><span className="text-muted-foreground">Workspace</span><ChevronRight size={12} /><span>{current.crumb}</span></div><div className="flex items-center gap-3"><StorageModeSwitch /><span className="avatar">WA</span></div></header>
         <main className="main-content">
           <nav aria-label="Tab gudang" className="mb-6 flex flex-wrap gap-2 border-b border-border pb-3">
             {tabs.map(tab => <Button key={tab.id} variant={active === tab.id ? 'secondary' : 'ghost'} size="sm" asChild><Link to={tab.to} aria-current={active === tab.id ? 'page' : undefined}><tab.icon />{tab.label}</Link></Button>)}

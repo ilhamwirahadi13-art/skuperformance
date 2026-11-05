@@ -1,4 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
+import { db as supabase } from '@/lib/db';
 import { mergePackSizes, type PackSize } from '@/lib/pack-sizes';
 
 export const PACK_CACHE_KEY = 'sku-pack-sizes';
