@@ -35,7 +35,7 @@ export function koliNeed(daily: number, perKoli: number | null): KoliNeed {
   if (k <= NEAR_KOLI_MAX + eps) return { status: 'Koli', koli: 1, keranjang: 0, pcs: dayPcs };
   if (k <= SHIFT_SPLIT_FROM_KOLI + eps) return { status: 'Koli', koli: SHIFT_SPLIT_FROM_KOLI, keranjang: 0, pcs: dayPcs };
   const shift = Math.ceil(daily / SHIFTS_PER_DAY - eps);
-  return { status: 'Koli', koli: Math.max(SHIFT_SPLIT_FROM_KOLI, Math.ceil(shift / perKoli - eps)), keranjang: 0, pcs: shift };
+  return { status: 'Koli', koli: Math.max(SHIFT_SPLIT_FROM_KOLI, Math.ceil(shift / per - eps)), keranjang: 0, pcs: shift };
 }
 
 /**
@@ -43,7 +43,7 @@ export function koliNeed(daily: number, perKoli: number | null): KoliNeed {
  * - A SKU in several layout slots gets its total split by each slot's layout stock
  *   (evenly when the SKU has no layout stock), using the full layout so filters never change shares.
  * - `sellOut` = pcs the plan stocks (per day, or per shift when split by 4 shifts); `sellOutDay` = exact daily share.
- *   SKUs without pcs per koli are flagged, not guessed.
+ *   SKUs without pcs per koli use DEFAULT_PCS_PER_KOLI so none is left empty.
  */
 export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_DAYS): KoliSlot[] {
   const sellOut = new Map<string, number>();
@@ -62,7 +62,7 @@ export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]
   return layoutRows.map(row => {
     const monthly = month.get(locationKey(row)) ?? 0;
     const daily = monthly / Math.max(1, days);
-    const perKoli = pcs.get(row.sku) ?? null;
+    const perKoli = pcs.get(row.sku) ?? DEFAULT_PCS_PER_KOLI;
     const need = koliNeed(daily, perKoli);
     return { ...row, coordinate: coordinateLabel(row), sellOut: need.pcs, sellOutDay: daily, sellOutMonth: Math.round(monthly), pcsPerKoli: perKoli, koli: need.koli, keranjang: need.keranjang, status: need.status };
   });
