@@ -114,7 +114,7 @@ export const odsToCSV = (buffer: ArrayBuffer) => excelToCSV(buffer, 'file.ods');
 
 /** Olah file order di Web Worker (tanpa membekukan halaman); fallback langsung bila Worker tidak tersedia. */
 export async function processComboFile(file: File, options: ComboOptions, onProgress: (text: string) => void): Promise<ComboDataset> {
-  if (typeof Worker === 'undefined') return computeComboFile(file, options, onProgress);
+  if (typeof Worker === 'undefined' || import.meta.env['VITE_STANDALONE']) return computeComboFile(file, options, onProgress);
   const worker = new Worker(new URL('./sku-combo.worker.ts', import.meta.url), { type: 'module' });
   try {
     return await new Promise((resolve, reject) => {

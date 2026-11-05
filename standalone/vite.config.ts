@@ -10,6 +10,6 @@ export default defineConfig({
   envDir: path.resolve(__dirname, '..'),
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: { alias: { '@': path.resolve(__dirname, '../src') } },
-  worker: { format: 'es' },
-  build: { outDir: path.resolve(__dirname, '../dist-standalone'), emptyOutDir: true },
+  define: { 'import.meta.env.VITE_STANDALONE': '"1"' },
+  build: { outDir: path.resolve(__dirname, '../dist-standalone'), emptyOutDir: true, rollupOptions: { output: { inlineDynamicImports: true } } },
 });
