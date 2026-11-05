@@ -1,6 +1,6 @@
 import { coordinateLabel, locationKey, physicalLocation, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
-import type { PackSize } from '@/lib/pack-sizes';
-import { koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/koli-sizes';
+import { DEFAULT_PCS_PER_KOLI, type PackSize } from '@/lib/pack-sizes';
+import { defaultKoliSize, koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/koli-sizes';
 
 /** Conveyor Ambalan 2 punya area Depan dan Belakang terpisah. */
 export type ShelfArea = 'Depan' | 'Belakang';
@@ -23,13 +23,14 @@ export type KoliNeed = { status: KoliStatus; koli: number; keranjang: number; pc
  * - di bawah 80% isi koli → 1 keranjang (pcs per hari, tidak dibagi 4 shift);
  * - 80–120% isi koli → 1 koli; sampai 2 koli → 2 koli (tidak dibagi 4 shift);
  * - lebih dari 2 koli per hari → ÷ 4 shift = pcs per shift, ÷ pcs per koli dibulatkan ke atas, minimal 2 koli.
+ * SKU tanpa pcs per koli memakai bawaan DEFAULT_PCS_PER_KOLI sehingga tidak ada yang kosong.
  */
 export function koliNeed(daily: number, perKoli: number | null): KoliNeed {
   const eps = 1e-9;
   if (!(daily > eps)) return { status: 'Tanpa sell out', koli: 0, keranjang: 0, pcs: 0 };
   const dayPcs = Math.ceil(daily - eps);
-  if (!perKoli || perKoli <= 0) return { status: 'Tanpa isi koli', koli: 0, keranjang: 0, pcs: dayPcs };
-  const k = daily / perKoli;
+  const per = perKoli && perKoli > 0 ? perKoli : DEFAULT_PCS_PER_KOLI;
+  const k = daily / per;
   if (k < NEAR_KOLI_MIN - eps) return { status: 'Keranjang', koli: 0, keranjang: 1, pcs: dayPcs };
   if (k <= NEAR_KOLI_MAX + eps) return { status: 'Koli', koli: 1, keranjang: 0, pcs: dayPcs };
   if (k <= SHIFT_SPLIT_FROM_KOLI + eps) return { status: 'Koli', koli: SHIFT_SPLIT_FROM_KOLI, keranjang: 0, pcs: dayPcs };
