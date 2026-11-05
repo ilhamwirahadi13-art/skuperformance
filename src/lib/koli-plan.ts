@@ -203,7 +203,7 @@ export function arrangeBySize(slots: KoliSlot[], sizes: KoliSize[]): KoliSlot[] 
       const x = slots[a]!, y = slots[b]!;
       return shelfRank(x.shelving) - shelfRank(y.shelving) || x.rack - y.rack || x.side.localeCompare(y.side) || x.zone.localeCompare(y.zone) || (x.item_position ?? 999) - (y.item_position ?? 999);
     });
-    const occupants = [...indices].map(index => slots[index]!).sort((a, b) => volume.get(b.sku)! - volume.get(a.sku)! || a.sku.localeCompare(b.sku));
+    const occupants = [...indices].map(index => slots[index]!).sort((a, b) => volumeOf(b.sku) - volumeOf(a.sku) || a.sku.localeCompare(b.sku));
     places.forEach((place, n) => {
       const target = slots[place]!, sku = occupants[n]!;
       const moved = { ...sku, location_type: target.location_type ?? 'D', zone: target.zone, side: target.side, rack: target.rack, shelving: target.shelving, item_position: target.item_position ?? null };

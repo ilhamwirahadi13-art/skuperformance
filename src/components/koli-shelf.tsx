@@ -17,7 +17,7 @@ import { fetchSharedRows } from '@/lib/sync';
 import { locationKey, number, shortName, type WarehouseRow } from '@/lib/warehouse';
 
 const PAGE = 15;
-const statusClass: Record<KoliSlot['status'], string> = { Koli: 'a', Keranjang: 'b', 'Tanpa isi koli': 'c', 'Tanpa sell out': 'c' };
+const statusClass: Record<KoliSlot['status'], string> = { Koli: 'a', Keranjang: 'b', 'Tanpa sell out': 'c' };
 
 function exportCsv(slots: KoliSlot[], caps: Map<KoliSlot, SlotCapacity>) {
   const lines = [['Barcode', 'Nama produk', 'Koordinat', 'Sell out per bulan (pcs)', 'Kebutuhan (pcs per hari / per shift)', 'Pcs per koli', 'Jumlah', 'Keterangan', 'Tipe rak', 'Jarak bersih (cm)', 'Panjang rak dipakai (cm)', 'Kapasitas maks (koli)', 'Status kapasitas'],
@@ -93,7 +93,6 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
   const totals = useMemo(() => ({
     koli: scopedSlots.reduce((sum, slot) => sum + slot.koli, 0),
     keranjang: scopedSlots.reduce((sum, slot) => sum + slot.keranjang, 0),
-    missing: new Set(scopedSlots.filter(slot => slot.status === 'Tanpa isi koli').map(slot => slot.sku)).size,
     noSize: new Set(scopedSlots.filter(slot => slot.status === 'Koli' && slot.volume == null).map(slot => slot.sku)).size,
     shelves: new Set(scopedSlots.filter(slot => slot.koli || slot.keranjang).map(slot => [slot.location_type, slot.zone, slot.side, slot.rack, slot.shelving].join('|'))).size,
   }), [scopedSlots]);
@@ -174,7 +173,7 @@ export function KoliShelfSection({ rows, fullDataset }: { rows: WarehouseRow[]; 
           <label className="search-box"><Search size={15} className="shrink-0 text-muted-foreground" /><input aria-label="Cari ambalan, SKU atau produk" placeholder="Cari ambalan (mis. DAL-8.2), SKU…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
           <Select value={status} onValueChange={value => { setStatus(value); setPage(1); }}>
             <SelectTrigger className="w-44 bg-card text-xs" aria-label="Keterangan"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">Koli & keranjang</SelectItem><SelectItem value="Koli">Koli saja</SelectItem><SelectItem value="Keranjang">Keranjang saja</SelectItem><SelectItem value="Tanpa isi koli">Tanpa isi koli</SelectItem><SelectItem value="Tanpa sell out">Tanpa sell out</SelectItem></SelectContent>
+            <SelectContent><SelectItem value="all">Koli & keranjang</SelectItem><SelectItem value="Koli">Koli saja</SelectItem><SelectItem value="Keranjang">Keranjang saja</SelectItem><SelectItem value="Tanpa sell out">Tanpa sell out</SelectItem></SelectContent>
           </Select>
         </div>
 
