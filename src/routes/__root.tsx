@@ -84,6 +84,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: "Provio Scope | Analisis Gudang & SKU" },
       { property: "og:description", content: "Analisis kontribusi kuantitas produk Wardah." },
       { property: "og:type", content: "website" },
+      { name: "theme-color", content: "#0b2a6b" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
@@ -92,7 +93,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.png", type: "image/png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,
