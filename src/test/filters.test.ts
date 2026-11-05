@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterRanked, rankSkus, uniqueBrands, type WarehouseRow } from '@/lib/warehouse';
+import { filterRanked, filterWarehouse, rankSkus, uniqueBrands, type WarehouseRow } from '@/lib/warehouse';
 
 const sample: WarehouseRow[] = [
   { sku: 'A1', name: 'Wardah UV Shield', brand: 'Wardah', zone: 'EA', side: 'R', rack: 1, shelving: 1, qty: 70 },
@@ -41,5 +41,14 @@ describe('Brand filter', () => {
   it('shows every SKU when no brand is selected', () => {
     expect(filterRanked(ranked)).toHaveLength(3);
     expect(filterRanked(ranked, { brand: 'all' })).toHaveLength(3);
+  });
+});
+
+describe('Rack filter', () => {
+  it('narrows rows to one rack number and combines with zone', () => {
+    expect(filterWarehouse(sample, { rack: '1' }).map(row => row.sku)).toEqual(['A1', 'A2']);
+    expect(filterWarehouse(sample, { rack: '2' }).map(row => row.sku)).toEqual(['A3']);
+    expect(filterWarehouse(sample, { rack: '99' })).toHaveLength(0);
+    expect(filterWarehouse(sample, { zone: 'EA', rack: '1' })).toHaveLength(2);
   });
 });
