@@ -1,4 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
+import { db as supabase } from '@/lib/db';
 import { locationKey, type LocationType, type WarehouseRow } from '@/lib/warehouse';
 import { inventoryConfig, type InventoryScope } from '@/lib/inventory-scope';
 

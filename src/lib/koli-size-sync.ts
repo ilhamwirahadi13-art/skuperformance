@@ -1,4 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
+import { db as supabase } from '@/lib/db';
 import { mergeSizes, type KoliSize } from '@/lib/koli-sizes';
 
 export const SIZE_CACHE_KEY = 'sku-koli-sizes';

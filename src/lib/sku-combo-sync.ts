@@ -1,5 +1,5 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
-import { supabase } from '@/integrations/supabase/client';
+import { db as supabase } from '@/lib/db';
 import type { ComboDataset } from '@/lib/sku-combo';
 
 const CACHE_KEY = 'sku-combo-dataset-gz';
