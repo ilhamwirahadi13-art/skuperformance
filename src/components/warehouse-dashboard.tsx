@@ -98,11 +98,14 @@ export function WarehouseDashboard({ view = 'summary' }: { view?: 'summary' | 'l
     if (zone !== 'all' && !nextZones.has(zone)) setZone('all');
     const nextBrands = new Set(next.filter(row => zone === 'all' || row.zone === zone).map(row => row.brand));
     if (brand !== 'all' && !nextBrands.has(brand)) setBrand('all');
+    setRack('all');
     changeScope(setLocation, value);
   }
   function changeZone(value: string) {
-    const nextBrands = new Set(filterWarehouse(locationRows, { zone: value }).map(row => row.brand));
+    const next = filterWarehouse(locationRows, { zone: value });
+    const nextBrands = new Set(next.map(row => row.brand));
     if (brand !== 'all' && !nextBrands.has(brand)) setBrand('all');
+    if (rack !== 'all' && !next.some(row => row.rack === Number(rack))) setRack('all');
     changeScope(setZone, value);
   }
   const layoutRacks = useMemo(() => reviewRacks(scopedRows, rows), [scopedRows, rows]);
