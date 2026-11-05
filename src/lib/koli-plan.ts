@@ -181,18 +181,20 @@ export const SIZE_SHELF_PRIORITY = [3, 2, 4, 1];
 const shelfRank = (shelving: number) => { const index = SIZE_SHELF_PRIORITY.indexOf(shelving); return index === -1 ? SIZE_SHELF_PRIORITY.length + shelving : index; };
 
 /**
- * Simulation after separation: within each aisle and location type, Koli SKUs that have a recorded
- * koli size swap among the existing Koli slots so the largest koli sit on ambalan 3 > 2 > 4 > 1
- * (nearest rack first). Keranjang SKUs, SKUs without a size and slot structure stay unchanged, and
- * because Koli SKUs only trade Koli slots no shelf ever mixes koli and keranjang.
+ * Simulation after separation: within each aisle and location type, Koli SKUs swap among the
+ * existing Koli slots so the largest koli sit on ambalan 3 > 2 > 4 > 1 (nearest rack first).
+ * SKUs without a recorded size use the default 26 × 18 × 16 cm so none is left out. Keranjang
+ * SKUs and slot structure stay unchanged, and because Koli SKUs only trade Koli slots no shelf
+ * ever mixes koli and keranjang.
  */
 export function arrangeBySize(slots: KoliSlot[], sizes: KoliSize[]): KoliSlot[] {
-  const volume = new Map(sizes.map(size => [size.sku, koliVolume(size)]));
+  const recorded = new Map(sizes.map(size => [size.sku, koliVolume(size)]));
+  const volumeOf = (sku: string) => recorded.get(sku) ?? koliVolume(defaultKoliSize(sku));
   const classes = sizeClasses(sizes);
-  const tag = (slot: KoliSlot): KoliSlot => ({ ...slot, volume: volume.get(slot.sku) ?? null, sizeClass: classes.get(slot.sku) ?? null });
+  const tag = (slot: KoliSlot): KoliSlot => ({ ...slot, volume: slot.status === 'Koli' ? volumeOf(slot.sku) : recorded.get(slot.sku) ?? null, sizeClass: classes.get(slot.sku) ?? null });
   const pools = new Map<string, number[]>();
   slots.forEach((slot, index) => {
-    if (slot.status !== 'Koli' || !volume.has(slot.sku)) return;
+    if (slot.status !== 'Koli') return;
     pools.set(koliAisleKey(slot), [...(pools.get(koliAisleKey(slot)) ?? []), index]);
   });
   const out = slots.map(tag);
