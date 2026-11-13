@@ -20,9 +20,6 @@ describe('Independent tab inventory', () => {
     expect(summary.table).toBe('warehouse_rows');
   });
   it.each(['layout', 'summary'] as const)('limits reads, uploads, resets and deletes to %s', async scope => {
-    // Mode lokal (IndexedDB) tidak tersedia di jsdom; tes ini memeriksa tabel cloud, jadi buka mode pemilik.
-    localStorage.setItem('provio-owner', '1');
-    localStorage.removeItem('provio-storage-mode');
     calls.length = 0;
     const row = { sku: 'ONE', name: 'One', brand: '-', zone: 'A', side: 'L', rack: 1, shelving: 1, qty: 12 };
     await fetchSharedRows(scope);

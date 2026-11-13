@@ -1,25 +1,14 @@
 import { useEffect, useState } from 'react';
-import { HardDrive, Cloud, Download } from 'lucide-react';
+import { HardDrive, Cloud } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { isOwner, getStorageMode, setStorageMode, type StorageMode } from '@/lib/db';
+import { getStorageMode, setStorageMode, type StorageMode } from '@/lib/db';
 
 /** Pilih data bersama (cloud) atau data hanya di laptop ini (lokal). */
-/** Unduh Provio Scope sebagai satu file HTML yang mulai kosong dan menyimpan data hanya di laptop pemakainya. */
-export function DownloadHtmlButton() {
-  if (import.meta.env['VITE_STANDALONE']) return null;
-  return (
-    <Button variant="outline" size="sm" asChild title="Unduh aplikasi sebagai file HTML">
-      <a href="/downloads/provio-scope.html" download="provio-scope.html"><Download />Unduh HTML</a>
-    </Button>
-  );
-}
-
 export function StorageModeSwitch() {
   const [mode, setMode] = useState<StorageMode | null>(null);
   useEffect(() => setMode(getStorageMode()), []);
   if (!mode) return null;
   const local = mode === 'local';
-  if (!isOwner()) return <span className="source-label hidden sm:inline-flex"><HardDrive size={14} />Mode Lokal</span>;
   const toggle = () => {
     const msg = local
       ? 'Pindah ke Data Bersama? Data lokal tetap tersimpan di laptop ini dan muncul lagi saat kembali ke Mode Lokal.'

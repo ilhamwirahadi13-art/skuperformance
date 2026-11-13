@@ -25,4 +25,3 @@
 - Pack sizes (pcs per koli) live in their own `sku_pack_sizes` table keyed by SKU; uploads upsert only the uploaded SKUs (replace, not accumulate) and never touch inventory tables, so master data stays independent of stock.
 - Pages share navigation through `AppShell`; add new tabs to its tab list so the sidebar and top tabs stay in sync.
 - Subdirectories `src/lib` and `src/components` have their own `AGENTS.md`; read them before changing files there.
-- The downloadable single-file app (`public/downloads/provio-scope.html`) is built from `standalone/` (`bunx vite build -c standalone/vite.config.ts`, then copy `dist-standalone/index.html`); rebuild it after app changes so downloads stay current. It uses hash routing, no Web Worker, and always local storage.

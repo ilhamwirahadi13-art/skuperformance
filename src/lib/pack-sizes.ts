@@ -1,8 +1,5 @@
 export type PackSize = { sku: string; name: string; brand: string; pcs_per_koli: number };
 
-/** Isi koli bawaan untuk SKU yang belum punya pcs per koli di tab Pcs per Koli. */
-export const DEFAULT_PCS_PER_KOLI = 1;
-
 export const packTemplateHeaders = ['sku', 'name', 'brand', 'pcs_per_koli'] as const;
 
 const aliases: Record<string, keyof PackSize> = {

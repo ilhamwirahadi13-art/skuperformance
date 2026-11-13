@@ -37,8 +37,8 @@ export function uniqueZoneAisles(input: WarehouseRow[]) {
   return [...new Set(input.map(row => zoneAisle(row.zone)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
-export function filterWarehouse(input: WarehouseRow[], { brand = 'all', zone = 'all', location = 'all', rack = 'all' }: { brand?: string; zone?: string; location?: string; rack?: string } = {}) {
-  return input.filter(row => (brand === 'all' || row.brand === brand) && (zone === 'all' || zoneAisle(row.zone) === zoneAisle(zone)) && (location === 'all' || (row.location_type ?? 'D') === location) && (rack === 'all' || row.rack === Number(rack)));
+export function filterWarehouse(input: WarehouseRow[], { brand = 'all', zone = 'all', location = 'all' }: { brand?: string; zone?: string; location?: string } = {}) {
+  return input.filter(row => (brand === 'all' || row.brand === brand) && (zone === 'all' || zoneAisle(row.zone) === zoneAisle(zone)) && (location === 'all' || (row.location_type ?? 'D') === location));
 }
 
 export function rankSkus(input: WarehouseRow[], fullTotal?: number): RankedSku[] {

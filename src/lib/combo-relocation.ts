@@ -402,7 +402,7 @@ export function comboResultRows(pack: ComboPack): ComboResultRow[] {
   });
 }
 
-export const koliStatusLabel = (status: KoliSlot['status']) => status === 'Tanpa sell out' ? 'Tanpa qty kombinasi' : status;
+export const koliStatusLabel = (status: KoliSlot['status']) => status === 'Tanpa sell out' ? 'Tanpa qty kombinasi' : status === 'Tanpa isi koli' ? 'Pcs per koli belum diisi' : status;
 
 const dec = (value: number | null) => value == null ? '' : value.toLocaleString('id-ID', { maximumFractionDigits: 2 });
 

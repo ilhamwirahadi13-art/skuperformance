@@ -28,11 +28,9 @@ describe('koli per ambalan', () => {
     expect(result.map(row => row.koli)).toEqual([2, 2]);
   });
 
-  it('SKU tanpa pcs per koli memakai bawaan 1 pcs; tanpa sell out tetap Tanpa sell out', () => {
+  it('flags SKUs without pcs per koli or without sell out instead of guessing', () => {
     const result = planKoli([slot('A', 1, 1, 5), slot('B', 1, 1, 5, 2)], [sold('A', 10)], []);
-    // Tes memakai pembagi 1 hari: 10 pcs/hari dengan isi bawaan 1 pcs = 10 koli → ÷ 4 shift = 3 pcs → 3 koli.
-    expect(result.map(row => row.status)).toEqual(['Koli', 'Tanpa sell out']);
-    expect(result[0]).toMatchObject({ pcsPerKoli: 1, koli: 3, keranjang: 0, sellOut: 3 });
+    expect(result.map(row => row.status)).toEqual(['Tanpa isi koli', 'Tanpa sell out']);
   });
 
   it('totals koli and keranjang per shelving', () => {
@@ -128,9 +126,8 @@ describe('koliNeed (isi koli 25 pcs, sell out per hari)', () => {
     expect(koliNeed(75, 25)).toEqual({ status: 'Koli', koli: 2, keranjang: 0, pcs: 19 });
     expect(koliNeed(400, 25)).toEqual({ status: 'Koli', koli: 4, keranjang: 0, pcs: 100 });
   });
-  it('missing pcs per koli falls back to 1 pcs per koli; zero sell out stays Tanpa sell out', () => {
-    // 10 pcs/hari dengan isi bawaan 1 pcs = 10 koli/hari → ÷ 4 shift = 3 pcs → 3 koli.
-    expect(koliNeed(10, null)).toEqual({ status: 'Koli', koli: 3, keranjang: 0, pcs: 3 });
+  it('flags missing pcs per koli and zero sell out', () => {
+    expect(koliNeed(10, null).status).toBe('Tanpa isi koli');
     expect(koliNeed(0, 25).status).toBe('Tanpa sell out');
   });
 });
