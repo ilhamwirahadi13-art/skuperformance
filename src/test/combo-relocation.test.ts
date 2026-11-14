@@ -59,11 +59,11 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     expect(over.unplacedKoli).toBe(1);
   });
 
-  it('uses 4/1 for koli after 3/2 fill up', () => {
+  it('uses 4 for koli after 3/2 fill up but never uses 1 even when empty', () => {
     const skus = Array.from({ length: 24 }, (_, i) => `K${String(i).padStart(2, '0')}`);
     const layout = [...racks(1), ...skus.map((sku, i) => slot(sku, 1, 1, 4 + i))];
     const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 1])));
-    expect(skus.map(sku => at(result, sku).slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(1)]);
+    expect(skus.map(sku => at(result, sku).slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(undefined)]);
   });
 
   it('puts at most 10 low-selling keranjang on ambalan 4, the 11th goes to ambalan 1 of the same rack', () => {
