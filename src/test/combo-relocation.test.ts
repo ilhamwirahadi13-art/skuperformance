@@ -59,11 +59,11 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     expect(over.unplacedKoli).toBe(1);
   });
 
-  it('keeps koli on 3/2 and reports overflow even if 4/1 have space', () => {
+  it('uses 4/1 for koli after 3/2 fill up', () => {
     const skus = Array.from({ length: 24 }, (_, i) => `K${String(i).padStart(2, '0')}`);
     const layout = [...racks(1), ...skus.map((sku, i) => slot(sku, 1, 1, 4 + i))];
     const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 1])));
-    expect(skus.map(sku => at(result, sku).slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(12).fill(undefined)]);
+    expect(skus.map(sku => at(result, sku).slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(1)]);
   });
 
   it('puts at most 10 low-selling keranjang on ambalan 4, the 11th goes to ambalan 1 of the same rack', () => {
@@ -84,13 +84,13 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     expect(at(result, 'B').slots[0]?.coordinate).toBe('DAAL-1.4.1');
   });
 
-  it('counts SKUs without sell out as keranjang and fills only 4/1 before the next rack', () => {
+  it('counts SKUs without sell out as keranjang and uses every empty level of the first rack', () => {
     const result = pack([...racks(2), slot('A', 2, 1, 4)], { A: 1 });
     expect(at(result, 'A').slots[0]?.coordinate).toBe('DAAL-1.3.1');
     expect(at(result, 'F111')).toMatchObject({ status: 'Tanpa sell out', kind: 'Keranjang', keranjang: 1 });
-    // 24 baskets: rack 1 level 4 (10), 1 (10), then rack 2 level 4 (4).
+    // 24 baskets: rack 1 level 4 (10), 1 (10), then level 2 (4); level 3 contains koli.
     const counts = Object.fromEntries([...result.shelves.values()].map(s => [s.key, s.pieces.length]));
-    expect(counts).toMatchObject({ 'D|A|L|1|3': 1, 'D|A|L|1|2': 0, 'D|A|L|2|3': 0, 'D|A|L|2|2': 0, 'D|A|L|1|4': 10, 'D|A|L|1|1': 10, 'D|A|L|2|4': 4 });
+    expect(counts).toMatchObject({ 'D|A|L|1|3': 1, 'D|A|L|1|2': 4, 'D|A|L|2|3': 0, 'D|A|L|2|2': 0, 'D|A|L|1|4': 10, 'D|A|L|1|1': 10, 'D|A|L|2|4': 0 });
   });
 
   it('gives every SKU a coordinate in its zone: a SKU whose brand shelves are full takes the nearest free position in the aisle', () => {
@@ -192,7 +192,7 @@ describe('Urutan rak Fast Moving', () => {
     expect(skus.slice(6, 12).map(where)).toEqual(Array(6).fill('L1.3'));
     expect(skus.slice(12, 18).map(where)).toEqual(Array(6).fill('R1.2'));
     expect(skus.slice(18, 24).map(where)).toEqual(Array(6).fill('L1.2'));
-    expect(where('K24')).toBe('R2.3');
+    expect(where('K24')).toBe('R1.4');
   });
 
   it('puts fast movers of different brands on neighbouring racks, slow ones further back within the brand', () => {
