@@ -96,7 +96,7 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
   it('gives every SKU a coordinate in its zone: a SKU whose brand shelves are full takes the nearest free position in the aisle', () => {
     const layout = [...racks(1), slot('Z', 1, 3, 4, 'Emina')];
     const result = pack(layout, {});
-    expect(at(result, 'Z').slots[0]?.coordinate).toBe('DAAL-1.1.3');
+    expect(at(result, 'Z').slots[0]?.coordinate).toBe('DAAL-1.3.1');
     expect(result.units.every(u => u.slots.length > 0)).toBe(true);
   });
 

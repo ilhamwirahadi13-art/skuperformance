@@ -11,8 +11,12 @@ function run(items: WarehouseRow[], needs: Record<string, number>) {
   if (!first) throw new Error('Test requires products');
   const layout = [...items, ...[1, 2].flatMap(rack => [1, 2, 3, 4].map(level => ({ ...first, rack, shelving: level, qty: 0 })))];
   const summary = Object.entries(needs).map(([sku, qty]) => ({ ...row(sku, sku), qty }));
-  const packs = items.map(item => ({ sku: item.sku, pcs_per_koli: 10 }));
-  return planComboPacking(layout, [], { koliSlots: planKoli(layout, summary, packs, 1), sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout), active: new Set(Object.keys(needs)) });
+  const packs = items.map(item => ({ sku: item.sku, name: item.name, brand: item.brand, pcs_per_koli: 10 }));
+  // Explicit shares avoid duplicate source coordinates overwriting the synthetic daily need.
+  const shares = new Map<string, number>();
+  for (const item of layout) shares.set(item.sku, (shares.get(item.sku) ?? 0) + 1);
+  const koliSlots = planKoli(layout, summary, packs, 1).map(item => ({ ...item, sellOutDay: (needs[item.sku] ?? 0) / (shares.get(item.sku) ?? 1) }));
+  return planComboPacking(layout, [], { koliSlots, sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout), active: new Set(Object.keys(needs)) });
 }
 
 describe('Rack-first fill and gift series', () => {
