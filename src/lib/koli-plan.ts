@@ -1,6 +1,7 @@
 import { coordinateLabel, locationKey, physicalLocation, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import type { PackSize } from '@/lib/pack-sizes';
 import { koliVolume, sizeClasses, type KoliSize, type SizeClass } from '@/lib/koli-sizes';
+import { normalizeSellOutSettings } from '@/lib/sell-out-settings';
 
 /** Conveyor Ambalan 2 punya area Depan dan Belakang terpisah. */
 export type ShelfArea = 'Depan' | 'Belakang';
@@ -24,7 +25,7 @@ export type KoliNeed = { status: KoliStatus; koli: number; keranjang: number; pc
  * - 80–120% isi koli → 1 koli; sampai 2 koli → 2 koli (tidak dibagi 4 shift);
  * - lebih dari 2 koli per hari → ÷ 4 shift = pcs per shift, ÷ pcs per koli dibulatkan ke atas, minimal 2 koli.
  */
-export function koliNeed(daily: number, perKoli: number | null): KoliNeed {
+export function koliNeed(daily: number, perKoli: number | null, replenishments: number = SHIFTS_PER_DAY): KoliNeed {
   const eps = 1e-9;
   if (!(daily > eps)) return { status: 'Tanpa sell out', koli: 0, keranjang: 0, pcs: 0 };
   const dayPcs = Math.ceil(daily - eps);
@@ -33,7 +34,7 @@ export function koliNeed(daily: number, perKoli: number | null): KoliNeed {
   if (k < NEAR_KOLI_MIN - eps) return { status: 'Keranjang', koli: 0, keranjang: 1, pcs: dayPcs };
   if (k <= NEAR_KOLI_MAX + eps) return { status: 'Koli', koli: 1, keranjang: 0, pcs: dayPcs };
   if (k <= SHIFT_SPLIT_FROM_KOLI + eps) return { status: 'Koli', koli: SHIFT_SPLIT_FROM_KOLI, keranjang: 0, pcs: dayPcs };
-  const shift = Math.ceil(daily / SHIFTS_PER_DAY - eps);
+  const shift = Math.ceil(daily / normalizeSellOutSettings({ replenishments }).replenishments - eps);
   return { status: 'Koli', koli: Math.max(SHIFT_SPLIT_FROM_KOLI, Math.ceil(shift / perKoli - eps)), keranjang: 0, pcs: shift };
 }
 
@@ -44,7 +45,8 @@ export function koliNeed(daily: number, perKoli: number | null): KoliNeed {
  * - `sellOut` = pcs the plan stocks (per day, or per shift when split by 4 shifts); `sellOutDay` = exact daily share.
  *   SKUs without pcs per koli are flagged, not guessed.
  */
-export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_DAYS): KoliSlot[] {
+export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_DAYS, replenishments: number = SHIFTS_PER_DAY): KoliSlot[] {
+  const divisors = normalizeSellOutSettings({ days, replenishments });
   const sellOut = new Map<string, number>();
   for (const row of summaryRows) sellOut.set(row.sku, (sellOut.get(row.sku) ?? 0) + row.qty);
   const pcs = new Map(packs.map(pack => [pack.sku, pack.pcs_per_koli]));
@@ -60,9 +62,9 @@ export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]
 
   return layoutRows.map(row => {
     const monthly = month.get(locationKey(row)) ?? 0;
-    const daily = monthly / Math.max(1, days);
+    const daily = monthly / divisors.days;
     const perKoli = pcs.get(row.sku) ?? null;
-    const need = koliNeed(daily, perKoli);
+    const need = koliNeed(daily, perKoli, divisors.replenishments);
     return { ...row, coordinate: coordinateLabel(row), sellOut: need.pcs, sellOutDay: daily, sellOutMonth: Math.round(monthly), pcsPerKoli: perKoli, koli: need.koli, keranjang: need.keranjang, status: need.status };
   });
 }

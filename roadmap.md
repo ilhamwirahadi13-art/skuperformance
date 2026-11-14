@@ -36,3 +36,4 @@
 - [x] Combo recommendation: max 6 coordinates per shelf, ambalan 1–4 all used.
 - [x] Combo recommendation: max 10 keranjang per basket shelf. Kombinasi SKU restyled with the app's own design.
 - [x] Display and Promotion Display merged into one rack and one heatmap everywhere.
+- [x] Add manual day and replenishment divisors to relocation recommendations and verify calculations, exports, and device persistence.

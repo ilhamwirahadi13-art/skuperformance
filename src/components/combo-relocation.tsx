@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Download, Search, Shuffle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SellOutControls } from '@/components/sell-out-controls';
+import { useSellOutSettings } from '@/hooks/use-sell-out-settings';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildComboPlan, comboResultRows, downloadComboMovesCsv, downloadComboResultCsv, downloadMissingExcel, missingRows, type GroupStatus } from '@/lib/combo-relocation';
 import { ComboRelocationHeatmap } from '@/components/combo-relocation-heatmap';
@@ -27,6 +29,7 @@ function Pager({ page, count, total, onPage }: { page: number; count: number; to
 
 /** Rekomendasi perpindahan SKU di Ringkasan: kombinasi yang sering dipicking bersama disatukan dalam satu ambalan Layout Gudang (simulasi). */
 export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly = false }: { summaryRows?: WarehouseRow[]; heatmapOnly?: boolean }) {
+  const { settings, save } = useSellOutSettings();
   // Di Layout Gudang hanya heatmap hasil yang tampil; sell out Ringkasan dibaca sendiri (hanya baca).
   const [ownSummary, setOwnSummary] = useState<WarehouseRow[]>([]);
   const summaryRows = givenSummary ?? ownSummary;
@@ -60,7 +63,7 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
   }, []);
 
   const brands = useMemo(() => data ? brandOptions(data).filter(b => b !== 'Semua brand') : [], [data]);
-  const built = useMemo(() => layout && data ? buildComboPlan({ layout, data, scope, brand, summaryRows, packs, sizes, config: rackConfig }) : null, [layout, data, scope, brand, summaryRows, packs, sizes, rackConfig]);
+  const built = useMemo(() => layout && data ? buildComboPlan({ layout, data, scope, brand, summaryRows, packs, sizes, config: rackConfig, sellOutSettings: settings }) : null, [layout, data, scope, brand, summaryRows, packs, sizes, rackConfig, settings]);
   const plan = built?.plan ?? null;
   const koliSlots = built?.koliSlots ?? [];
   const layoutShelves = built?.layoutShelves ?? new Map<string, number>();
@@ -100,6 +103,7 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
         </div>
       </div>
 
+      <SellOutControls settings={settings} onApply={value => { save(value); setSelectedShelf(null); setPage(1); }} />
       {failed && <p className="py-8 text-center text-sm text-muted-foreground">Data Layout Gudang atau Kombinasi SKU gagal dimuat. Muat ulang halaman.</p>}
       {!failed && !plan && <p className="py-8 text-center text-sm text-muted-foreground">Memuat Kombinasi SKU dan Layout Gudang…</p>}
       {plan && !layout?.length && <p className="py-8 text-center text-sm text-muted-foreground">Layout Gudang masih kosong. Unggah data di tab Layout Gudang agar posisi rak bisa dibaca.</p>}
@@ -127,7 +131,7 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
           </div>
           <ComboRelocationHeatmap layout={layout} rows={shownResult} aisle={aisle} selected={selectedShelf} onSelect={setSelectedShelf} />
           {unplaced.length > 0 && <UnplacedList rows={aisle === 'all' ? unplaced : unplaced.filter(r => r.aisleKey === aisle)} />}
-          {!heatmapOnly && <p className="data-note">Sell out per hari = qty SKU di Kombinasi SKU ({scope}) per bulan ÷ 30 hari. Di bawah 80% isi satu koli = 1 keranjang (pcs per hari, tidak dibagi 4 shift); 80–120% isi koli = 1 koli; sampai 2 koli = 2 koli; lebih dari 2 koli per hari ÷ 4 shift lalu ÷ pcs per koli, dibulatkan ke atas, minimal 2 koli (contoh 12.000 ÷ 30 = 400 pcs, isi 25 → ÷ 4 = 100 pcs → 4 koli). Satu SKU hanya satu koordinat per zona: semua kolinya di satu ambalan; yang tidak muat di ambalan mana pun dicatat. Maksimal 6 koordinat per ambalan koli dan 10 keranjang per ambalan keranjang; ambalan koli juga dibatasi panjang 190 cm. Kapasitas: panjang rak 190 cm ÷ L koli, lebar 60 cm ÷ P koli, jarak bersih ÷ T koli (Master Rack Configuration); SKU tanpa ukuran koli memakai 26 × 18 × 16 cm. Urutan pengisian: ambalan 3 lalu 2 di sisi R &amp; L satu rak sampai penuh, baru rak berikutnya; setelah semua ambalan 3 &amp; 2 penuh → ambalan 4, lalu ambalan 1. GWP / NJ / NFS (gift, not for sale) mendapat ambalan 4 lebih dulu. Di lorong berisi beberapa merek, Fast Moving tiap merek dimulai dari rak yang berbatasan dengan merek lain (berdampingan) lalu menjauh ke belakang; koli dan keranjang tidak dicampur. SKU tanpa kombinasi maupun sell out dihitung keranjang dan diisi paling akhir; SKU yang ambalan mereknya penuh mendapat posisi kosong terdekat di zona yang sama, bila zona juga penuh tercantum di daftar Tidak mendapat ambalan.{overShelves > 0 && <> <strong>{number(overShelves)} ambalan</strong> melebihi kapasitas (ditandai ⚠).</>}</p>}
+          {!heatmapOnly && <p className="data-note">Sell out per hari = qty SKU di Kombinasi SKU ({scope}) ÷ {settings.days} hari. Di bawah 80% isi satu koli = 1 keranjang (pcs per hari, tidak dibagi replenishment); 80–120% isi koli = 1 koli; sampai 2 koli = 2 koli; lebih dari 2 koli per hari ÷ {settings.replenishments} kali replenishment lalu ÷ pcs per koli, dibulatkan ke atas, minimal 2 koli (pembagi hari dan replenishment mengikuti isian di atas). Satu SKU hanya satu koordinat per zona: semua kolinya di satu ambalan; yang tidak muat di ambalan mana pun dicatat. Maksimal 6 koordinat per ambalan koli dan 10 keranjang per ambalan keranjang; ambalan koli juga dibatasi panjang 190 cm. Kapasitas: panjang rak 190 cm ÷ L koli, lebar 60 cm ÷ P koli, jarak bersih ÷ T koli (Master Rack Configuration); SKU tanpa ukuran koli memakai 26 × 18 × 16 cm. Urutan pengisian: ambalan 3 lalu 2 di sisi R &amp; L satu rak sampai penuh, baru rak berikutnya; setelah semua ambalan 3 &amp; 2 penuh → ambalan 4, lalu ambalan 1. GWP / NJ / NFS (gift, not for sale) mendapat ambalan 4 lebih dulu. Di lorong berisi beberapa merek, Fast Moving tiap merek dimulai dari rak yang berbatasan dengan merek lain (berdampingan) lalu menjauh ke belakang; koli dan keranjang tidak dicampur. SKU tanpa kombinasi maupun sell out dihitung keranjang dan diisi paling akhir; SKU yang ambalan mereknya penuh mendapat posisi kosong terdekat di zona yang sama, bila zona juga penuh tercantum di daftar Tidak mendapat ambalan.{overShelves > 0 && <> <strong>{number(overShelves)} ambalan</strong> melebihi kapasitas (ditandai ⚠).</>}</p>}
           {!packs.length && <p className="data-note">Pcs per koli belum diisi, jadi koli belum bisa dihitung. Isi di tab Pcs per Koli.</p>}
         </div>
 

@@ -1,4 +1,5 @@
 import type { ComboDataset } from '@/lib/sku-combo';
+import { normalizeSellOutSettings, type SellOutSettings } from '@/lib/sell-out-settings';
 import { coordinateLabel, physicalLocation, physicalLocationLabel, zoneAisle, type WarehouseRow } from '@/lib/warehouse';
 import { koliNeed, physicalShelfKey, planKoli, type KoliSlot, type KoliStatus } from '@/lib/koli-plan';
 import type { PackSize } from '@/lib/pack-sizes';
@@ -97,6 +98,7 @@ export type PackOptions = {
   /** Sell out per hari per slot dari `planKoli` pada Layout Gudang (qty Kombinasi SKU per bulan ÷ 30 hari); koli dihitung dengan `koliNeed`. */
   koliSlots: KoliSlot[]; sizes: KoliSize[]; config: RackConfig; layoutShelves: Map<string, number>;
   pickPo?: Map<string, number>; active?: Set<string>; brand?: string;
+  replenishments?: number;
 };
 
 /**
@@ -145,7 +147,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   });
   for (const unit of units.values()) {
     // Aturan sama dengan Koli per ambalan: < 80% isi koli = keranjang, mendekati 1 koli = 1 koli, > 2 koli per hari ÷ 4 shift (min. 2 koli).
-    const need = koliNeed(daily.get(unit) ?? 0, unit.pcsPerKoli);
+    const need = koliNeed(daily.get(unit) ?? 0, unit.pcsPerKoli, options.replenishments);
     unit.status = need.status; unit.need = need.pcs; unit.koli = need.koli;
     unit.kind = unitKind(unit.status);
     unit.keranjang = unit.kind === 'Keranjang' ? 1 : 0;
@@ -446,13 +448,14 @@ export async function downloadMissingExcel(rows: ComboResultRow[], filename = 's
 }
 
 /** Semua masukan rekomendasi Kombinasi SKU dalam satu panggilan, agar Ringkasan dan heatmap picking Layout Gudang memakai hasil yang sama. */
-export function buildComboPlan(input: { layout: WarehouseRow[]; data: ComboDataset; scope: string; brand?: string; summaryRows: WarehouseRow[]; packs: PackSize[]; sizes: KoliSize[]; config: RackConfig }) {
+export function buildComboPlan(input: { layout: WarehouseRow[]; data: ComboDataset; scope: string; brand?: string; summaryRows: WarehouseRow[]; packs: PackSize[]; sizes: KoliSize[]; config: RackConfig; sellOutSettings?: SellOutSettings }) {
   const { layout, data, scope, brand = 'all', summaryRows, packs, sizes, config } = input;
   const layoutShelves = layoutShelfCounts(layout);
-  // Kebutuhan koli dari qty Kombinasi SKU (cakupan terpilih) per bulan ÷ 30 hari, aturan `koliNeed`.
-  const koliSlots = planKoli(layout, comboSkuQtyRows(data, scope), packs);
+  const divisors = normalizeSellOutSettings(input.sellOutSettings);
+  // Pembagi yang sama saat menghitung slot Before dan menggabungkan SKU untuk After.
+  const koliSlots = planKoli(layout, comboSkuQtyRows(data, scope), packs, divisors.days, divisors.replenishments);
   // SKU aktif = ada qty di Kombinasi SKU (cakupan terpilih) atau ada sell out di Ringkasan; sisanya ke rak paling akhir.
   const active = new Set([...comboSkuQtyRows(data, scope), ...summaryRows].filter(row => row.qty > 0).map(row => row.sku));
-  const plan = planComboPacking(layout, comboGroups(data, scope, brand), { koliSlots, sizes, config, layoutShelves, pickPo: skuPickCounts(data, scope), active, brand });
+  const plan = planComboPacking(layout, comboGroups(data, scope, brand), { koliSlots, sizes, config, layoutShelves, pickPo: skuPickCounts(data, scope), active, brand, replenishments: divisors.replenishments });
   return { koliSlots, layoutShelves, plan };
 }
