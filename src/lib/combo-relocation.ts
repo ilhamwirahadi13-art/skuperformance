@@ -111,8 +111,8 @@ export type PackOptions = {
  * Rekomendasi penempatan (simulasi). Layout Gudang hanya dipakai untuk Before dan untuk tahu rak/ambalan mana
  * milik merek apa; posisi After disusun ulang menurut kebutuhan koli:
  * - satu SKU hanya satu koordinat per lorong (semua kolinya dalam satu ambalan; yang tidak muat di ambalan mana pun dicatat);
- * - ambalan 3 & 2 satu rak dulu (3 R → 3 L → 2 R → 2 L) sampai penuh, baru rak berikutnya mulai dari titik temu Fast Moving
- *   antar merek; setelah itu ambalan 4, lalu ambalan 1; GWP / NJ / NFS diprioritaskan ke ambalan 4;
+ * - isi seluruh ambalan satu rak sebelum rak berikutnya: 3 R/L → 2 R/L → 4 R/L → 1 R/L;
+ *   GWP / NJ / NFS dan sell out rendah mengutamakan ambalan 4 dan 1, dikelompokkan per seri;
  * - kombinasi (PO terbesar dulu) diisi berdampingan, lalu SKU aktif lain (paling sering dipicking dulu),
  *   terakhir SKU tanpa kombinasi / sell out (dihitung keranjang) sehingga berada di rak paling akhir;
  * - koli dan keranjang tidak dicampur; ambalan merek sendiri dulu, lalu ambalan lain di lorong dan jenis lokasi yang sama
@@ -297,7 +297,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const done = (u: PackUnit) => u.pieces.length > 0;
   const series = (u: PackUnit) => productSeries(u.name, u.brand);
   // Group gifts and basket/low-selling items by series, keeping higher sell out first within each series.
-  const seriesOrder = (a: PackUnit, b: PackUnit) => norm(a.brand).localeCompare(norm(b.brand)) || series(a).localeCompare(series(b)) || (daily.get(b) ?? 0) - (daily.get(a) ?? 0) || a.sku.localeCompare(b.sku);
+  const seriesOrder = (a: PackUnit, b: PackUnit) => norm(a.brand).localeCompare(norm(b.brand)) || Number(!a.active) - Number(!b.active) || series(a).localeCompare(series(b)) || (daily.get(b) ?? 0) - (daily.get(a) ?? 0) || a.sku.localeCompare(b.sku);
   const gifts = ordered.filter(gift).sort(seriesOrder);
   const regular = [...ordered.filter(u => !gift(u) && u.kind === 'Koli'), ...ordered.filter(u => !gift(u) && u.kind !== 'Koli').sort(seriesOrder)];
   const fillRacks = (candidates: (unit: PackUnit) => PackShelf[], fallback: boolean) => {
@@ -329,7 +329,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
             if (!s.pieces.some(p => gift(p.unit))) return true;
             // Gift shelves stay gift-only until gifts run out; only low-selling baskets may fill the remainder.
             return !giftsRemaining && u.kind === 'Keranjang';
-          }).sort(regularOrder);
+          }).sort(u.kind === 'Keranjang' ? giftOrder : regularOrder);
           place(u, list);
         }
       }
