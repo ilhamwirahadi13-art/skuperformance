@@ -42,7 +42,7 @@ export function koliNeed(daily: number, perKoli: number | null, replenishments: 
  * Ringkasan sell-out (per bulan) ÷ 30 hari = sell out per hari, applied to Layout Gudang slots with `koliNeed`.
  * - A SKU in several layout slots gets its total split by each slot's layout stock
  *   (evenly when the SKU has no layout stock), using the full layout so filters never change shares.
- * - `sellOut` = pcs the plan stocks (per day, or per shift when split by 4 shifts); `sellOutDay` = exact daily share.
+ * - `sellOut` = undivided source share for baskets, daily/shift need for koli; `sellOutDay` = exact daily share.
  *   SKUs without pcs per koli are flagged, not guessed.
  */
 export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[], packs: PackSize[], days: number = SELL_OUT_DAYS, replenishments: number = SHIFTS_PER_DAY): KoliSlot[] {
@@ -65,7 +65,7 @@ export function planKoli(layoutRows: WarehouseRow[], summaryRows: WarehouseRow[]
     const daily = monthly / divisors.days;
     const perKoli = pcs.get(row.sku) ?? null;
     const need = koliNeed(daily, perKoli, divisors.replenishments);
-    return { ...row, coordinate: coordinateLabel(row), sellOut: need.pcs, sellOutDay: daily, sellOutMonth: Math.round(monthly), pcsPerKoli: perKoli, koli: need.koli, keranjang: need.keranjang, status: need.status };
+    return { ...row, coordinate: coordinateLabel(row), sellOut: need.status === 'Keranjang' ? Math.ceil(monthly - 1e-9) : need.pcs, sellOutDay: daily, sellOutMonth: monthly, pcsPerKoli: perKoli, koli: need.koli, keranjang: need.keranjang, status: need.status };
   });
 }
 

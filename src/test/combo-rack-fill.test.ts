@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planComboPacking, productSeries } from '@/lib/combo-relocation';
+import { comboResultRows, planComboPacking, productSeries } from '@/lib/combo-relocation';
 import { planKoli } from '@/lib/koli-plan';
 import { DEFAULT_RACK_CONFIG, layoutShelfCounts } from '@/lib/rack-capacity';
 import type { WarehouseRow } from '@/lib/warehouse';
@@ -31,8 +31,29 @@ describe('Rack-first fill and gift series', () => {
     const unit = result.units.find(u => u.sku === 'B');
     expect(unit?.slots).toHaveLength(1);
     expect(unit?.slots[0]).toMatchObject({ shelving: 3, koli: 2 });
-    expect(unit?.unplacedKoli).toBe(2);
+    expect(unit?.unplacedKoli).toBe(0);
     expect(result.shelves.get('D|A|R|1|2')?.pieces).toHaveLength(0);
+  });
+  it('gives all four koli SKUs a place even when the first SKU needs the whole shelf', () => {
+    const layout = ['A', 'B', 'C', 'D'].map((sku, i) => ({ ...row(sku, sku, 1, 3), item_position: i + 1 }));
+    const packs = layout.map(item => ({ sku: item.sku, name: item.name, brand: item.brand, pcs_per_koli: 10 }));
+    const result = planComboPacking(layout, [], {
+      koliSlots: planKoli(layout, layout.map(item => ({ ...item, qty: item.sku === 'A' ? 160 : 10 })), packs, 1),
+      sizes: layout.map(item => ({ sku: item.sku, name: item.name, brand: item.brand, length_cm: 60, width_cm: 47.5, height_cm: 30 })),
+      config: DEFAULT_RACK_CONFIG, layoutShelves: new Map([['D|A|R|1', 4]]),
+    });
+    expect(result.after.map(slot => [slot.sku, slot.koli, slot.sellOut])).toEqual([['A', 1, 10], ['B', 1, 10], ['C', 1, 10], ['D', 1, 10]]);
+    expect(comboResultRows(result).filter(item => item.after === '—')).toHaveLength(0);
+    expect(result.report.shelfCaps.get('D|A|R|1|3')?.usedCm).toBe(190);
+  });
+  it('preserves all gift qty without the day or replenishment divisor', () => {
+    const layout = [row('GIFT', 'NFS Hydra Rose', 1, 4)];
+    const packs = [{ sku: 'GIFT', name: 'NFS Hydra Rose', brand: 'Wardah', pcs_per_koli: 10 }];
+    const result = planComboPacking(layout, [], {
+      koliSlots: planKoli(layout, [{ ...layout[0], ...row('GIFT', 'NFS Hydra Rose', 1, 4), qty: 12000 }], packs, 30, 4),
+      sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout), replenishments: 4,
+    });
+    expect(comboResultRows(result)[0]).toMatchObject({ comboQty: 12000, koliStatus: 'Keranjang' });
   });
   it('fills koli at 3 then 2 then 4, never 1, before moving to the next rack', () => {
     const items = Array.from({ length: 25 }, (_, i) => row(`K${String(i).padStart(2, '0')}`, `K${i}`));
