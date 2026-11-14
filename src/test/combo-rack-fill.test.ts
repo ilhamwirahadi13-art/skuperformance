@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { planComboPacking, productSeries } from '@/lib/combo-relocation';
+import { planKoli } from '@/lib/koli-plan';
+import { DEFAULT_RACK_CONFIG, layoutShelfCounts } from '@/lib/rack-capacity';
+import type { WarehouseRow } from '@/lib/warehouse';
+
+const row = (sku: string, name: string, rack = 2, shelving = 1): WarehouseRow => ({ sku, name, brand: 'Wardah', location_type: 'D', zone: 'AA', side: 'R', rack, shelving, item_position: 1, qty: 10 });
+function run(items: WarehouseRow[], needs: Record<string, number>) {
+  // Structure-only rows have no independent SKU: repeated source positions are consolidated by the planner.
+  const first = items[0];
+  if (!first) throw new Error('Test requires products');
+  const layout = [...items, ...[1, 2].flatMap(rack => [1, 2, 3, 4].map(level => ({ ...first, rack, shelving: level, qty: 0 })))];
+  const summary = Object.entries(needs).map(([sku, qty]) => ({ ...row(sku, sku), qty }));
+  const packs = items.map(item => ({ sku: item.sku, pcs_per_koli: 10 }));
+  return planComboPacking(layout, [], { koliSlots: planKoli(layout, summary, packs, 1), sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout), active: new Set(Object.keys(needs)) });
+}
+
+describe('Rack-first fill and gift series', () => {
+  it('fills 3 > 2 > 4 > 1 of rack 1 before any regular SKU goes to rack 2', () => {
+    const items = Array.from({ length: 25 }, (_, i) => row(`K${String(i).padStart(2, '0')}`, `K${i}`));
+    const result = run(items, Object.fromEntries(items.map(item => [item.sku, 10])));
+    expect(items.map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(1), 3]);
+    expect(result.units.find(u => u.sku === 'K24')?.slots[0]?.rack).toBe(2);
+  });
+
+  it('fills gift level 4 then 1 of the same rack and keeps shelves gift-only while gifts remain', () => {
+    const items = Array.from({ length: 21 }, (_, i) => row(`G${String(i).padStart(2, '0')}`, 'NFS Hydra Rose 5ml'));
+    const result = run([...items, row('LOW', 'Hydra Rose regular')], { LOW: 1 });
+    expect(items.slice(0, 10).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual(Array(10).fill(4));
+    expect(items.slice(10, 20).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual(Array(10).fill(1));
+    for (const shelf of result.shelves.values()) {
+      if (shelf.shelving === 4 || shelf.shelving === 1) expect(shelf.pieces.every(p => p.unit.name.includes('NFS'))).toBe(true);
+    }
+    expect(result.units.every(u => u.slots[0]?.rack === 1)).toBe(true);
+  });
+
+  it('allows low sell-out items to fill a gift shelf only after all gifts have been placed', () => {
+    const result = run([row('G1', 'GWP Hydra Rose'), row('G2', 'NFS Hydra Rose'), row('LOW', 'Hydra Rose retail'), row('FAST', 'Everyday Foundation')], { LOW: 1, FAST: 10 });
+    const giftShelf = result.shelves.get('D|A|R|1|4');
+    expect(giftShelf?.pieces.map(p => p.unit.sku)).toEqual(['G1', 'G2', 'LOW']);
+    expect(result.units.find(u => u.sku === 'FAST')?.slots[0]?.shelving).toBe(3);
+    expect(giftShelf?.pieces.every(p => p.unit.kind === 'Keranjang')).toBe(true);
+  });
+
+  it('keeps interleaved GWP/NFS of the same series adjacent', () => {
+    const result = run([row('A', 'GWP Hydra Rose 5ml'), row('B', 'NFS UV Shield 10ml'), row('C', 'NFS Hydra Rose 10ml'), row('D', 'GWP UV Shield 5ml')], {});
+    expect(result.shelves.get('D|A|R|1|4')?.pieces.map(p => p.unit.sku)).toEqual(['A', 'C', 'B', 'D']);
+    expect(productSeries('Wardah NFS Hydra Rose 5ml', 'Wardah')).toBe('hydra rose');
+  });
+});
