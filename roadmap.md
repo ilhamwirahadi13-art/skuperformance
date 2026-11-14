@@ -38,4 +38,4 @@
 - [x] Display and Promotion Display merged into one rack and one heatmap everywhere.
 - [x] Add manual day and replenishment divisors to relocation recommendations and verify calculations, exports, and device persistence.
 - [x] Fill all four levels of each rack before the next, group gift/low-selling series, and verify gift-only shelves with low-selling overflow.
-- [ ] Restrict fast-moving koli to shelves 3/2 and low-selling or gift baskets to 4/1; verify recommendations and exports.
+- [x] Restrict fast-moving koli to shelves 3/2 and low-selling or gift baskets to 4/1; verify recommendations and exports.
