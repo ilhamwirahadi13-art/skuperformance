@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comboResultRows, planComboPacking, productSeries } from '@/lib/combo-relocation';
+import { comboResultRows, missingRows, planComboPacking, productSeries } from '@/lib/combo-relocation';
 import { planKoli } from '@/lib/koli-plan';
 import { DEFAULT_RACK_CONFIG, layoutShelfCounts } from '@/lib/rack-capacity';
 import type { WarehouseRow } from '@/lib/warehouse';
@@ -20,6 +20,22 @@ function run(items: WarehouseRow[], needs: Record<string, number>) {
 }
 
 describe('Rack-first fill and gift series', () => {
+  it('takes out sell-out 0 then 1, retaining higher-selling baskets despite gift and series order', () => {
+    const layout = Array.from({ length: 12 }, (_, i) => ({ ...row(`S${i}`, i < 2 ? 'NFS A series' : 'Z retail', 1, 4), item_position: i + 1 }));
+    const summary = layout.map((item, i) => ({ ...item, qty: i }));
+    const packs = layout.map(item => ({ sku: item.sku, name: item.name, brand: item.brand, pcs_per_koli: 100 }));
+    const result = planComboPacking(layout, [], { koliSlots: planKoli(layout, summary, packs, 1), sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout) });
+    expect(result.after.map(slot => slot.sku).sort()).toEqual(layout.slice(2).map(item => item.sku).sort());
+    expect(missingRows(comboResultRows(result)).noShelf.map(item => [item.sku, item.comboQtyMonth])).toEqual([['S0', 0], ['S1', 1]]);
+  });
+  it('retains the six highest-selling koli SKUs when only six coordinates exist', () => {
+    const layout = Array.from({ length: 8 }, (_, i) => ({ ...row(`K${i}`, `K${i}`, 1, 3), item_position: i + 1 }));
+    const summary = layout.map((item, i) => ({ ...item, qty: 10 + i }));
+    const packs = layout.map(item => ({ sku: item.sku, name: item.name, brand: item.brand, pcs_per_koli: 10 }));
+    const result = planComboPacking(layout, [], { koliSlots: planKoli(layout, summary, packs, 1), sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: new Map([['D|A|R|1', 4]]) });
+    expect(result.after.map(slot => slot.sku)).toEqual(['K7', 'K6', 'K5', 'K4', 'K3', 'K2']);
+    expect(missingRows(comboResultRows(result)).noShelf.map(item => [item.sku, item.comboQtyMonth])).toEqual([['K0', 10], ['K1', 11]]);
+  });
   it('places 2 of the requested 4 koli in the first shelf remainder instead of skipping to a full-fit shelf', () => {
     const layout = [row('A', 'A', 1, 3), row('B', 'B', 1, 2)];
     const packs = layout.map(item => ({ sku: item.sku, name: item.name, brand: item.brand, pcs_per_koli: 10 }));
