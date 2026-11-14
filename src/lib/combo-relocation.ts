@@ -295,7 +295,8 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   sequence.push(...rest.filter(u => !u.active).sort((a, b) => b.qty - a.qty || a.sku.localeCompare(b.sku)));
   const kindOrder: Record<UnitKind, number> = { Koli: 0, Keranjang: 1, Lainnya: 2 };
   // Urutan stabil: koli dulu, lalu keranjang, lalu SKU tanpa isi koli; aktif sebelum yang tidak aktif; urutan kombinasi/picking dipertahankan.
-  const ordered = sequence.map((u, i) => ({ u, i })).sort((a, b) => Number(!a.u.active) - Number(!b.u.active) || kindOrder[a.u.kind] - kindOrder[b.u.kind] || a.i - b.i).map(x => x.u);
+  const sellOutPriority = (a: PackUnit, b: PackUnit) => Math.abs(b.sellOutMonth - a.sellOutMonth) > 1e-9 ? b.sellOutMonth - a.sellOutMonth : 0;
+  const ordered = sequence.map((u, i) => ({ u, i })).sort((a, b) => kindOrder[a.u.kind] - kindOrder[b.u.kind] || sellOutPriority(a.u, b.u) || Number(!a.u.active) - Number(!b.u.active) || a.i - b.i).map(x => x.u);
   const done = (u: PackUnit) => u.pieces.length > 0;
   const series = (u: PackUnit) => productSeries(u.name, u.brand);
   // Group gifts and basket/low-selling items by series, keeping higher sell out first within each series.
@@ -358,11 +359,27 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     shelf.koli += placed - piece.koli;
     piece.koli = placed; occupant.koli = placed;
   }
-  fillRacks(basketPhase, areaShelves, false);
-  fillRacks(basketPhase, aisleShelves, true);
+  // Admission precedes series/gift arrangement: low-selling gifts or an alphabetically
+  // earlier series must not displace higher-selling baskets when the aisle is full.
+  const admitted = new Set<PackUnit>();
+  const basketAreas = new Map<string, PackUnit[]>();
+  for (const unit of basketPhase) {
+    const key = aisleOf(unit);
+    const list = basketAreas.get(key) ?? []; list.push(unit); basketAreas.set(key, list);
+  }
+  for (const [key, list] of basketAreas) {
+    const capacity = targetShelves.filter(s => aisleOf(s) === key && [1, 2, 3, 4].includes(s.shelving) && s.fill !== 'Koli')
+      .reduce((sum, shelf) => sum + Math.max(0, MAX_KERANJANG_PER_SHELF - shelf.pieces.length), 0);
+    const baskets = list.filter(u => u.kind === 'Keranjang').sort((a, b) => b.sellOutMonth - a.sellOutMonth || a.sku.localeCompare(b.sku));
+    for (const unit of baskets.slice(0, capacity)) admitted.add(unit);
+    for (const unit of list.filter(u => u.kind !== 'Keranjang')) admitted.add(unit);
+  }
+  const admittedBaskets = basketPhase.filter(u => admitted.has(u));
+  fillRacks(admittedBaskets, areaShelves, false);
+  fillRacks(admittedBaskets, aisleShelves, true);
   for (const u of ordered) if (!done(u)) {
     u.outcome = 'Tidak mendapat ambalan';
-    u.reason = !areaShelves(u).length ? 'Merek tidak punya ambalan di lorong ini' : 'Tidak muat di satu ambalan mana pun di lorong ini';
+    u.reason = u.kind === 'Keranjang' && !admitted.has(u) ? 'Kapasitas zona penuh → takeout dari sell out terkecil' : !areaShelves(u).length ? 'Merek tidak punya ambalan di lorong ini' : 'Tidak muat di satu ambalan mana pun di lorong ini';
   }
 
   // Slot After: urutan item 1..n per ambalan sesuai urutan pengisian. SKU merek lain (filter merek) tetap di posisi Before.
@@ -490,7 +507,7 @@ export function missingRows(rows: ComboResultRow[]) {
     const seen = new Set<string>();
     return rows.filter(r => want(r) && !seen.has(`${r.sku}|${r.aisleKey}`) && seen.add(`${r.sku}|${r.aisleKey}`));
   };
-  return { noShelf: pick(r => r.kind === 'Tidak mendapat ambalan'), noSellOut: pick(r => !r.active) };
+  return { noShelf: pick(r => r.kind === 'Tidak mendapat ambalan').sort((a, b) => a.comboQtyMonth - b.comboQtyMonth || a.sku.localeCompare(b.sku)), noSellOut: pick(r => !r.active) };
 }
 
 /** Unduhan Excel: lembar "Tidak mendapat ambalan" dan "Tanpa sell out" (tidak ada di Kombinasi SKU maupun Ringkasan). */

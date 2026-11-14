@@ -70,7 +70,7 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
   const resultRows = useMemo(() => plan ? comboResultRows(plan) : [], [plan]);
   const overShelves = useMemo(() => new Set(resultRows.filter(r => r.shelfStatus === 'Tidak layak').map(r => r.shelfKey)).size, [resultRows]);
   const toBack = useMemo(() => (plan?.units ?? []).filter(u => u.outcome === 'Ke rak akhir').length, [plan]);
-  const unplaced = useMemo(() => resultRows.filter(r => r.kind === 'Tidak mendapat ambalan'), [resultRows]);
+  const unplaced = useMemo(() => missingRows(resultRows).noShelf, [resultRows]);
   const aisles = useMemo(() => [...new Set((layout ?? []).map(koliAisleKey))].sort(), [layout]);
   const shownResult = useMemo(() => aisle === 'all' ? resultRows : resultRows.filter(r => r.aisleKey === aisle), [resultRows, aisle]);
   const missing = useMemo(() => missingRows(shownResult), [shownResult]);

@@ -42,3 +42,4 @@
 - [x] Replace fixed shelf categories with all-level rack-first filling: all koli first, then low-selling/gift baskets; verify recommendations and exports.
 - [x] Fill first available shelf with as many requested koli as fit; record the remainder without splitting a SKU and verify results.
 - [x] Keep basket source qty undivided and prioritize space for every koli SKU before adding extra koli; verify shared recommendations and exports.
+- [x] Prioritize higher sell-out SKUs when space is insufficient; sort takeout from lowest sell out and verify placement and export.
