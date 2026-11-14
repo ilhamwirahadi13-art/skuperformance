@@ -158,8 +158,8 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     unit.kind = unitKind(unit.status);
     if (isGiftSku(unit.name)) {
       unit.status = 'Keranjang'; unit.kind = 'Keranjang'; unit.koli = 0;
-      unit.need = Math.ceil((daily.get(unit) ?? 0) - 1e-9);
     }
+    if (unit.kind === 'Keranjang') unit.need = Math.ceil(unit.sellOutMonth - 1e-9);
     unit.keranjang = unit.kind === 'Keranjang' ? 1 : 0;
   }
   const gift = (unit: PackUnit) => isGiftSku(unit.name);
@@ -214,7 +214,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const baseRow = (unit: PackUnit) => unit.before.reduce((best, row) => row.qty > best.qty ? row : best, unit.before[0]!);
   const probe = (unit: PackUnit, shelf: PackShelf, position: number, koli: number, filler = false): KoliSlot => ({
     ...baseRow(unit), zone: shelf.zone, side: shelf.side, rack: shelf.rack, shelving: shelf.shelving, item_position: position, qty: unit.qty,
-    coordinate: '', sellOut: unit.koli ? Math.round(unit.need * koli / unit.koli) : unit.need, sellOutDay: daily.get(unit) ?? 0, sellOutMonth: Math.round(unit.koli ? unit.sellOutMonth * koli / unit.koli : unit.sellOutMonth),
+    coordinate: '', sellOut: unit.kind === 'Koli' ? koli * (unit.pcsPerKoli ?? 0) : unit.need, sellOutDay: daily.get(unit) ?? 0, sellOutMonth: Math.round(unit.sellOutMonth),
     pcsPerKoli: unit.pcsPerKoli, koli, keranjang: filler ? 0 : unit.keranjang, status: filler ? 'Koli' : unit.status, area: null,
   });
   /** Panjang rak (cm) untuk `koli` koli unit ini di ambalan; null = tidak muat. */
@@ -237,17 +237,17 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     shelf.pieces.push({ unit, koli, ...(filler ? { filler } : {}) }); unit.pieces.push({ shelf: shelf.key, koli, ...(filler ? { filler } : {}) });
   };
   /**
-   * Satu SKU = satu koordinat: isi ambalan pertama sebanyak koli yang muat.
-   * Kebutuhan selebihnya dicatat, bukan mencari ambalan berikutnya yang muat seluruh kebutuhan.
+   * Satu SKU = satu koordinat: reserve one koli before allocating any extra quantities.
+   * Reduced quantities do not count as missing SKUs.
    */
   const placeIn = (unit: PackUnit, list: PackShelf[]) => {
     list = list.filter(shelf => unit.kind === 'Koli' || unit.kind === 'Lainnya' ? PICK_SHELVES.includes(shelf.shelving) : [1, 2, 3, 4].includes(shelf.shelving));
     if (unit.kind === 'Koli') {
       for (const shelf of list) {
         if ((shelf.fill && shelf.fill !== 'Koli') || shelf.pieces.length >= MAX_ITEMS_PER_SHELF) continue;
-        const n = koliFitting(unit, shelf, unit.koli);
+        const n = koliFitting(unit, shelf, 1);
         if (n <= 0) continue;
-        put(unit, shelf, n); unit.unplacedKoli = unit.koli - n;
+        put(unit, shelf, n);
         return true;
       }
       return false;
@@ -342,6 +342,22 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const basketPhase = ordered.filter(u => u.kind !== 'Koli');
   fillRacks(koliPhase, areaShelves, false);
   fillRacks(koliPhase, aisleShelves, true);
+  // Every eligible koli SKU gets a coordinate first. Top up only within that coordinate,
+  // so large sell-out needs cannot consume the space needed by later SKUs.
+  for (const unit of koliPhase) {
+    const piece = unit.pieces[0];
+    if (!piece) continue;
+    const shelf = shelves.get(piece.shelf);
+    const occupant = shelf?.pieces.find(p => p.unit === unit);
+    if (!shelf || !occupant) continue;
+    const originalWidth = widthFor(unit, shelf, piece.koli) ?? 0;
+    shelf.usedCm -= originalWidth;
+    const total = koliFitting(unit, shelf, unit.koli);
+    const placed = Math.max(piece.koli, total);
+    shelf.usedCm += widthFor(unit, shelf, placed) ?? originalWidth;
+    shelf.koli += placed - piece.koli;
+    piece.koli = placed; occupant.koli = placed;
+  }
   fillRacks(basketPhase, areaShelves, false);
   fillRacks(basketPhase, aisleShelves, true);
   for (const u of ordered) if (!done(u)) {
@@ -371,7 +387,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       const giftNote = gift(unit) ? ` · GWP / NJ / NFS per seri → ambalan ${unit.slots[0]?.shelving ?? '—'}` : '';
       const offRack = unit.before.some(r => !usableRack(r.location_type ?? 'D', r.rack)) ? ` · Before di luar rak ${DISPLAY_RACK_MIN}–${DISPLAY_RACK_MAX} → dipindah ke rak ${DISPLAY_RACK_MIN}–${DISPLAY_RACK_MAX}` : '';
       unit.outcome = mate ? 'Satu ambalan kombinasi' : fill && !same ? 'Mengisi sisa ambalan' : !unit.active ? same ? 'Tetap' : 'Ke rak akhir' : same ? 'Tetap' : 'Dipindah';
-      unit.reason = spareNote || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : gift(unit) ? 'GWP / NJ / NFS → keranjang di ambalan yang tersedia setelah kolian' : fill ? 'Pcs per koli belum diisi' : !unit.active ? 'Tidak ada di kombinasi / sell out → keranjang setelah kolian' : unit.kind === 'Koli' ? `${unit.koli} koli dalam satu ambalan` : 'Sell out per hari di bawah 80% isi koli → keranjang');
+      unit.reason = spareNote || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : gift(unit) ? 'GWP / NJ / NFS → keranjang di ambalan yang tersedia setelah kolian' : fill ? 'Pcs per koli belum diisi' : !unit.active ? 'Tidak ada di kombinasi / sell out → keranjang setelah kolian' : unit.kind === 'Koli' ? `${unit.pieces[0]?.koli ?? 0} koli dalam satu ambalan — semua SKU kebagian dahulu` : 'Keranjang — qty sumber utuh, tanpa pembagi hari/replenishment');
       unit.reason += fill && unit.reason !== 'Pcs per koli belum diisi' ? fill : '';
       unit.reason += lost + giftNote + offRack;
     } else if (!repack(unit)) {

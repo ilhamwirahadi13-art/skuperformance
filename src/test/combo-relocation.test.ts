@@ -50,13 +50,13 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     for (const shelf of result.shelves.values()) expect(shelf.pieces.length).toBeLessThanOrEqual(shelf.fill === 'Koli' ? 6 : 10);
   });
 
-  it('never splits a SKU over shelves: koli beyond one shelf are listed as not fitting', () => {
+  it('never splits a SKU over shelves and accepts fewer koli without marking the SKU missing', () => {
     // 26 × 18 × 16 cm di jarak bersih 37 cm: 190 ÷ 18 = 10 lajur × (60 ÷ 26 = 2) × (37 ÷ 16 = 2) = 40 koli per ambalan.
     const layout = [...racks(2), slot('A', 1, 3, 4)];
     expect(at(pack(layout, { A: 160 }), 'A').slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 40]]);
     const over = at(pack(layout, { A: 164 }), 'A');
     expect(over.slots.map(s => [s.coordinate, s.koli])).toEqual([['DAAL-1.3.1', 40]]);
-    expect(over.unplacedKoli).toBe(1);
+    expect(over.unplacedKoli).toBe(0);
   });
 
   it('uses 4 for koli after 3/2 fill up but never uses 1 even when empty', () => {
@@ -153,7 +153,7 @@ describe('Koli dari qty Kombinasi SKU', () => {
     const slots = planKoli([slot('A', 1, 3, 1), slot('B', 1, 3, 2)], comboSkuQtyRows(data, 'Semua PO'), [{ sku: 'A', pcs_per_koli: 25 }, { sku: 'B', pcs_per_koli: 12 }] as never);
     // 12.000 ÷ 30 = 400 pcs/hari = 16 koli → ÷ 4 shift = 100 pcs → 4 koli; 150 ÷ 30 = 5 pcs/hari < 80% isi 12 → keranjang, tidak dibagi 4.
     expect(slots[0]).toMatchObject({ status: 'Koli', koli: 4, sellOut: 100 });
-    expect(slots[1]).toMatchObject({ status: 'Keranjang', keranjang: 1, koli: 0, sellOut: 5 });
+    expect(slots[1]).toMatchObject({ status: 'Keranjang', keranjang: 1, koli: 0, sellOut: 150 });
   });
 });
 

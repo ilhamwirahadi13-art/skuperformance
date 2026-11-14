@@ -108,7 +108,7 @@ describe('sell out satu bulan', () => {
     expect(planKoliDays([slot('A', 1, 3, 50)], [sold('A', 4320)], [pack('A', 12)])[0]).toMatchObject({ sellOut: 36, koli: 3 });
     // 100 ÷ 30 = 4 pcs/hari, di bawah 80% isi koli (12) → keranjang berisi pcs per hari.
     const [basket] = planKoliDays([slot('B', 1, 3, 50)], [sold('B', 100)], [pack('B', 12)]);
-    expect(basket).toMatchObject({ sellOut: 4, keranjang: 1, status: 'Keranjang' });
+    expect(basket).toMatchObject({ sellOut: 100, keranjang: 1, status: 'Keranjang' });
   });
 });
 
