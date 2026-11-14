@@ -20,6 +20,20 @@ function run(items: WarehouseRow[], needs: Record<string, number>) {
 }
 
 describe('Rack-first fill and gift series', () => {
+  it('places 2 of the requested 4 koli in the first shelf remainder instead of skipping to a full-fit shelf', () => {
+    const layout = [row('A', 'A', 1, 3), row('B', 'B', 1, 2)];
+    const packs = layout.map(item => ({ sku: item.sku, name: item.name, brand: item.brand, pcs_per_koli: 10 }));
+    const koliSlots = planKoli(layout, layout.map(item => ({ ...item, qty: item.sku === 'A' ? 20 : 160 })), packs, 1);
+    const result = planComboPacking(layout, [{ key: 'AB', brand: 'Wardah', source: 'Afinitas', label: 'A + B', skus: ['A', 'B'], po: 10 }], {
+      koliSlots, sizes: layout.map(item => ({ sku: item.sku, name: item.name, brand: item.brand, length_cm: 60, width_cm: 47.5, height_cm: 30 })),
+      config: DEFAULT_RACK_CONFIG, layoutShelves: new Map([['D|A|R|1', 4]]),
+    });
+    const unit = result.units.find(u => u.sku === 'B');
+    expect(unit?.slots).toHaveLength(1);
+    expect(unit?.slots[0]).toMatchObject({ shelving: 3, koli: 2 });
+    expect(unit?.unplacedKoli).toBe(2);
+    expect(result.shelves.get('D|A|R|1|2')?.pieces).toHaveLength(0);
+  });
   it('fills koli at 3 then 2 then 4, never 1, before moving to the next rack', () => {
     const items = Array.from({ length: 25 }, (_, i) => row(`K${String(i).padStart(2, '0')}`, `K${i}`));
     const result = run(items, Object.fromEntries(items.map(item => [item.sku, 10])));

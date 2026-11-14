@@ -237,22 +237,20 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     shelf.pieces.push({ unit, koli, ...(filler ? { filler } : {}) }); unit.pieces.push({ shelf: shelf.key, koli, ...(filler ? { filler } : {}) });
   };
   /**
-   * Satu SKU = satu koordinat: semua koli SKU masuk ke satu ambalan (ambalan pertama yang masih muat).
-   * Kalau di ambalan kosong pun tidak muat, ambalan dengan ruang terbesar diisi sebanyak muat dan sisanya dicatat.
+   * Satu SKU = satu koordinat: isi ambalan pertama sebanyak koli yang muat.
+   * Kebutuhan selebihnya dicatat, bukan mencari ambalan berikutnya yang muat seluruh kebutuhan.
    */
   const placeIn = (unit: PackUnit, list: PackShelf[]) => {
     list = list.filter(shelf => unit.kind === 'Koli' || unit.kind === 'Lainnya' ? PICK_SHELVES.includes(shelf.shelving) : [1, 2, 3, 4].includes(shelf.shelving));
     if (unit.kind === 'Koli') {
-      let best: { shelf: PackShelf; n: number } | null = null;
       for (const shelf of list) {
         if ((shelf.fill && shelf.fill !== 'Koli') || shelf.pieces.length >= MAX_ITEMS_PER_SHELF) continue;
         const n = koliFitting(unit, shelf, unit.koli);
-        if (n === unit.koli) { put(unit, shelf, n); return true; }
-        if (n > (best?.n ?? 0)) best = { shelf, n };
+        if (n <= 0) continue;
+        put(unit, shelf, n); unit.unplacedKoli = unit.koli - n;
+        return true;
       }
-      if (!best) return false;
-      put(unit, best.shelf, best.n); unit.unplacedKoli = unit.koli - best.n;
-      return true;
+      return false;
     }
     // SKU tanpa isi koli mengisi sisa panjang ambalan koli (dihitung 1 koli); keranjang & SKU tanpa sell out di ambalan keranjang (maks. 10).
     const filler = unit.kind === 'Lainnya';
