@@ -40,4 +40,4 @@
 - [x] Fill all four levels of each rack before the next, group gift/low-selling series, and verify gift-only shelves with low-selling overflow.
 - [x] Restrict fast-moving koli to shelves 3/2 and low-selling or gift baskets to 4/1; verify recommendations and exports.
 - [x] Replace fixed shelf categories with all-level rack-first filling: all koli first, then low-selling/gift baskets; verify recommendations and exports.
-- [ ] Fill first available shelf with as many requested koli as fit; record the remainder without splitting a SKU and verify results.
+- [x] Fill first available shelf with as many requested koli as fit; record the remainder without splitting a SKU and verify results.
