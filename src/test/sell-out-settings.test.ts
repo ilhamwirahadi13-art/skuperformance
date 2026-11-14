@@ -26,6 +26,14 @@ describe('manual sell-out recommendation divisors', () => {
     expect(koliNeed(27, 25, 2)).toEqual({ status: 'Koli', koli: 1, keranjang: 0, pcs: 27 });
     expect(koliNeed(50, 25, 2)).toEqual({ status: 'Koli', koli: 2, keranjang: 0, pcs: 50 });
   });
+  it('keeps basket daily qty unchanged in After and exported results for every replenishment setting', () => {
+    const basketData = { ...data, sku: [{ ...data.sku[0], qty: 570 }] } as ComboDataset;
+    for (const replenishments of [1, 2, 4, 8]) {
+      const built = buildComboPlan({ layout: [row], data: basketData, scope: 'Semua PO', summaryRows: [], packs, sizes: [], config: DEFAULT_RACK_CONFIG, sellOutSettings: { days: 30, replenishments } });
+      expect(built.plan.units[0]).toMatchObject({ kind: 'Keranjang', need: 19 });
+      expect(comboResultRows(built.plan)[0]).toMatchObject({ comboQty: 19, koliStatus: 'Keranjang' });
+    }
+  });
   it('rejects zero, negative, fractional and non-finite divisors', () => {
     expect([0, -1, 1.5, Infinity, NaN].map(validSellOutDivisor)).toEqual([false, false, false, false, false]);
     expect(normalizeSellOutSettings({ days: 0, replenishments: -2 })).toEqual(DEFAULT_SELL_OUT_SETTINGS);
