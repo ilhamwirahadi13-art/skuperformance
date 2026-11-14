@@ -37,4 +37,4 @@
 - [x] Combo recommendation: max 10 keranjang per basket shelf. Kombinasi SKU restyled with the app's own design.
 - [x] Display and Promotion Display merged into one rack and one heatmap everywhere.
 - [x] Add manual day and replenishment divisors to relocation recommendations and verify calculations, exports, and device persistence.
-- [ ] Fill all four levels of each rack before the next, group gift/low-selling series, and verify gift-only shelves with low-selling overflow.
+- [x] Fill all four levels of each rack before the next, group gift/low-selling series, and verify gift-only shelves with low-selling overflow.
