@@ -41,4 +41,4 @@
 - [x] Restrict fast-moving koli to shelves 3/2 and low-selling or gift baskets to 4/1; verify recommendations and exports.
 - [x] Replace fixed shelf categories with all-level rack-first filling: all koli first, then low-selling/gift baskets; verify recommendations and exports.
 - [x] Fill first available shelf with as many requested koli as fit; record the remainder without splitting a SKU and verify results.
-- [ ] Keep basket source qty undivided and prioritize space for every koli SKU before adding extra koli; verify shared recommendations and exports.
+- [x] Keep basket source qty undivided and prioritize space for every koli SKU before adding extra koli; verify shared recommendations and exports.
