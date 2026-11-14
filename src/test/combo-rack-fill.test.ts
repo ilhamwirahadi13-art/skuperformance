@@ -20,11 +20,12 @@ function run(items: WarehouseRow[], needs: Record<string, number>) {
 }
 
 describe('Rack-first fill and gift series', () => {
-  it('fills 3 > 2 > 4 > 1 of rack 1 before any regular SKU goes to rack 2', () => {
+  it('places fast-moving koli only at 3 then 2 before moving to the next rack', () => {
     const items = Array.from({ length: 25 }, (_, i) => row(`K${String(i).padStart(2, '0')}`, `K${i}`));
     const result = run(items, Object.fromEntries(items.map(item => [item.sku, 10])));
-    expect(items.map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(1), 3]);
-    expect(result.units.find(u => u.sku === 'K24')?.slots[0]?.rack).toBe(2);
+    expect(items.slice(0, 24).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(3), ...Array(6).fill(2)]);
+    expect(result.units.find(u => u.sku === 'K12')?.slots[0]?.rack).toBe(2);
+    expect(result.units.find(u => u.sku === 'K24')?.outcome).toBe('Tidak mendapat ambalan');
   });
 
   it('fills gift level 4 then 1 of the same rack and keeps shelves gift-only while gifts remain', () => {
@@ -33,9 +34,10 @@ describe('Rack-first fill and gift series', () => {
     expect(items.slice(0, 10).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual(Array(10).fill(4));
     expect(items.slice(10, 20).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual(Array(10).fill(1));
     for (const shelf of result.shelves.values()) {
-      if (shelf.shelving === 4 || shelf.shelving === 1) expect(shelf.pieces.every(p => p.unit.name.includes('NFS'))).toBe(true);
+      if (shelf.rack === 1 && (shelf.shelving === 4 || shelf.shelving === 1)) expect(shelf.pieces.every(p => p.unit.name.includes('NFS'))).toBe(true);
     }
-    expect(result.units.every(u => u.slots[0]?.rack === 1)).toBe(true);
+    expect(result.units.find(u => u.sku === 'G20')?.slots[0]?.rack).toBe(2);
+    expect(result.units.filter(u => u.slots.length).every(u => [4, 1].includes(u.slots[0]?.shelving ?? 0))).toBe(true);
   });
 
   it('allows low sell-out items to fill a gift shelf only after all gifts have been placed', () => {
@@ -50,5 +52,23 @@ describe('Rack-first fill and gift series', () => {
     const result = run([row('A', 'GWP Hydra Rose 5ml'), row('B', 'NFS UV Shield 10ml'), row('C', 'NFS Hydra Rose 10ml'), row('D', 'GWP UV Shield 5ml')], {});
     expect(result.shelves.get('D|A|R|1|4')?.pieces.map(p => p.unit.sku)).toEqual(['A', 'C', 'B', 'D']);
     expect(productSeries('Wardah NFS Hydra Rose 5ml', 'Wardah')).toBe('hydra rose');
+  });
+
+  it('uses baskets for NFS/GWP even when their daily sell out qualifies for koli', () => {
+    const result = run([row('GIFT', 'GWP Hydra Rose')], { GIFT: 100 });
+    const unit = result.units.find(u => u.sku === 'GIFT');
+    expect(unit?.kind).toBe('Keranjang');
+    expect(unit?.koli).toBe(0);
+    expect(unit?.need).toBe(100);
+    expect(unit?.slots[0]?.shelving).toBe(4);
+    expect(unit?.slots[0]?.sellOut).toBe(100);
+  });
+
+  it('does not overflow low-selling baskets into 3/2 when 4/1 are full', () => {
+    const items = Array.from({ length: 41 }, (_, i) => row(`LOW${String(i).padStart(2, '0')}`, 'Low retail'));
+    const result = run(items, Object.fromEntries(items.map(item => [item.sku, 1])));
+    expect(result.after).toHaveLength(40);
+    expect(result.after.every(slot => [4, 1].includes(slot.shelving) && slot.status === 'Keranjang')).toBe(true);
+    expect(result.units.find(u => u.sku === 'LOW40')?.outcome).toBe('Tidak mendapat ambalan');
   });
 });

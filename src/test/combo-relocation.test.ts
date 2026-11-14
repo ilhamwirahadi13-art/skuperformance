@@ -59,11 +59,11 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     expect(over.unplacedKoli).toBe(1);
   });
 
-  it('uses ambalan 3 > 2 > 4 > 1 in that order once each shelf has 6 SKUs', () => {
+  it('keeps koli on 3/2 and reports overflow even if 4/1 have space', () => {
     const skus = Array.from({ length: 24 }, (_, i) => `K${String(i).padStart(2, '0')}`);
     const layout = [...racks(1), ...skus.map((sku, i) => slot(sku, 1, 1, 4 + i))];
     const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 1])));
-    expect(skus.map(sku => at(result, sku).slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(1)]);
+    expect(skus.map(sku => at(result, sku).slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(12).fill(undefined)]);
   });
 
   it('puts at most 10 low-selling keranjang on ambalan 4, the 11th goes to ambalan 1 of the same rack', () => {
@@ -84,19 +84,19 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     expect(at(result, 'B').slots[0]?.coordinate).toBe('DAAL-1.4.1');
   });
 
-  it('counts SKUs without sell out as keranjang and fills every available level of a rack before the next', () => {
+  it('counts SKUs without sell out as keranjang and fills only 4/1 before the next rack', () => {
     const result = pack([...racks(2), slot('A', 2, 1, 4)], { A: 1 });
     expect(at(result, 'A').slots[0]?.coordinate).toBe('DAAL-1.3.1');
     expect(at(result, 'F111')).toMatchObject({ status: 'Tanpa sell out', kind: 'Keranjang', keranjang: 1 });
-    // 24 low-selling baskets: rack 1 level 4 (10), 1 (10), 2 (4); rack 2 remains empty.
+    // 24 baskets: rack 1 level 4 (10), 1 (10), then rack 2 level 4 (4).
     const counts = Object.fromEntries([...result.shelves.values()].map(s => [s.key, s.pieces.length]));
-    expect(counts).toMatchObject({ 'D|A|L|1|3': 1, 'D|A|L|1|2': 4, 'D|A|L|2|3': 0, 'D|A|L|2|2': 0, 'D|A|L|1|4': 10, 'D|A|L|1|1': 10 });
+    expect(counts).toMatchObject({ 'D|A|L|1|3': 1, 'D|A|L|1|2': 0, 'D|A|L|2|3': 0, 'D|A|L|2|2': 0, 'D|A|L|1|4': 10, 'D|A|L|1|1': 10, 'D|A|L|2|4': 4 });
   });
 
   it('gives every SKU a coordinate in its zone: a SKU whose brand shelves are full takes the nearest free position in the aisle', () => {
     const layout = [...racks(1), slot('Z', 1, 3, 4, 'Emina')];
     const result = pack(layout, {});
-    expect(at(result, 'Z').slots[0]?.coordinate).toBe('DAAL-1.3.1');
+    expect(at(result, 'Z').slots[0]?.coordinate).toBe('DAAL-1.1.3');
     expect(result.units.every(u => u.slots.length > 0)).toBe(true);
   });
 
@@ -183,7 +183,7 @@ describe('Urutan rak Fast Moving', () => {
   const bothSides = (from: number, to: number, brand: string) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
     .flatMap(rack => ['L', 'R'].flatMap(side => [1, 2, 3, 4].map(shelving => sided(`F-${brand}-${rack}${side}${shelving}`, rack, side, brand, shelving))));
 
-  it('fills ambalan 3 then 2 then 4 of rack 1 on both sides R and L before moving to rack 2', () => {
+  it('fills koli at 3 then 2 of rack 1 on both sides R and L before moving to rack 2', () => {
     const skus = Array.from({ length: 25 }, (_, i) => `K${String(i).padStart(2, '0')}`);
     const layout = [...bothSides(1, 2, 'Wardah'), ...skus.map(sku => sided(sku, 2, 'L'))];
     const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 1])));
@@ -192,7 +192,7 @@ describe('Urutan rak Fast Moving', () => {
     expect(skus.slice(6, 12).map(where)).toEqual(Array(6).fill('L1.3'));
     expect(skus.slice(12, 18).map(where)).toEqual(Array(6).fill('R1.2'));
     expect(skus.slice(18, 24).map(where)).toEqual(Array(6).fill('L1.2'));
-    expect(where('K24')).toBe('R1.4');
+    expect(where('K24')).toBe('R2.3');
   });
 
   it('puts fast movers of different brands on neighbouring racks, slow ones further back within the brand', () => {
@@ -226,9 +226,9 @@ describe('Rak Display yang berfungsi hanya 1–10', () => {
 describe('Excel SKU tanpa ambalan / sell out', () => {
   it('lists SKUs without a shelf and SKUs without sell out, one row per SKU per zone', async () => {
     const { comboResultRows, missingRows } = await import('@/lib/combo-relocation');
-    // Satu ambalan saja (rak 1 ambalan 3): 10 keranjang muat, sisanya tidak mendapat ambalan.
+    // Satu ambalan keranjang saja (rak 1 ambalan 4): 10 muat, sisanya tidak mendapat ambalan.
     const skus = Array.from({ length: 12 }, (_, i) => `N${i + 1}`);
-    const layout = skus.map((sku, i) => slot(sku, 1, 3, i + 1));
+    const layout = skus.map((sku, i) => slot(sku, 1, 4, i + 1));
     const qty = [{ ...slot('N1', 0, 0, 0), qty: 0 }];
     const koliSlots = planKoli(layout, qty, [] as never, 1);
     const result = planComboPacking(layout, [], { koliSlots, sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout), active: new Set(['N1']) });
