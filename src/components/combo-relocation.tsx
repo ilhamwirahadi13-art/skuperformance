@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Download, Search, Shuffle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SellOutControls } from '@/components/sell-out-controls';
+import { useSellOutSettings } from '@/hooks/use-sell-out-settings';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildComboPlan, comboResultRows, downloadComboMovesCsv, downloadComboResultCsv, downloadMissingExcel, missingRows, type GroupStatus } from '@/lib/combo-relocation';
 import { ComboRelocationHeatmap } from '@/components/combo-relocation-heatmap';
@@ -27,6 +29,7 @@ function Pager({ page, count, total, onPage }: { page: number; count: number; to
 
 /** Rekomendasi perpindahan SKU di Ringkasan: kombinasi yang sering dipicking bersama disatukan dalam satu ambalan Layout Gudang (simulasi). */
 export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly = false }: { summaryRows?: WarehouseRow[]; heatmapOnly?: boolean }) {
+  const { settings, save } = useSellOutSettings();
   // Di Layout Gudang hanya heatmap hasil yang tampil; sell out Ringkasan dibaca sendiri (hanya baca).
   const [ownSummary, setOwnSummary] = useState<WarehouseRow[]>([]);
   const summaryRows = givenSummary ?? ownSummary;
@@ -60,7 +63,7 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
   }, []);
 
   const brands = useMemo(() => data ? brandOptions(data).filter(b => b !== 'Semua brand') : [], [data]);
-  const built = useMemo(() => layout && data ? buildComboPlan({ layout, data, scope, brand, summaryRows, packs, sizes, config: rackConfig }) : null, [layout, data, scope, brand, summaryRows, packs, sizes, rackConfig]);
+  const built = useMemo(() => layout && data ? buildComboPlan({ layout, data, scope, brand, summaryRows, packs, sizes, config: rackConfig, sellOutSettings: settings }) : null, [layout, data, scope, brand, summaryRows, packs, sizes, rackConfig, settings]);
   const plan = built?.plan ?? null;
   const koliSlots = built?.koliSlots ?? [];
   const layoutShelves = built?.layoutShelves ?? new Map<string, number>();
@@ -100,6 +103,7 @@ export function ComboRelocationSection({ summaryRows: givenSummary, heatmapOnly 
         </div>
       </div>
 
+      <SellOutControls settings={settings} onApply={value => { save(value); setSelectedShelf(null); setPage(1); }} />
       {failed && <p className="py-8 text-center text-sm text-muted-foreground">Data Layout Gudang atau Kombinasi SKU gagal dimuat. Muat ulang halaman.</p>}
       {!failed && !plan && <p className="py-8 text-center text-sm text-muted-foreground">Memuat Kombinasi SKU dan Layout Gudang…</p>}
       {plan && !layout?.length && <p className="py-8 text-center text-sm text-muted-foreground">Layout Gudang masih kosong. Unggah data di tab Layout Gudang agar posisi rak bisa dibaca.</p>}

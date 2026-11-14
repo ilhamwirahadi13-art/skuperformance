@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { SellOutControls } from '@/components/sell-out-controls';
+import { useSellOutSettings } from '@/hooks/use-sell-out-settings';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RackReviewSection } from '@/components/rack-review';
 import { buildComboPlan, comboSkuQtyRows } from '@/lib/combo-relocation';
@@ -22,6 +24,7 @@ type View = 'before' | 'after';
  * Before = posisi Layout Gudang saat ini, After = posisi hasil rekomendasi Kombinasi SKU; angka = pcs dipicking. Hanya baca.
  */
 export function PickingHeatmapSection({ rows, fullDataset }: { rows: WarehouseRow[]; fullDataset: WarehouseRow[] }) {
+  const { settings, save } = useSellOutSettings();
   const [data, setData] = useState<ComboDataset | null>(null);
   const [failed, setFailed] = useState(false);
   const [scope, setScope] = useState<string>('Semua PO');
@@ -41,7 +44,7 @@ export function PickingHeatmapSection({ rows, fullDataset }: { rows: WarehouseRo
 
   const picked = useMemo(() => new Map(data ? comboSkuQtyRows(data, scope).map(row => [row.sku, row.qty]) : []), [data, scope]);
   const before = useMemo(() => ({ full: pickingRows(fullDataset, picked), shown: pickingRows(rows, picked, fullDataset) }), [fullDataset, rows, picked]);
-  const plan = useMemo(() => data && fullDataset.length ? buildComboPlan({ layout: fullDataset, data, scope, summaryRows: summary, packs, sizes, config: rackConfig }).plan : null, [data, fullDataset, scope, summary, packs, sizes, rackConfig]);
+  const plan = useMemo(() => data && fullDataset.length ? buildComboPlan({ layout: fullDataset, data, scope, summaryRows: summary, packs, sizes, config: rackConfig, sellOutSettings: settings }).plan : null, [data, fullDataset, scope, summary, packs, sizes, rackConfig, settings]);
   const after = useMemo(() => plan ? pickingAfterRows(plan.after, rows, picked) : null, [plan, rows, picked]);
   const diff = useMemo(() => {
     if (!plan || !after) return null;
@@ -69,6 +72,7 @@ export function PickingHeatmapSection({ rows, fullDataset }: { rows: WarehouseRo
           <div className="space-y-2"><p className="text-xs font-medium">Cakupan PO</p><Select value={scope} onValueChange={setScope}><SelectTrigger className="w-40 bg-card text-xs" aria-label="Cakupan PO picking"><SelectValue /></SelectTrigger><SelectContent>{SCOPES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
         </div>
       </div>
+      <SellOutControls settings={settings} onApply={save} />
       {diff && <div className="metrics mb-6">
         {[
           { label: 'SKU berpindah', value: number(diff.moved), foot: 'Posisi After berbeda dari Layout Gudang' },
