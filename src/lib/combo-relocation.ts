@@ -158,7 +158,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     unit.kind = unitKind(unit.status);
     if (isGiftSku(unit.name)) {
       unit.status = 'Keranjang'; unit.kind = 'Keranjang'; unit.koli = 0;
-      unit.need = Math.ceil(daily.get(unit) ?? 0);
+      unit.need = Math.ceil((daily.get(unit) ?? 0) - 1e-9);
     }
     unit.keranjang = unit.kind === 'Keranjang' ? 1 : 0;
   }

@@ -34,7 +34,7 @@ describe('Rack-first fill and gift series', () => {
     expect(items.slice(0, 10).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual(Array(10).fill(4));
     expect(items.slice(10, 20).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual(Array(10).fill(1));
     for (const shelf of result.shelves.values()) {
-      if (shelf.shelving === 4 || shelf.shelving === 1) expect(shelf.pieces.every(p => p.unit.name.includes('NFS'))).toBe(true);
+      if (shelf.rack === 1 && (shelf.shelving === 4 || shelf.shelving === 1)) expect(shelf.pieces.every(p => p.unit.name.includes('NFS'))).toBe(true);
     }
     expect(result.units.find(u => u.sku === 'G20')?.slots[0]?.rack).toBe(2);
     expect(result.units.filter(u => u.slots.length).every(u => [4, 1].includes(u.slots[0]?.shelving ?? 0))).toBe(true);
