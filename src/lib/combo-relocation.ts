@@ -71,10 +71,14 @@ export const DISPLAY_RACK_MIN = 1, DISPLAY_RACK_MAX = 10;
 export const usableRack = (location_type: string, rack: number) => physicalLocation(location_type) !== 'D' || (rack >= DISPLAY_RACK_MIN && rack <= DISPLAY_RACK_MAX);
 /** GWP / NJ / NFS (gift, not for sale) diprioritaskan ke ambalan 4. */
 export const isGiftSku = (name: string) => /\b(GWP|NJ|NFS)\b|not\s+for\s+sale/i.test(name);
-/** Tahap pengisian SKU biasa: ambalan 3 & 2 (rak demi rak, R & L) → ambalan 4 → ambalan 1. */
-const regularTier = (shelving: number) => shelving === 3 || shelving === 2 ? 0 : shelving === 4 ? 1 : shelving === 1 ? 2 : 3 + shelving;
-/** Tahap pengisian GWP / NJ / NFS: ambalan 4 → 1 → 2 → 3. */
-const giftTier = (shelving: number) => shelving === 4 ? 0 : shelving === 1 ? 1 : shelving === 2 ? 2 : shelving === 3 ? 3 : 4 + shelving;
+/** Series inferred from the product name; ignore gift markers, pack sizes and shade numbers. */
+export function productSeries(name: string, brand: string) {
+  const clean = norm(name).replace(/\b(gwp|nj|nfs)\b|not\s+for\s+sale/gi, ' ')
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:ml|gr|g|pcs|pc)\b/gi, ' ')
+    .replace(/\b\d+\b/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, ' ');
+  const brandWords = new Set(norm(brand).split(/\s+/));
+  return clean.split(/\s+/).filter(word => word && !brandWords.has(word)).slice(0, 3).join(' ');
+}
 
 /**
  * Titik temu Fast Moving per lorong. Lorong satu merek: null (mulai rak 1). Lorong multi-merek: batas antara dua blok
@@ -85,7 +89,9 @@ export function fastMeetingPoint(rackOwners: [number, string][], volume: (brand:
   const seq = rackOwners.filter(([rack]) => rack > 0).sort((a, b) => a[0] - b[0]);
   let best: number | null = null, score = -1;
   for (let i = 0; i + 1 < seq.length; i++) {
-    const [rackA, brandA] = seq[i]!, [rackB, brandB] = seq[i + 1]!;
+    const current = seq[i], next = seq[i + 1];
+    if (!current || !next) continue;
+    const [rackA, brandA] = current, [rackB, brandB] = next;
     if (brandA === brandB) continue;
     const s = volume(brandA) + volume(brandB);
     if (s > score) { score = s; best = (rackA + rackB) / 2; }
@@ -105,8 +111,8 @@ export type PackOptions = {
  * Rekomendasi penempatan (simulasi). Layout Gudang hanya dipakai untuk Before dan untuk tahu rak/ambalan mana
  * milik merek apa; posisi After disusun ulang menurut kebutuhan koli:
  * - satu SKU hanya satu koordinat per lorong (semua kolinya dalam satu ambalan; yang tidak muat di ambalan mana pun dicatat);
- * - ambalan 3 & 2 satu rak dulu (3 R → 3 L → 2 R → 2 L) sampai penuh, baru rak berikutnya mulai dari titik temu Fast Moving
- *   antar merek; setelah itu ambalan 4, lalu ambalan 1; GWP / NJ / NFS diprioritaskan ke ambalan 4;
+ * - isi seluruh ambalan satu rak sebelum rak berikutnya: 3 R/L → 2 R/L → 4 R/L → 1 R/L;
+ *   GWP / NJ / NFS dan sell out rendah mengutamakan ambalan 4 dan 1, dikelompokkan per seri;
  * - kombinasi (PO terbesar dulu) diisi berdampingan, lalu SKU aktif lain (paling sering dipicking dulu),
  *   terakhir SKU tanpa kombinasi / sell out (dihitung keranjang) sehingga berada di rak paling akhir;
  * - koli dan keranjang tidak dicampur; ambalan merek sendiri dulu, lalu ambalan lain di lorong dan jenis lokasi yang sama
@@ -179,13 +185,13 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     return point == null ? shelf.rack : Math.abs(shelf.rack - point);
   };
   /**
-   * Urutan pengisian SKU biasa: ambalan 3 & 2 satu rak dulu (3 R → 3 L → 2 R → 2 L) sampai penuh, baru rak berikutnya
-   * (mulai dari titik Fast Moving, menjauh ke belakang); setelah semua ambalan 3 & 2 penuh → ambalan 4, lalu ambalan 1.
-   * GWP / NJ / NFS memakai urutan ambalan 4 → 1 → 2 → 3.
+   * Rack first, then shelf 3 → 2 → 4 → 1, R and L at each level.
+   * Gifts use 4 → 1 → 2 → 3 within the current rack, never skipping an available rack.
    */
-  const orderBy = (tier: (shelving: number) => number) => (a: PackShelf, b: PackShelf) =>
-    tier(a.shelving) - tier(b.shelving) || rackRank(a) - rackRank(b) || a.rack - b.rack || pickShelfRank(a.shelving) - pickShelfRank(b.shelving) || sideRank(a.side) - sideRank(b.side) || a.side.localeCompare(b.side);
-  const regularOrder = orderBy(regularTier), giftOrder = orderBy(giftTier);
+  const giftShelfRank = (level: number) => [4, 1, 2, 3].indexOf(level) < 0 ? 4 + level : [4, 1, 2, 3].indexOf(level);
+  const orderBy = (levelRank: (shelving: number) => number) => (a: PackShelf, b: PackShelf) =>
+    rackRank(a) - rackRank(b) || a.rack - b.rack || levelRank(a.shelving) - levelRank(b.shelving) || sideRank(a.side) - sideRank(b.side) || a.side.localeCompare(b.side);
+  const regularOrder = orderBy(pickShelfRank), giftOrder = orderBy(giftShelfRank);
   const orderFor = (unit: PackUnit) => gift(unit) ? giftOrder : regularOrder;
 
   const repack = (unit: PackUnit) => !brandOnly || norm(unit.brand) === brandOnly;
@@ -289,14 +295,49 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   // Urutan stabil: koli dulu, lalu keranjang, lalu SKU tanpa isi koli; aktif sebelum yang tidak aktif; urutan kombinasi/picking dipertahankan.
   const ordered = sequence.map((u, i) => ({ u, i })).sort((a, b) => Number(!a.u.active) - Number(!b.u.active) || kindOrder[a.u.kind] - kindOrder[b.u.kind] || a.i - b.i).map(x => x.u);
   const done = (u: PackUnit) => u.pieces.length > 0;
-  // 1) GWP / NJ / NFS lebih dulu mengambil ambalan 4 di area mereknya.
-  for (const u of ordered) if (gift(u)) placeIn(u, areaShelves(u).filter(s => s.shelving === 4));
-  // 2) SKU biasa di area mereknya: ambalan 3 & 2 rak demi rak → 4 → 1.
-  for (const u of ordered) if (!gift(u)) placeIn(u, areaShelves(u));
-  // 3) GWP / NJ / NFS yang belum dapat ambalan 4: ambalan 1 → 2 → 3 di area mereknya.
-  for (const u of ordered) if (gift(u) && !done(u)) placeIn(u, areaShelves(u));
-  // 4) Agar semua SKU tetap masuk lorongnya: ambalan merek lain yang masih kosong / punya ruang di lorong yang sama.
-  for (const u of ordered) if (!done(u) && placeIn(u, aisleShelves(u))) u.reason = 'Ambalan merek sendiri penuh → posisi kosong terdekat di lorong yang sama';
+  const series = (u: PackUnit) => productSeries(u.name, u.brand);
+  // Group gifts and basket/low-selling items by series, keeping higher sell out first within each series.
+  const seriesOrder = (a: PackUnit, b: PackUnit) => norm(a.brand).localeCompare(norm(b.brand)) || Number(!a.active) - Number(!b.active) || series(a).localeCompare(series(b)) || (daily.get(b) ?? 0) - (daily.get(a) ?? 0) || a.sku.localeCompare(b.sku);
+  const gifts = ordered.filter(gift).sort(seriesOrder);
+  const regular = [...ordered.filter(u => !gift(u) && u.kind === 'Koli'), ...ordered.filter(u => !gift(u) && u.kind !== 'Koli').sort(seriesOrder)];
+  const fillRacks = (candidates: (unit: PackUnit) => PackShelf[], fallback: boolean) => {
+    const areas = new Map<string, PackUnit[]>();
+    for (const u of ordered) {
+      const key = fallback ? aisleOf(u) : `${aisleOf(u)}|${norm(u.brand)}`;
+      const list = areas.get(key) ?? []; list.push(u); areas.set(key, list);
+    }
+    for (const areaUnits of areas.values()) {
+      const members = new Set(areaUnits);
+      const areaGifts = gifts.filter(u => members.has(u)), areaRegular = regular.filter(u => members.has(u));
+      const racksInArea = [...new Set(areaUnits.flatMap(u => candidates(u)))].sort(regularOrder);
+      const rackKeys = [...new Set(racksInArea.map(s => s.rack))];
+      for (const rack of rackKeys) {
+        const listFor = (u: PackUnit) => candidates(u).filter(s => s.rack === rack);
+        const place = (u: PackUnit, list: PackShelf[]) => {
+          if (done(u) || !placeIn(u, list)) return;
+          if (fallback) u.reason = 'Ambalan merek sendiri penuh → posisi kosong terdekat di lorong yang sama';
+        };
+        for (const u of areaGifts) {
+          // Keep a series together on an already opened gift shelf of the same preferred level.
+          const list = listFor(u).sort((a, b) => giftShelfRank(a.shelving) - giftShelfRank(b.shelving) ||
+            Number(!a.pieces.some(p => gift(p.unit) && series(p.unit) === series(u))) - Number(!b.pieces.some(p => gift(p.unit) && series(p.unit) === series(u))) || giftOrder(a, b));
+          place(u, list);
+        }
+        const giftsRemaining = areaGifts.some(u => !done(u));
+        for (const u of areaRegular) {
+          const list = listFor(u).filter(s => {
+            if (!s.pieces.some(p => gift(p.unit))) return true;
+            // Gift shelves stay gift-only until gifts run out; only low-selling baskets may fill the remainder.
+            return !giftsRemaining && u.kind === 'Keranjang';
+          }).sort(u.kind === 'Keranjang' ? giftOrder : regularOrder);
+          place(u, list);
+        }
+      }
+    }
+  };
+  fillRacks(areaShelves, false);
+  // A second pass only uses spare capacity in the same physical aisle, never moving an already placed SKU.
+  fillRacks(aisleShelves, true);
   for (const u of ordered) if (!done(u)) {
     u.outcome = 'Tidak mendapat ambalan';
     u.reason = !areaShelves(u).length ? 'Merek tidak punya ambalan di lorong ini' : 'Tidak muat di satu ambalan mana pun di lorong ini';
@@ -321,7 +362,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
       const spareNote = unit.reason.startsWith('Ambalan merek sendiri penuh') ? unit.reason : '';
       const fill = unit.pieces.some(p => p.filler) ? ' · mengisi sisa ambalan koli (dihitung 1 koli)' : '';
       const lost = unit.unplacedKoli ? ` · ${unit.unplacedKoli} koli tidak muat dalam satu ambalan` : '';
-      const giftNote = gift(unit) ? ' · GWP / NJ / NFS → ambalan 4' : '';
+      const giftNote = gift(unit) ? ` · GWP / NJ / NFS per seri → ambalan ${unit.slots[0]?.shelving ?? '—'}` : '';
       const offRack = unit.before.some(r => !usableRack(r.location_type ?? 'D', r.rack)) ? ` · Before di luar rak ${DISPLAY_RACK_MIN}–${DISPLAY_RACK_MAX} → dipindah ke rak ${DISPLAY_RACK_MIN}–${DISPLAY_RACK_MAX}` : '';
       unit.outcome = mate ? 'Satu ambalan kombinasi' : fill && !same ? 'Mengisi sisa ambalan' : !unit.active ? same ? 'Tetap' : 'Ke rak akhir' : same ? 'Tetap' : 'Dipindah';
       unit.reason = spareNote || (mate ? `Berdampingan dengan kombinasi ${unit.group}` : fill ? 'Pcs per koli belum diisi' : !unit.active ? 'Tidak ada di kombinasi / sell out → keranjang di rak paling akhir' : unit.kind === 'Koli' ? `${unit.koli} koli dalam satu ambalan` : 'Sell out per hari di bawah 80% isi koli → keranjang');

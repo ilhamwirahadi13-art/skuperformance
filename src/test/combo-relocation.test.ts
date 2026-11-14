@@ -66,14 +66,14 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     expect(skus.map(sku => at(result, sku).slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(1)]);
   });
 
-  it('puts at most 10 keranjang on one shelf, the 11th goes to ambalan 2 of the same rack', () => {
+  it('puts at most 10 low-selling keranjang on ambalan 4, the 11th goes to ambalan 1 of the same rack', () => {
     const skus = Array.from({ length: 11 }, (_, i) => `B${String(i).padStart(2, '0')}`);
     const layout = [...racks(2), ...skus.map((sku, i) => slot(sku, 2, 1, 4 + i))];
     // 5 pcs per hari di bawah 80% isi koli 12 = keranjang.
     const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 5])), [], Object.fromEntries(skus.map(sku => [sku, 12])));
-    expect(skus.slice(0, 10).every(sku => at(result, sku).slots[0]?.coordinate.startsWith('DAAL-1.3.'))).toBe(true);
-    expect(at(result, 'B09').slots[0]?.coordinate).toBe('DAAL-1.3.10');
-    expect(at(result, 'B10').slots[0]?.coordinate).toBe('DAAL-1.2.1');
+    expect(skus.slice(0, 10).every(sku => at(result, sku).slots[0]?.coordinate.startsWith('DAAL-1.4.'))).toBe(true);
+    expect(at(result, 'B09').slots[0]?.coordinate).toBe('DAAL-1.4.10');
+    expect(at(result, 'B10').slots[0]?.coordinate).toBe('DAAL-1.1.1');
   });
 
   it('never mixes koli and keranjang on one shelf', () => {
@@ -81,22 +81,22 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     const result = pack(layout, { K: 2, B: 5 }, [], { K: 1, B: 12 });
     expect(at(result, 'B').status).toBe('Keranjang');
     expect(at(result, 'K').slots[0]?.coordinate).toBe('DAAL-1.3.1');
-    expect(at(result, 'B').slots[0]?.coordinate).toBe('DAAL-1.2.1');
+    expect(at(result, 'B').slots[0]?.coordinate).toBe('DAAL-1.4.1');
   });
 
-  it('counts SKUs without sell out as keranjang (10 per shelf) and fills ambalan 3 & 2 of a rack before the next rack', () => {
+  it('counts SKUs without sell out as keranjang and fills every available level of a rack before the next', () => {
     const result = pack([...racks(2), slot('A', 2, 1, 4)], { A: 1 });
     expect(at(result, 'A').slots[0]?.coordinate).toBe('DAAL-1.3.1');
     expect(at(result, 'F111')).toMatchObject({ status: 'Tanpa sell out', kind: 'Keranjang', keranjang: 1 });
-    // 24 SKU tanpa sell out: rak 1 ambalan 2 (10), lalu rak 2 ambalan 3 (10) dan 2 (4); ambalan 4 dan 1 belum dipakai.
+    // 24 low-selling baskets: rack 1 level 4 (10), 1 (10), 2 (4); rack 2 remains empty.
     const counts = Object.fromEntries([...result.shelves.values()].map(s => [s.key, s.pieces.length]));
-    expect(counts).toMatchObject({ 'D|A|L|1|3': 1, 'D|A|L|1|2': 10, 'D|A|L|2|3': 10, 'D|A|L|2|2': 4, 'D|A|L|1|4': 0, 'D|A|L|1|1': 0 });
+    expect(counts).toMatchObject({ 'D|A|L|1|3': 1, 'D|A|L|1|2': 4, 'D|A|L|2|3': 0, 'D|A|L|2|2': 0, 'D|A|L|1|4': 10, 'D|A|L|1|1': 10 });
   });
 
   it('gives every SKU a coordinate in its zone: a SKU whose brand shelves are full takes the nearest free position in the aisle', () => {
     const layout = [...racks(1), slot('Z', 1, 3, 4, 'Emina')];
     const result = pack(layout, {});
-    expect(at(result, 'Z').slots[0]?.coordinate).toBe('DAAL-1.2.3');
+    expect(at(result, 'Z').slots[0]?.coordinate).toBe('DAAL-1.3.1');
     expect(result.units.every(u => u.slots.length > 0)).toBe(true);
   });
 
@@ -183,7 +183,7 @@ describe('Urutan rak Fast Moving', () => {
   const bothSides = (from: number, to: number, brand: string) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
     .flatMap(rack => ['L', 'R'].flatMap(side => [1, 2, 3, 4].map(shelving => sided(`F-${brand}-${rack}${side}${shelving}`, rack, side, brand, shelving))));
 
-  it('fills ambalan 3 then 2 of rack 1 on both sides R and L before moving to rack 2', () => {
+  it('fills ambalan 3 then 2 then 4 of rack 1 on both sides R and L before moving to rack 2', () => {
     const skus = Array.from({ length: 25 }, (_, i) => `K${String(i).padStart(2, '0')}`);
     const layout = [...bothSides(1, 2, 'Wardah'), ...skus.map(sku => sided(sku, 2, 'L'))];
     const result = pack(layout, Object.fromEntries(skus.map(sku => [sku, 1])));
@@ -192,7 +192,7 @@ describe('Urutan rak Fast Moving', () => {
     expect(skus.slice(6, 12).map(where)).toEqual(Array(6).fill('L1.3'));
     expect(skus.slice(12, 18).map(where)).toEqual(Array(6).fill('R1.2'));
     expect(skus.slice(18, 24).map(where)).toEqual(Array(6).fill('L1.2'));
-    expect(where('K24')).toBe('R2.3');
+    expect(where('K24')).toBe('R1.4');
   });
 
   it('puts fast movers of different brands on neighbouring racks, slow ones further back within the brand', () => {
