@@ -20,12 +20,14 @@ function run(items: WarehouseRow[], needs: Record<string, number>) {
 }
 
 describe('Rack-first fill and gift series', () => {
-  it('fills koli at 3 then 2 then 4 then 1 before moving to the next rack', () => {
+  it('fills koli at 3 then 2 then 4, never 1, before moving to the next rack', () => {
     const items = Array.from({ length: 25 }, (_, i) => row(`K${String(i).padStart(2, '0')}`, `K${i}`));
     const result = run(items, Object.fromEntries(items.map(item => [item.sku, 10])));
-    expect(items.slice(0, 24).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(1)]);
+    expect(items.slice(0, 18).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4)]);
     expect(result.units.find(u => u.sku === 'K12')?.slots[0]?.rack).toBe(1);
-    expect(result.units.find(u => u.sku === 'K24')?.slots[0]).toMatchObject({ rack: 2, shelving: 3 });
+    expect(result.units.find(u => u.sku === 'K18')?.slots[0]).toMatchObject({ rack: 2, shelving: 3 });
+    expect(result.units.find(u => u.sku === 'K24')?.slots[0]).toMatchObject({ rack: 2, shelving: 2 });
+    expect(result.after.filter(slot => slot.status === 'Koli' && slot.shelving === 1)).toHaveLength(0);
   });
 
   it('fills gift level 4 then 1 of the same rack and keeps shelves gift-only while gifts remain', () => {
@@ -77,8 +79,8 @@ describe('Rack-first fill and gift series', () => {
   it('places all koli before gifts or low-selling baskets can occupy remaining shelves', () => {
     const koli = Array.from({ length: 19 }, (_, i) => row(`K${String(i).padStart(2, '0')}`, `K${i}`));
     const result = run([...koli, row('GIFT', 'GWP Hydra Rose'), row('LOW', 'Low retail')], { ...Object.fromEntries(koli.map(item => [item.sku, 10])), LOW: 1 });
-    expect(result.units.find(u => u.sku === 'K18')?.slots[0]).toMatchObject({ rack: 1, shelving: 1 });
-    expect(result.units.find(u => u.sku === 'GIFT')?.slots[0]).toMatchObject({ rack: 2, shelving: 4 });
+    expect(result.units.find(u => u.sku === 'K18')?.slots[0]).toMatchObject({ rack: 2, shelving: 3 });
+    expect(result.units.find(u => u.sku === 'GIFT')?.slots[0]).toMatchObject({ rack: 1, shelving: 1 });
     expect(result.units.every(u => u.slots.length === 1)).toBe(true);
     for (const shelf of result.shelves.values()) expect(new Set(shelf.pieces.map(p => p.unit.kind)).size).toBeLessThanOrEqual(1);
   });

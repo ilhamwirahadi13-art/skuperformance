@@ -10,7 +10,7 @@ import { capacityReport, layoutShelfCounts, RACK_LENGTH_CM, slotCapacity, type R
 export type ComboGroup = { key: string; brand: string; source: 'Pareto 80%' | 'Afinitas' | 'Pareto 80% + Afinitas'; label: string; skus: string[]; po: number };
 
 const norm = (value: string) => value.trim().toLowerCase();
-const PICK_SHELVES = [3, 2, 4, 1];
+const PICK_SHELVES = [3, 2, 4];
 const pickShelfRank = (shelving: number) => { const i = PICK_SHELVES.indexOf(shelving); return i < 0 ? PICK_SHELVES.length + shelving : i; };
 
 /** Kombinasi Pareto 80% (≥2 SKU) dan pasangan afinitas per brand dataset kombinasi; duplikat digabung, PO terbesar dulu. */
@@ -111,7 +111,7 @@ export type PackOptions = {
  * Rekomendasi penempatan (simulasi). Layout Gudang hanya dipakai untuk Before dan untuk tahu rak/ambalan mana
  * milik merek apa; posisi After disusun ulang menurut kebutuhan koli:
  * - satu SKU hanya satu koordinat per lorong (semua kolinya dalam satu ambalan; yang tidak muat di ambalan mana pun dicatat);
- * - semua koli dahulu, satu rak sebelum rak berikutnya: 3 R/L → 2 R/L → 4 R/L → 1 R/L;
+ * - semua koli dahulu, satu rak sebelum rak berikutnya: 3 R/L → 2 R/L → 4 R/L; bukan ambalan 1;
  *   lalu keranjang sell out rendah / GWP / NJ / NFS pada semua ambalan kosong, dikelompokkan per seri;
  * - kombinasi (PO terbesar dulu) diisi berdampingan, lalu SKU aktif lain (paling sering dipicking dulu),
  *   terakhir SKU tanpa kombinasi / sell out (dihitung keranjang) sehingga berada di rak paling akhir;
@@ -189,8 +189,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     return point == null ? shelf.rack : Math.abs(shelf.rack - point);
   };
   /**
-   * Rack first, then shelf 3 → 2 → 4 → 1, R and L at each level.
-   * All levels are available: koli prefer 3 → 2 → 4 → 1, baskets 4 → 1 → 2 → 3.
+   * Rack first: koli 3 → 2 → 4 (never 1), baskets 4 → 1 → 2 → 3, R and L per level.
    */
   const giftShelfRank = (level: number) => level === 4 ? 0 : level === 1 ? 1 : 2 + level;
   const orderBy = (levelRank: (shelving: number) => number) => (a: PackShelf, b: PackShelf) =>
@@ -242,7 +241,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
    * Kalau di ambalan kosong pun tidak muat, ambalan dengan ruang terbesar diisi sebanyak muat dan sisanya dicatat.
    */
   const placeIn = (unit: PackUnit, list: PackShelf[]) => {
-    list = list.filter(shelf => PICK_SHELVES.includes(shelf.shelving));
+    list = list.filter(shelf => unit.kind === 'Koli' || unit.kind === 'Lainnya' ? PICK_SHELVES.includes(shelf.shelving) : [1, 2, 3, 4].includes(shelf.shelving));
     if (unit.kind === 'Koli') {
       let best: { shelf: PackShelf; n: number } | null = null;
       for (const shelf of list) {
