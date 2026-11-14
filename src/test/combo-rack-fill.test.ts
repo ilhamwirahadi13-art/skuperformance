@@ -20,12 +20,12 @@ function run(items: WarehouseRow[], needs: Record<string, number>) {
 }
 
 describe('Rack-first fill and gift series', () => {
-  it('places fast-moving koli only at 3 then 2 before moving to the next rack', () => {
+  it('fills koli at 3 then 2 then 4 then 1 before moving to the next rack', () => {
     const items = Array.from({ length: 25 }, (_, i) => row(`K${String(i).padStart(2, '0')}`, `K${i}`));
     const result = run(items, Object.fromEntries(items.map(item => [item.sku, 10])));
-    expect(items.slice(0, 24).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(3), ...Array(6).fill(2)]);
-    expect(result.units.find(u => u.sku === 'K12')?.slots[0]?.rack).toBe(2);
-    expect(result.units.find(u => u.sku === 'K24')?.outcome).toBe('Tidak mendapat ambalan');
+    expect(items.slice(0, 24).map(item => result.units.find(u => u.sku === item.sku)?.slots[0]?.shelving)).toEqual([...Array(6).fill(3), ...Array(6).fill(2), ...Array(6).fill(4), ...Array(6).fill(1)]);
+    expect(result.units.find(u => u.sku === 'K12')?.slots[0]?.rack).toBe(1);
+    expect(result.units.find(u => u.sku === 'K24')?.slots[0]).toMatchObject({ rack: 2, shelving: 3 });
   });
 
   it('fills gift level 4 then 1 of the same rack and keeps shelves gift-only while gifts remain', () => {
@@ -36,8 +36,8 @@ describe('Rack-first fill and gift series', () => {
     for (const shelf of result.shelves.values()) {
       if (shelf.rack === 1 && (shelf.shelving === 4 || shelf.shelving === 1)) expect(shelf.pieces.every(p => p.unit.name.includes('NFS'))).toBe(true);
     }
-    expect(result.units.find(u => u.sku === 'G20')?.slots[0]?.rack).toBe(2);
-    expect(result.units.filter(u => u.slots.length).every(u => [4, 1].includes(u.slots[0]?.shelving ?? 0))).toBe(true);
+    expect(result.units.find(u => u.sku === 'G20')?.slots[0]).toMatchObject({ rack: 1, shelving: 2 });
+    expect(result.units.every(u => u.slots[0]?.rack === 1)).toBe(true);
   });
 
   it('allows low sell-out items to fill a gift shelf only after all gifts have been placed', () => {
@@ -64,11 +64,22 @@ describe('Rack-first fill and gift series', () => {
     expect(unit?.slots[0]?.sellOut).toBe(100);
   });
 
-  it('does not overflow low-selling baskets into 3/2 when 4/1 are full', () => {
+  it('uses every level for low-selling baskets and fills the first rack before the next', () => {
     const items = Array.from({ length: 41 }, (_, i) => row(`LOW${String(i).padStart(2, '0')}`, 'Low retail'));
     const result = run(items, Object.fromEntries(items.map(item => [item.sku, 1])));
-    expect(result.after).toHaveLength(40);
-    expect(result.after.every(slot => [4, 1].includes(slot.shelving) && slot.status === 'Keranjang')).toBe(true);
-    expect(result.units.find(u => u.sku === 'LOW40')?.outcome).toBe('Tidak mendapat ambalan');
+    expect(result.after).toHaveLength(41);
+    expect(result.after.filter(slot => slot.rack === 1)).toHaveLength(40);
+    expect(result.units.find(u => u.sku === 'LOW20')?.slots[0]).toMatchObject({ rack: 1, shelving: 2 });
+    expect(result.units.find(u => u.sku === 'LOW30')?.slots[0]).toMatchObject({ rack: 1, shelving: 3 });
+    expect(result.units.find(u => u.sku === 'LOW40')?.slots[0]).toMatchObject({ rack: 2, shelving: 4 });
+  });
+
+  it('places all koli before gifts or low-selling baskets can occupy remaining shelves', () => {
+    const koli = Array.from({ length: 19 }, (_, i) => row(`K${String(i).padStart(2, '0')}`, `K${i}`));
+    const result = run([...koli, row('GIFT', 'GWP Hydra Rose'), row('LOW', 'Low retail')], { ...Object.fromEntries(koli.map(item => [item.sku, 10])), LOW: 1 });
+    expect(result.units.find(u => u.sku === 'K18')?.slots[0]).toMatchObject({ rack: 1, shelving: 1 });
+    expect(result.units.find(u => u.sku === 'GIFT')?.slots[0]).toMatchObject({ rack: 2, shelving: 4 });
+    expect(result.units.every(u => u.slots.length === 1)).toBe(true);
+    for (const shelf of result.shelves.values()) expect(new Set(shelf.pieces.map(p => p.unit.kind)).size).toBeLessThanOrEqual(1);
   });
 });
