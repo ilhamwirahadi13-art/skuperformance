@@ -15,7 +15,7 @@ function run(items: WarehouseRow[], needs: Record<string, number>) {
   // Explicit shares avoid duplicate source coordinates overwriting the synthetic daily need.
   const shares = new Map<string, number>();
   for (const item of layout) shares.set(item.sku, (shares.get(item.sku) ?? 0) + 1);
-  const koliSlots = planKoli(layout, summary, packs, 1).map(item => ({ ...item, sellOutDay: (needs[item.sku] ?? 0) / (shares.get(item.sku) ?? 1) }));
+  const koliSlots = planKoli(layout, summary, packs, 1).map(item => ({ ...item, sellOutDay: (needs[item.sku] ?? 0) / (shares.get(item.sku) ?? 1), sellOutMonth: (needs[item.sku] ?? 0) / (shares.get(item.sku) ?? 1) }));
   return planComboPacking(layout, [], { koliSlots, sizes: [], config: DEFAULT_RACK_CONFIG, layoutShelves: layoutShelfCounts(layout), active: new Set(Object.keys(needs)) });
 }
 
