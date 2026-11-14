@@ -36,7 +36,7 @@ describe('Rack-first fill and gift series', () => {
     expect(result.after.map(slot => slot.sku)).toEqual(['K7', 'K6', 'K5', 'K4', 'K3', 'K2']);
     expect(missingRows(comboResultRows(result)).noShelf.map(item => [item.sku, item.comboQtyMonth])).toEqual([['K0', 10], ['K1', 11]]);
   });
-  it('places 2 of the requested 4 koli in the first shelf remainder instead of skipping to a full-fit shelf', () => {
+  it('tops up higher sell-out first while reserving a place for the lower SKU on the same shelf', () => {
     const layout = [row('A', 'A', 1, 3), row('B', 'B', 1, 2)];
     const packs = layout.map(item => ({ sku: item.sku, name: item.name, brand: item.brand, pcs_per_koli: 10 }));
     const koliSlots = planKoli(layout, layout.map(item => ({ ...item, qty: item.sku === 'A' ? 20 : 160 })), packs, 1);
@@ -46,7 +46,8 @@ describe('Rack-first fill and gift series', () => {
     });
     const unit = result.units.find(u => u.sku === 'B');
     expect(unit?.slots).toHaveLength(1);
-    expect(unit?.slots[0]).toMatchObject({ shelving: 3, koli: 2 });
+    expect(unit?.slots[0]).toMatchObject({ shelving: 3, koli: 3 });
+    expect(result.units.find(u => u.sku === 'A')?.slots[0]).toMatchObject({ shelving: 3, koli: 1 });
     expect(unit?.unplacedKoli).toBe(0);
     expect(result.shelves.get('D|A|R|1|2')?.pieces).toHaveLength(0);
   });

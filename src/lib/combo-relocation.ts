@@ -295,7 +295,8 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   sequence.push(...rest.filter(u => !u.active).sort((a, b) => b.qty - a.qty || a.sku.localeCompare(b.sku)));
   const kindOrder: Record<UnitKind, number> = { Koli: 0, Keranjang: 1, Lainnya: 2 };
   // Urutan stabil: koli dulu, lalu keranjang, lalu SKU tanpa isi koli; aktif sebelum yang tidak aktif; urutan kombinasi/picking dipertahankan.
-  const ordered = sequence.map((u, i) => ({ u, i })).sort((a, b) => kindOrder[a.u.kind] - kindOrder[b.u.kind] || b.u.sellOutMonth - a.u.sellOutMonth || Number(!a.u.active) - Number(!b.u.active) || a.i - b.i).map(x => x.u);
+  const sellOutPriority = (a: PackUnit, b: PackUnit) => Math.abs(b.sellOutMonth - a.sellOutMonth) > 1e-9 ? b.sellOutMonth - a.sellOutMonth : 0;
+  const ordered = sequence.map((u, i) => ({ u, i })).sort((a, b) => kindOrder[a.u.kind] - kindOrder[b.u.kind] || sellOutPriority(a.u, b.u) || Number(!a.u.active) - Number(!b.u.active) || a.i - b.i).map(x => x.u);
   const done = (u: PackUnit) => u.pieces.length > 0;
   const series = (u: PackUnit) => productSeries(u.name, u.brand);
   // Group gifts and basket/low-selling items by series, keeping higher sell out first within each series.
