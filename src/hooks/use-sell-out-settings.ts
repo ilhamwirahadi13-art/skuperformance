@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { getStorageMode } from '@/lib/db';
 import { DEFAULT_SELL_OUT_SETTINGS, normalizeSellOutSettings, type SellOutSettings } from '@/lib/sell-out-settings';
 
 const EVENT = 'provio-sell-out-settings';
-const key = () => `provio-sell-out-settings-${getStorageMode()}`;
+const key = () => 'provio-sell-out-settings';
 
 function readSettings(): SellOutSettings {
   try { return normalizeSellOutSettings(JSON.parse(localStorage.getItem(key()) ?? '{}')); }
