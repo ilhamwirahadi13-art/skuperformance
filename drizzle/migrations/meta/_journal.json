@@ -99,6 +99,13 @@
       "when": 1793451147378,
       "tag": "0013_deprecate_sku_bundles",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794797029182,
+      "tag": "0014_require_login_for_shared_data",
+      "breakpoints": true
     }
   ]
 }
