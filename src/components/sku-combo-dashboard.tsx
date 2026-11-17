@@ -358,7 +358,11 @@ export function SkuComboDashboard() {
               <SortTable key={pairQty ? 'qty' : 'po'} rows={view.pairs} cfg={{
                 sort: [pairQty ? 'qty_bersama' : 'po_bersama', 'desc'], num: ['qty_bersama', 'po_bersama', 'support', 'conf_a_ke_b', 'conf_b_ke_a', 'lift'], bar: pairQty ? 'qty_bersama' : 'po_bersama', rowKey: d => d.brand + d.scope + d.pair,
                 cols: [
+                  { field: 'sku_a', label: 'No SKU A', fmt: id_, cls: 'sk-hide-sm' },
+                  { field: 'sap_a', label: 'Kode SAP A', fmt: (v: string) => v || '—', cls: 'sk-hide-sm' },
                   { field: 'nama_a', label: 'SKU A', fmt: id_, cls: 'wrap' },
+                  { field: 'sku_b', label: 'No SKU B', fmt: id_, cls: 'sk-hide-sm' },
+                  { field: 'sap_b', label: 'Kode SAP B', fmt: (v: string) => v || '—', cls: 'sk-hide-sm' },
                   { field: 'nama_b', label: 'SKU B', fmt: id_, cls: 'wrap' },
                   ...(pairQty ? [{ field: 'qty_bersama' as const, label: 'Pcs dibeli bersama', fmt: int, cls: 'num' }] : []),
                   { field: 'po_bersama', label: 'PO bersama', fmt: int, cls: 'num' },
