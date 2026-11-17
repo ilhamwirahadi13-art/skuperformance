@@ -176,6 +176,13 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     counts.set(shelf.owner, (counts.get(shelf.owner) ?? 0) + 1);
     racks.set(shelf.rack, counts); rackOwnerCounts.set(aisleOf(shelf), racks);
   }
+  // Satu rak = satu merek: pemilik rak = merek mayoritas ambalan di Layout; rak yang sudah terisi di After terkunci untuk merek itu.
+  const rackKey = (s: PackShelf) => `${aisleOf(s)}|${s.rack}`;
+  const rackOwner = new Map<string, string>();
+  for (const [aisle, racks] of rackOwnerCounts) for (const [rack, counts] of racks) rackOwner.set(`${aisle}|${rack}`, [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0]);
+  const rackClaim = new Map<string, string>();
+  const aisleBrands = new Map<string, Set<string>>();
+  for (const unit of units.values()) aisleBrands.set(aisleOf(unit), (aisleBrands.get(aisleOf(unit)) ?? new Set()).add(norm(unit.brand)));
   const brandVolume = new Map<string, number>();
   for (const unit of units.values()) { const key = `${aisleOf(unit)}|${norm(unit.brand)}`; brandVolume.set(key, (brandVolume.get(key) ?? 0) + (daily.get(unit) ?? 0)); }
   const meeting = new Map<string, number | null>();
@@ -204,12 +211,17 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
     const hit = areaCache.get(cacheKey);
     if (hit) return hit;
     const inAisle = targetShelves.filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle);
-    const own = inAisle.filter(s => s.owner === norm(unit.brand));
+    const own = inAisle.filter(s => (rackOwner.get(rackKey(s)) ?? s.owner) === norm(unit.brand));
     const list = (own.length ? own : inAisle.filter(s => s.brands.has(norm(unit.brand)))).sort(orderFor(unit));
     areaCache.set(cacheKey, list);
     return list;
   };
-  const aisleShelves = (unit: PackUnit) => targetShelves.filter(s => s.location_type === unit.location_type && s.aisle === unit.aisle).sort(orderFor(unit));
+  // Fallback hanya ke rak tanpa pemilik, atau rak milik merek yang tidak punya SKU di lorong ini.
+  const aisleShelves = (unit: PackUnit) => targetShelves.filter(s => {
+    if (s.location_type !== unit.location_type || s.aisle !== unit.aisle) return false;
+    const owner = rackOwner.get(rackKey(s));
+    return !owner || owner === norm(unit.brand) || !aisleBrands.get(aisleOf(s))?.has(owner);
+  }).sort(orderFor(unit));
   // Prefix koordinat After mengikuti posisi SKU dengan stok terbanyak (D atau L tetap seperti asalnya).
   const baseRow = (unit: PackUnit) => unit.before.reduce((best, row) => row.qty > best.qty ? row : best, unit.before[0]!);
   const probe = (unit: PackUnit, shelf: PackShelf, position: number, koli: number, filler = false): KoliSlot => ({
@@ -234,6 +246,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
   const put = (unit: PackUnit, shelf: PackShelf, koli: number, filler = false) => {
     if (koli || filler) { shelf.usedCm += widthFor(unit, shelf, koli, filler) ?? 0; shelf.koli += koli; }
     shelf.fill = unit.kind === 'Koli' || filler ? 'Koli' : 'Posisi';
+    rackClaim.set(rackKey(shelf), norm(unit.brand));
     shelf.pieces.push({ unit, koli, ...(filler ? { filler } : {}) }); unit.pieces.push({ shelf: shelf.key, koli, ...(filler ? { filler } : {}) });
   };
   /**
@@ -241,7 +254,8 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
    * Reduced quantities do not count as missing SKUs.
    */
   const placeIn = (unit: PackUnit, list: PackShelf[]) => {
-    list = list.filter(shelf => unit.kind === 'Koli' || unit.kind === 'Lainnya' ? PICK_SHELVES.includes(shelf.shelving) : [1, 2, 3, 4].includes(shelf.shelving));
+    const claimOk = (shelf: PackShelf) => { const c = rackClaim.get(rackKey(shelf)); return !c || c === norm(unit.brand); };
+    list = list.filter(shelf => claimOk(shelf) && (unit.kind === 'Koli' || unit.kind === 'Lainnya' ? PICK_SHELVES.includes(shelf.shelving) : [1, 2, 3, 4].includes(shelf.shelving)));
     if (unit.kind === 'Koli') {
       for (const shelf of list) {
         if ((shelf.fill && shelf.fill !== 'Koli') || shelf.pieces.length >= MAX_ITEMS_PER_SHELF) continue;
@@ -318,7 +332,7 @@ export function planComboPacking(layout: WarehouseRow[], groups: ComboGroup[], o
         const listFor = (u: PackUnit) => candidates(u).filter(s => s.rack === rack);
         const place = (u: PackUnit, list: PackShelf[]) => {
           if (done(u) || !placeIn(u, list)) return;
-          if (fallback) u.reason = 'Ambalan merek sendiri penuh → posisi kosong terdekat di lorong yang sama';
+          if (fallback) u.reason = 'Rak merek sendiri penuh → rak kosong terdekat di lorong yang sama (tetap satu merek per rak)';
         };
         for (const u of areaGifts) {
           // Keep a series together on an already opened gift shelf of the same preferred level.
