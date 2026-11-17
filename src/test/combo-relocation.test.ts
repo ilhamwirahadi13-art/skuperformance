@@ -93,11 +93,19 @@ describe('Rekomendasi kombinasi: penempatan menurut kebutuhan koli', () => {
     expect(counts).toMatchObject({ 'D|A|L|1|3': 1, 'D|A|L|1|2': 4, 'D|A|L|2|3': 0, 'D|A|L|2|2': 0, 'D|A|L|1|4': 10, 'D|A|L|1|1': 10, 'D|A|L|2|4': 0 });
   });
 
-  it('gives every SKU a coordinate in its zone: a SKU whose brand shelves are full takes the nearest free position in the aisle', () => {
+  it('one rack holds one brand only: another brand never joins a rack owned by a different brand', () => {
     const layout = [...racks(1), slot('Z', 1, 3, 4, 'Emina')];
     const result = pack(layout, {});
-    expect(at(result, 'Z').slots[0]?.coordinate).toBe('DAAL-1.3.1');
-    expect(result.units.every(u => u.slots.length > 0)).toBe(true);
+    expect(at(result, 'Z').slots).toHaveLength(0);
+    expect(at(result, 'Z').outcome).toBe('Tidak mendapat ambalan');
+  });
+
+  it('a brand whose racks are full moves to an unowned rack in the same aisle, keeping one brand per rack', () => {
+    const layout = [...racks(1), slot('Z', 1, 3, 4, 'Emina'), slot('E1', 2, 3, 1, 'Unknown'), slot('E2', 2, 3, 2, 'Unknown')].filter(r => r.sku !== 'E1' && r.sku !== 'E2');
+    const result = pack(layout, {});
+    const brandsPerRack = new Map<number, Set<string>>();
+    for (const s of result.shelves.values()) for (const p of s.pieces) brandsPerRack.set(s.rack, (brandsPerRack.get(s.rack) ?? new Set()).add(p.unit.brand));
+    expect([...brandsPerRack.values()].every(set => set.size === 1)).toBe(true);
   });
 
   it('gives GWP / NJ / NFS items ambalan 4 first, regular SKUs keep ambalan 3', () => {
