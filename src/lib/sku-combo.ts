@@ -16,7 +16,7 @@ export type CurveRow = Base & { rank: number; kumulatif: number };
 export type SkuRow = Base & { sku: string; kode_sap: string; nama: string; tipe: string; rank: number; po: number; pct_po: number; qty: number; share_pick: number; kumulatif: number; kelas_abc: string; di_kombinasi_pareto: string };
 export type CoverageRow = Base & { top_n: number; po_full: number; pct_po_full: number };
 /** `qty_bersama` = total pcs A+B dalam PO yang memuat keduanya; kosong pada dataset lama (sebelum diunggah ulang). */
-export type PairRow = Base & { pair: string; sku_a: string; sku_b: string; nama_a: string; nama_b: string; po_bersama: number; qty_bersama?: number; support: number; conf_a_ke_b: number; conf_b_ke_a: number; lift: number };
+export type PairRow = Base & { pair: string; sku_a: string; sku_b: string; sap_a?: string; sap_b?: string; nama_a: string; nama_b: string; po_bersama: number; qty_bersama?: number; support: number; conf_a_ke_b: number; conf_b_ke_a: number; lift: number };
 /** Pasangan afinitas minimal muncul bersama di sekian PO agar satu PO borongan tidak mendominasi. */
 export const MIN_PAIR_PO = 30;
 /** Ukuran pembelian bersama: pcs bersama bila ada, jika dataset lama pakai jumlah PO. */
@@ -243,7 +243,7 @@ function summarize(lines: Line[], nc: Map<string, Map<string, number>>, sc_: Map
       pos.forEach(p => { const k = p.ks; for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) { const key = k[i] + '|' + k[j]; PC.set(key, (PC.get(key) || 0) + 1); PQ.set(key, (PQ.get(key) || 0) + p.sq.get(k[i]!)! + p.sq.get(k[j]!)!); } });
       [...PC.entries()].filter(([, c]) => c >= MIN_PAIR_PO).sort((a, b) => PQ.get(b[0])! - PQ.get(a[0])! || b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).forEach(([key, c]) => {
         const [a, b] = key.split('|') as [string, string];
-        out.pairs.push({ brand, scope, pair: key, sku_a: a, sku_b: b, nama_a: NAME[a]!, nama_b: NAME[b]!, po_bersama: c, qty_bersama: Math.round(PQ.get(key)!), support: r4(c / N),
+        out.pairs.push({ brand, scope, pair: key, sku_a: a, sku_b: b, sap_a: SAP[a] ?? '', sap_b: SAP[b] ?? '', nama_a: NAME[a]!, nama_b: NAME[b]!, po_bersama: c, qty_bersama: Math.round(PQ.get(key)!), support: r4(c / N),
           conf_a_ke_b: r4(c / hits.get(a)!), conf_b_ke_a: r4(c / hits.get(b)!), lift: r2((c * N) / (hits.get(a)! * hits.get(b)!)) });
       });
       // kpi
