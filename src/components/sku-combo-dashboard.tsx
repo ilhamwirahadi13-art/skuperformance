@@ -62,6 +62,17 @@ function downloadExcel(data: ComboDataset, brand: string, scope: string) {
   XLSX.writeFile(wb, `kombinasi_sku_${String(brand).replace(/[^0-9A-Za-z]+/g, '_')}_${String(periode).replace(/[^0-9A-Za-z]+/g, '_')}.xlsx`);
 }
 
+/** Unduh daftar pasangan afinitas (mengikuti brand, cakupan dan kata pencarian yang sedang dipilih). */
+function downloadAffinity(rows: ComboDataset['pairs'], brand: string, scope: string, pairQty: boolean) {
+  const header = ['No SKU A', 'Kode SAP A', 'SKU A', 'No SKU B', 'Kode SAP B', 'SKU B', ...(pairQty ? ['Pcs dibeli bersama'] : []), 'PO bersama', 'Support', 'Conf A→B', 'Conf B→A', 'Lift'];
+  const body = rows.map(r => [r.sku_a, r.sap_a ?? '', r.nama_a, r.sku_b, r.sap_b ?? '', r.nama_b, ...(pairQty ? [r.qty_bersama ?? 0] : []), r.po_bersama, r.support, r.conf_a_ke_b, r.conf_b_ke_a, r.lift]);
+  const sheet = XLSX.utils.aoa_to_sheet([header, ...body]);
+  sheet['!cols'] = [{ wch: 16 }, { wch: 14 }, { wch: 42 }, { wch: 16 }, { wch: 14 }, { wch: 42 }, ...(pairQty ? [{ wch: 16 }] : []), { wch: 11 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 7 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheet, 'Afinitas SKU');
+  XLSX.writeFile(wb, `afinitas_sku_${String(brand).replace(/[^0-9A-Za-z]+/g, '_')}_${String(scope).replace(/[^0-9A-Za-z]+/g, '_')}.xlsx`);
+}
+
 export function SkuComboDashboard() {
   const [data, setData] = useState<ComboDataset | null>(null);
   const [tab, setTab] = useState<Tab>('kombinasi');
@@ -354,6 +365,7 @@ export function SkuComboDashboard() {
               <div className="sk-tools">
                 <input type="search" placeholder="Cari nama SKU…" aria-label="Cari pasangan" value={pairQ} onChange={e => setPairQ(e.target.value)} />
                 <span className="sk-count">{F.int(view.pairs.length)} pasangan</span>
+                <Button size="sm" disabled={!view.pairs.length} onClick={() => downloadAffinity(view.pairs, brand, scope, pairQty)}><Download />Unduh Excel</Button>
               </div>
               <SortTable key={pairQty ? 'qty' : 'po'} rows={view.pairs} cfg={{
                 sort: [pairQty ? 'qty_bersama' : 'po_bersama', 'desc'], num: ['qty_bersama', 'po_bersama', 'support', 'conf_a_ke_b', 'conf_b_ke_a', 'lift'], bar: pairQty ? 'qty_bersama' : 'po_bersama', rowKey: d => d.brand + d.scope + d.pair,
